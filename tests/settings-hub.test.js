@@ -35,8 +35,17 @@ test('settings hub can switch directly to another workspace with rollback-safe c
 test('loader cache-busts updated workspace modules and loads settings hub', () => {
   assert.match(loader, /workspace-core\.js\?v=5/);
   assert.match(loader, /workspace-ui\.js\?v=4/);
-  assert.match(loader, /settings-hub\.js\?v=3/);
+  assert.match(loader, /settings-hub\.js\?v=4/);
   assert.match(loader, /library-toolbar-polish\.css\?v=9/);
   assert.match(loader, /workspace-ui\.css\?v=2/);
-  assert.match(loader, /settings-hub\.css\?v=2/);
+  assert.match(loader, /settings-hub\.css\?v=3/);
+});
+
+test('settings hub ends with an about section and its documents', () => {
+  for (const label of ['このアプリについて', 'データの保存先', 'この端末内のみ', 'プライバシー', '利用規約', '使い方・ヘルプ', '外部のサーバーへ送信されることはありません']) {
+    assert.match(source, new RegExp(label));
+  }
+  assert.match(source, /ABOUT_DOCS/);
+  assert.match(source, /createAboutSection\(\)/);
+  assert.match(source, /renderAboutDoc/);
 });

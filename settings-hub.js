@@ -281,6 +281,104 @@
         return block;
     }
 
+    // 「このアプリについて」: 文面はこのブロックだけで完結させてあり、
+    // 修正・削除するときは ABOUT_DOCS と createAboutSection / renderAboutDoc を消せば戻せる。
+    const APP_VERSION = '1.0';
+    const ABOUT_DOCS = {
+        privacy: {
+            title: 'プライバシー',
+            blocks: [
+                ['保存されるデータ', 'Smart Reader が扱う学習データ（取り込んだ資料、保存した単語や解説、学習履歴、設定）は、すべてお使いの端末・ブラウザ内（IndexedDB）に保存されます。'],
+                ['外部送信について', '学習データを外部のサーバーへ送信することはありません。アカウント登録も不要で、アクセス解析や広告のためのトラッキングも行いません。'],
+                ['バックアップファイル', 'バックアップは、利用者自身の操作でファイルとして書き出されます。書き出したファイルの保管・管理は利用者自身で行ってください。'],
+                ['データの削除', 'ブラウザのサイトデータを削除すると、学習データも一緒に消えます。大切なデータは、設定の「バックアップを保存」で定期的に書き出してください。']
+            ],
+            updated: '最終更新：2026年11月'
+        },
+        terms: {
+            title: '利用規約',
+            blocks: [
+                ['このアプリについて', 'Smart Reader は、資料を読んで語・知識・解説を保存し、Study で復習するための学習アプリです。'],
+                ['データの管理', '学習データは利用者の端末内にのみ保存されます。端末の故障やブラウザのデータ削除による消失に備え、バックアップ機能の利用を推奨します。データの消失について、開発者は責任を負いません。'],
+                ['取り込む資料について', '資料を取り込む際の権利関係（著作権など）は、利用者自身で確認してください。'],
+                ['規約の変更', '本規約は必要に応じて変更されることがあります。変更後の内容は本ページに掲載します。']
+            ],
+            updated: '最終更新：2026年11月'
+        },
+        help: {
+            title: '使い方・ヘルプ',
+            blocks: [
+                ['3つのステップ', '1. 読む — Library に資料を取り込むか、Discover の記事を開きます。\n2. 保存する — 読んでいる途中で、気になる語・知識・解説を保存します。\n3. 復習する — Study で、保存した内容を繰り返し復習します。'],
+                ['データはどこに保存されますか？', 'この端末・ブラウザ内のみです。別の端末とは自動では同期されません。'],
+                ['機種変更のときは？', '設定の「バックアップを保存」でファイルに書き出し、新しい端末で「バックアップから復元」してください。']
+            ]
+        }
+    };
+
+    function aboutInfoRow(label, value) {
+        const row = document.createElement('div');
+        row.className = 'settings-hub-about-row';
+        const key = document.createElement('span');
+        key.textContent = label;
+        const val = document.createElement('span');
+        val.className = 'settings-hub-about-value';
+        val.textContent = value;
+        row.append(key, val);
+        return row;
+    }
+
+    function createAboutSection() {
+        const block = section('このアプリについて', 'バージョン情報と、データの扱い・規約など。');
+        const list = document.createElement('div');
+        list.className = 'settings-hub-about-list';
+        list.appendChild(aboutInfoRow('バージョン', APP_VERSION));
+        list.appendChild(aboutInfoRow('データの保存先', 'この端末内のみ'));
+        Object.keys(ABOUT_DOCS).forEach(key => {
+            const row = button(ABOUT_DOCS[key].title, 'settings-hub-about-row settings-hub-about-link', () => renderAboutDoc(key));
+            const chevron = document.createElement('span');
+            chevron.className = 'settings-hub-about-chevron';
+            chevron.textContent = '›';
+            chevron.setAttribute('aria-hidden', 'true');
+            row.appendChild(chevron);
+            list.appendChild(row);
+        });
+        block.appendChild(list);
+        const note = document.createElement('p');
+        note.className = 'settings-hub-about-note';
+        note.textContent = '学習データ（資料・単語・学習履歴）は、この端末・ブラウザ内にのみ保存され、外部のサーバーへ送信されることはありません。';
+        block.appendChild(note);
+        return block;
+    }
+
+    function renderAboutDoc(key) {
+        const doc = ABOUT_DOCS[key];
+        const overlay = ensureOverlay();
+        const body = overlay.querySelector('[data-settings-hub-body]');
+        if (!doc || !body) return;
+        const children = [button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings)];
+        const title = document.createElement('h3');
+        title.className = 'settings-hub-doc-title';
+        title.textContent = doc.title;
+        children.push(title);
+        doc.blocks.forEach(([heading, text]) => {
+            const headingElement = document.createElement('h4');
+            headingElement.className = 'settings-hub-doc-heading';
+            headingElement.textContent = heading;
+            const paragraph = document.createElement('p');
+            paragraph.className = 'settings-hub-doc-text';
+            paragraph.textContent = text;
+            children.push(headingElement, paragraph);
+        });
+        if (doc.updated) {
+            const updated = document.createElement('p');
+            updated.className = 'settings-hub-doc-updated';
+            updated.textContent = doc.updated;
+            children.push(updated);
+        }
+        body.replaceChildren(...children);
+        body.scrollTop = 0;
+    }
+
     function ensureOverlay() {
         let overlay = document.getElementById(OVERLAY_ID);
         if (overlay) return overlay;
@@ -323,7 +421,8 @@
             createBackupSection(),
             createDisplaySection(),
             createLanguageSection(),
-            createWorkspaceSection()
+            createWorkspaceSection(),
+            createAboutSection()
         );
     }
 
