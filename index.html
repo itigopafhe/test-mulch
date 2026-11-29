@@ -194,7 +194,10 @@
                 <input type="text" id="text-title" placeholder="タイトルの名前">
                 <div class="input-label-row">
                     <label for="text-url">出典URL</label>
-                    <button type="button" class="input-paste-btn" onclick="pasteIntoField('text-url')">貼り付け</button>
+                    <span class="input-label-actions">
+                        <button type="button" class="input-paste-btn" id="url-fetch-btn" onclick="fetchArticleFromUrl()">本文を取得</button>
+                        <button type="button" class="input-paste-btn" onclick="pasteIntoField('text-url')">貼り付け</button>
+                    </span>
                 </div>
                 <input type="url" id="text-url" placeholder="出典URL（https://...）">
                 <div class="input-label-row">
@@ -597,9 +600,9 @@
     <script src="workspace-samples.js?v=4"></script>
     <script src="sample-data-v2.js?v=3"></script>
     <script src="reader-header.js?v=3"></script>
-    <script src="learning-ui.js?v=1"></script>
+    <script src="learning-ui.js?v=2"></script>
     <script src="reader-vocabulary-highlights.js?v=1"></script>
-    <script src="app.js?v=4.22"></script>
+    <script src="app.js?v=4.23"></script>
     <script src="workspace-ui.js?v=4"></script>
     <script src="speech-language-adapter.js?v=2"></script>
     <script src="global-vocab-multiselect.js?v=1.0"></script>

@@ -41,6 +41,42 @@
             return { ok: true, url: url.href };
         } catch (_) { return { ok: false, url: null }; }
     }
+    function normalizeImportUrlInput(value) {
+        const result = normalizeFolderLinkInput(value);
+        if (!result.ok || !result.url) return { ok: false, url: null };
+        return { ok: true, url: result.url };
+    }
+    function ao3FullWorkUrl(value) {
+        const raw = String(value || '');
+        try {
+            const url = new URL(raw);
+            if (url.hostname !== 'archiveofourown.org' && url.hostname !== 'www.archiveofourown.org') return url.href;
+            const match = url.pathname.match(/^\/works\/(\d+)/);
+            if (!match) return url.href;
+            return 'https://archiveofourown.org/works/' + match[1] + '?view_full_work=true';
+        } catch (_) { return raw; }
+    }
+    function buildReaderProxyUrl(value) {
+        return 'https://r.jina.ai/' + String(value || '');
+    }
+    function parseReaderProxyText(text) {
+        const raw = String(text || '');
+        if (/Shields are up|prove that you are not a robot|Just a moment\.\.\./.test(raw)) {
+            return { title: '', body: '', blocked: true };
+        }
+        const titleMatch = raw.match(/^Title:[ \t]*(.+)$/m);
+        const title = titleMatch ? titleMatch[1].trim() : '';
+        const marker = raw.indexOf('Markdown Content:');
+        let body = marker >= 0 ? raw.slice(marker + 'Markdown Content:'.length) : raw;
+        body = body
+            .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+            .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+            .replace(/^#{1,6}[ \t]+/gm, '')
+            .replace(/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        return { title, body, blocked: false };
+    }
     function renderLibrary(doc, items, folderId, navigate, open, storage, state) {
         const section = doc.getElementById('library-section');
         const folder = items.find(item => item.type === 'folder' && String(item.id) === String(folderId));
@@ -88,5 +124,5 @@
             copy.append(hint,title); card.append(copy,button);
         }
     }
-    return Object.freeze({ recentKey, remember, recent, renderLibrary, folderLinkUrl, normalizeFolderLinkInput });
+    return Object.freeze({ recentKey, remember, recent, renderLibrary, folderLinkUrl, normalizeFolderLinkInput, normalizeImportUrlInput, ao3FullWorkUrl, buildReaderProxyUrl, parseReaderProxyText });
 });

@@ -1365,6 +1365,66 @@ async function pasteIntoField(id) {
     }
 }
 
+let urlImportInProgress = false;
+
+async function fetchArticleFromUrl() {
+    if (urlImportInProgress) return;
+    const ui = window.SmartReaderLearningUI;
+    const urlField = document.getElementById('text-url');
+    const bodyField = document.getElementById('text-input');
+    const titleField = document.getElementById('text-title');
+    const fetchButton = document.getElementById('url-fetch-btn');
+    if (!ui || !urlField || !bodyField) return;
+    const normalized = ui.normalizeImportUrlInput(urlField.value);
+    if (!normalized.ok) {
+        setFileImportStatus('出典URLを入力してください（https://...）。', true);
+        urlField.focus();
+        return;
+    }
+    if (bodyField.value.trim() && !window.confirm('本文が入力されています。取得した本文で上書きしますか？')) return;
+    const targetUrl = ui.ao3FullWorkUrl(normalized.url);
+    urlImportInProgress = true;
+    if (fetchButton) {
+        fetchButton.disabled = true;
+        fetchButton.textContent = '取得中…';
+    }
+    setFileImportStatus('本文を取得しています…');
+    try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 60000);
+        let response;
+        try {
+            response = await fetch(ui.buildReaderProxyUrl(targetUrl), { signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const parsed = ui.parseReaderProxyText(await response.text());
+        if (parsed.blocked) {
+            setFileImportStatus('サイト側のロボット確認に引っかかり、取得できませんでした。ブックマークレットでコピーして貼り付けてください。', true);
+            return;
+        }
+        if (!parsed.body) {
+            setFileImportStatus('本文を取得できませんでした。URLを確認してください。', true);
+            return;
+        }
+        bodyField.value = parsed.body;
+        updateBodyCharCount();
+        bodyField.dispatchEvent(new Event('input', { bubbles: true }));
+        if (titleField && !titleField.value.trim() && parsed.title) titleField.value = parsed.title;
+        setFileImportStatus(`本文を取得しました（${parsed.body.length.toLocaleString()}文字）。内容を確認して保存してください。`);
+    } catch (error) {
+        console.error('URL import failed', error);
+        setFileImportStatus('取得に失敗しました。通信環境を確認するか、ブックマークレットでコピーして貼り付けてください。', true);
+    } finally {
+        urlImportInProgress = false;
+        if (fetchButton) {
+            fetchButton.disabled = false;
+            fetchButton.textContent = '本文を取得';
+        }
+    }
+}
+
 function openBodyEditor() {
     const overlay = document.getElementById('body-editor-overlay');
     const editor = document.getElementById('body-editor-text');
