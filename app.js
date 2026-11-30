@@ -2209,6 +2209,11 @@ function openArticle(id, origin = null) {
     document.getElementById('display-url').style.display = currentArticle.url ? 'inline-flex' : 'none';
 
     const isPdfArticle = currentArticle.renderMode === 'pdf';
+    document.body.classList.toggle('pdf-reader-active', isPdfArticle);
+    const bilingualBtn = document.getElementById('bilingual-toggle-btn');
+    if (bilingualBtn) bilingualBtn.style.display = isPdfArticle ? 'none' : '';
+    window.SmartReaderBilingual?.toggle?.(false);
+    window.SmartReaderLayout?.applyPcPinState?.(window.SmartReaderLayout.isPcPinned());
     const textDisplayEl = document.getElementById('text-display');
     const searchBarEl = document.getElementById('reader-search-bar');
     const statusBarEl = document.getElementById('reading-status-bar');
@@ -2406,6 +2411,7 @@ function renderArticleText() {
     const rate=document.getElementById('chinese-speech-rate');
     if (rate) rate.value=String(readerSettings.speechRate || 0.85);
     updateProgress(null, true);
+    window.SmartReaderBilingual?.syncAfterReaderRender?.();
 }
 
 function syncReaderSentenceAudioVisibility() {
@@ -3501,7 +3507,7 @@ async function addChineseSampleToActiveWorkspace() {
     return true;
 }
 window.addChineseSampleToActiveWorkspace = addChineseSampleToActiveWorkspace;
-function hideAllSections() { document.body.classList.remove('reader-mode-active'); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
+function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
 function lockReaderScrollForModal() {
     const display = document.getElementById('text-display');
     if (!display || !currentArticle || readerScrollLockState) return;

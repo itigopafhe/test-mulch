@@ -1,0 +1,131 @@
+/* Phase 4: Responsive Layout (Mobile / iPad / PC) & Bottom Quick Bar */
+
+#mobile-reader-quickbar {
+    display: none;
+}
+
+.pc-pin-panel-btn {
+    display: none;
+}
+
+.shortcut-help-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 3800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.shortcut-help-overlay[hidden] {
+    display: none;
+}
+.shortcut-help-card {
+    background: #fff;
+    border-radius: 14px;
+    max-width: 440px;
+    width: 100%;
+    padding: 18px 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+.shortcut-help-card h3 {
+    margin: 0 0 12px;
+}
+.shortcut-help-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 14px;
+    font-size: 0.9em;
+    margin: 0 0 14px;
+}
+.shortcut-help-list kbd {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: #f8fafc;
+    font-family: monospace;
+    font-size: 0.9em;
+}
+
+/* Mobile (< 768px): 1-column + bottom quickbar + bottom-sheet modal */
+@media (max-width: 767px) {
+    body.reader-mode-active #reader-wrapper {
+        padding-bottom: 64px;
+    }
+    body.reader-mode-active #mobile-reader-quickbar {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1900;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(8px);
+        border-top: 1px solid #e2ddd4;
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+        justify-content: space-around;
+        gap: 6px;
+    }
+    #mobile-reader-quickbar button {
+        flex: 1;
+        border: 1px solid #e2ddd4;
+        background: #faf8f4;
+        color: #2f2a24;
+        border-radius: 8px;
+        padding: 7px 4px;
+        font-size: 0.8em;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    body.reader-mode-active #pending-mark-btn,
+    body.reader-mode-active #add-btn,
+    body.reader-mode-active #fab-toggle {
+        display: none;
+    }
+    body:not(.pdf-reader-active) .mobile-pdf-only {
+        display: none !important;
+    }
+    #unified-modal-overlay {
+        align-items: flex-end;
+        padding: 0;
+    }
+    #unified-modal-overlay .unified-modal-content {
+        width: 100%;
+        max-width: none;
+        max-height: 88dvh;
+        border-radius: 18px 18px 0 0;
+        padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+        margin: 0;
+    }
+}
+
+/* iPad (768px - 1199px): Split 2-pane when side panel opens, pen-friendly toolbar */
+@media (min-width: 768px) and (max-width: 1199px) {
+    body.reader-mode-active:has(#side-panel.is-open) #main-reader {
+        padding-right: 360px;
+        transition: padding-right 0.22s ease;
+    }
+    body.reader-mode-active #side-panel {
+        width: 360px;
+    }
+    .pdf-toolbar {
+        padding: 6px 10px;
+    }
+}
+
+/* PC (>= 1200px): Pinned 2-3 pane layout + shortcut hint */
+@media (min-width: 1200px) {
+    .pc-pin-panel-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    body.reader-mode-active.pc-panel-pinned #main-reader {
+        padding-right: 380px;
+    }
+    body.reader-mode-active.pc-panel-pinned #side-panel {
+        transform: translateX(0);
+    }
+}
