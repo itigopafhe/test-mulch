@@ -100,9 +100,11 @@
         range.setEnd(group.last.node, group.last.offset);
         const fragment = range.extractContents();
         const span = doc.createElement('span');
-        span.className = 'word-highlight';
+        const isPending = word?.status === 'pending';
+        span.className = isPending ? 'word-highlight word-highlight--pending' : 'word-highlight';
         span.dataset.wordIndex = String(wordIndex);
         span.dataset.type = 'word';
+        span.dataset.wordStatus = isPending ? 'pending' : 'registered';
         const hasId = options.hasWordId
             ? options.hasWordId(word?.id)
             : word?.id !== undefined && word?.id !== null && word?.id !== '';

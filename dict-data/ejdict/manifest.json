@@ -1,0 +1,33 @@
+{
+  "source": "EJDict starter curated dataset (replaceable via scripts/build_ejdict_chunks.py)",
+  "version": 1,
+  "totalEntries": 2290,
+  "chunks": {
+    "a": 90,
+    "b": 48,
+    "c": 160,
+    "d": 110,
+    "e": 110,
+    "f": 132,
+    "g": 72,
+    "h": 68,
+    "i": 105,
+    "j": 16,
+    "k": 14,
+    "l": 87,
+    "m": 117,
+    "n": 51,
+    "o": 61,
+    "p": 208,
+    "q": 10,
+    "r": 148,
+    "s": 314,
+    "t": 156,
+    "u": 46,
+    "v": 53,
+    "w": 95,
+    "x": 3,
+    "y": 11,
+    "z": 5
+  }
+}

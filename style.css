@@ -1302,3 +1302,94 @@ input, textarea, select { font-size: 16px !important; }
     .word-statistics-modal { width: calc(100% - 24px); }
 }
 
+/* Phase 2: Pending Markers & Dictionary Auto-fill */
+body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
+    display: none !important;
+}
+#pending-mark-btn {
+    bottom: 162px;
+    width: 48px;
+    height: 48px;
+    background: #d97706;
+    font-size: 1.15em;
+}
+.word-highlight--pending {
+    background: rgba(251, 191, 36, 0.28);
+    border-bottom: 2px dashed #d97706;
+    border-radius: 3px;
+}
+.pending-review-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-radius: 8px;
+    font-size: 0.86em;
+    color: #92400e;
+}
+.pending-review-banner button {
+    background: #d97706;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.note-card.is-pending-word {
+    border-left: 4px solid #f59e0b;
+    background: #fffdf5;
+}
+.pending-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #b45309;
+    font-size: 0.72em;
+    font-weight: 700;
+    margin-left: 4px;
+}
+.dict-autofill-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 6px 0 4px;
+    font-size: 0.85em;
+}
+.dict-autofill-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    margin: 0;
+}
+.dict-lookup-hint {
+    margin: 2px 0 6px;
+    padding: 6px 8px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 6px;
+    color: #0369a1;
+    font-size: 0.82em;
+}
+.smart-reader-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    background: rgba(31, 41, 55, 0.92);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.85em;
+    z-index: 4000;
+    pointer-events: none;
+}
+

@@ -90,6 +90,7 @@
                         <option value="all">すべて</option>
                         <option value="unmemorized">未暗記</option>
                         <option value="memorized">暗記済み</option>
+                        <option value="pending">仮マーカー（未登録）</option>
                     </select>
                     <select id="global-vocab-tag" onchange="updateGlobalVocabulary('tag', this.value)" aria-label="タグ"></select>
                     <select id="global-vocab-part-of-speech" onchange="updateGlobalVocabulary('partOfSpeech', this.value)" aria-label="品詞"></select>
@@ -427,6 +428,7 @@
 
     </aside>
 
+    <button id="pending-mark-btn" class="fab-btn fab-btn-pending" onclick="quickAddPendingMarker()" title="選択テキストを仮マーク">🖍</button>
     <button id="add-btn" class="fab-btn" onclick="openUnifiedModal()">＋</button>
     <button id="fab-toggle" class="fab-btn" onclick="togglePanel()">📋</button>
 
@@ -452,7 +454,7 @@
             <form onsubmit="handleUnifiedSave(event)">
                 <div id="form-word-section">
                     <label>単語 / フレーズ</label>
-                    <input type="text" id="input-word-text" required oninput="SmartReaderChinese.wordTextChanged()">
+                    <input type="text" id="input-word-text" required oninput="SmartReaderChinese.wordTextChanged(); window.SmartReaderDictionary?.onWordInputChanged?.()">
                     <div id="chinese-word-field" hidden>
                         <label for="input-word-pinyin">拼音（ピンイン・任意）</label>
                         <div class="chinese-pinyin-input-row">
@@ -461,8 +463,16 @@
                         </div>
                         <small>中国語Workspaceでのみ表示されます。声調を含めて編集できます。</small>
                     </div>
+                    <div class="dict-autofill-row">
+                        <label class="dict-autofill-toggle" for="dict-autofill-toggle">
+                            <input type="checkbox" id="dict-autofill-toggle" checked onchange="window.SmartReaderDictionary?.onToggleAutoFill?.(this.checked)">
+                            <span>📖 辞書から意味を自動入力</span>
+                        </label>
+                        <button type="button" class="small-btn" onclick="window.SmartReaderDictionary?.performModalLookup?.(true)">検索</button>
+                    </div>
+                    <div id="dict-lookup-hint" class="dict-lookup-hint" hidden></div>
                     <label>意味</label>
-                    <input type="text" id="input-word-meaning" required>
+                    <input type="text" id="input-word-meaning" required oninput="window.SmartReaderDictionary?.markMeaningEdited?.()">
                     <label for="input-word-surface-text">本文での表現（surfaceText）</label>
                     <input type="text" id="input-word-surface-text" placeholder="本文中に実際に出現した表現">
                     <label for="input-word-part-of-speech">品詞</label>
@@ -535,6 +545,7 @@
 
                 <div class="modal-actions">
                     <button type="button" onclick="closeModal()">中止</button>
+                    <button type="button" id="modal-save-next-pending-btn" class="small-btn" onclick="saveAndNextPendingMarker()" hidden>保存して次へ</button>
                     <button type="submit" class="btn-save">保存</button>
                 </div>
             </form>
@@ -591,6 +602,7 @@
     <script src="https://unpkg.com/localforage@1.10.0/dist/localforage.min.js"></script>
     <script src="https://unpkg.com/dexie@4.0.11/dist/dexie.min.js"></script>
     <script src="storage.js?v=1"></script>
+    <script src="dictionary.js?v=1"></script>
     <script src="importers.js?v=1.2"></script>
     <script src="workspace-core.js?v=5"></script>
     <script src="https://unpkg.com/pinyin-pro@3.29.4/dist/index.js"></script>

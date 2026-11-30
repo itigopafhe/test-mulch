@@ -436,7 +436,7 @@
             .filter(item => item && item.type === 'article')
             .forEach(article => {
                 (Array.isArray(article.words) ? article.words : []).forEach((word, index) => {
-                    if (word) entries.push(makeEntry(article, word, index));
+                    if (word && word.status !== 'pending') entries.push(makeEntry(article, word, index));
                 });
             });
         return entries;
@@ -466,7 +466,10 @@
 
     function currentRangeEntries() {
         if (typeof currentArticle === 'undefined' || !currentArticle) return [];
-        let entries = (Array.isArray(currentArticle.words) ? currentArticle.words : []).map((word, index) => makeEntry(currentArticle, word, index));
+        let entries = (Array.isArray(currentArticle.words) ? currentArticle.words : [])
+            .map((word, index) => ({ word, index }))
+            .filter(({ word }) => word && word.status !== 'pending')
+            .map(({ word, index }) => makeEntry(currentArticle, word, index));
         const scope = window.SmartReaderChapterScope?.scope || 'chapter';
         if (scope === 'chapter') {
             let chapterId = null;

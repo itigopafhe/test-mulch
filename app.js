@@ -2202,7 +2202,10 @@ function highlightReaderVocabularyHtml(html, words, chapterId) {
         matches.forEach(({ start, end, word, wordIndex }) => {
             result += segment.slice(cursor, start);
             const wordId = hasGlobalWordId(word.id) ? ` data-jump-id="${escapeHtml(String(word.id))}"` : '';
-            result += `<span class="word-highlight"${wordId} data-word-index="${wordIndex}" data-type="word">${segment.slice(start, end)}</span>`;
+            const isPending = word?.status === 'pending';
+            const cls = isPending ? 'word-highlight word-highlight--pending' : 'word-highlight';
+            const statusAttr = ` data-word-status="${isPending ? 'pending' : 'registered'}"`;
+            result += `<span class="${cls}"${wordId}${statusAttr} data-word-index="${wordIndex}" data-type="word">${segment.slice(start, end)}</span>`;
             cursor = end;
         });
         return result + segment.slice(cursor);
@@ -2700,6 +2703,21 @@ function renderList(type, filter = '') {
     applyAnkiMaskClass(container, type === 'words' && isAnkiMode, document.getElementById('anki-target-select')?.value);
 
     const sourceList = type === 'words' ? (currentArticle.words || []) : type === 'notes' ? (currentArticle.notes || []) : (currentArticle.questions || []);
+    if (type === 'words') {
+        const pendingWords = sourceList.filter(w => w && w.status === 'pending');
+        if (pendingWords.length > 0) {
+            const banner = document.createElement('div');
+            banner.className = 'pending-review-banner';
+            const label = document.createElement('span');
+            label.textContent = `🖍 仮マーカー: ${pendingWords.length}件`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = '順番に登録';
+            btn.onclick = () => startPendingMarkerReview();
+            banner.append(label, btn);
+            container.appendChild(banner);
+        }
+    }
     let list = sourceList.map((item, sourceIndex) => ({ item, sourceIndex }));
     if (type === 'words' && document.getElementById('hide-memorized-check')?.checked) list = list.filter(entry => !entry.item.memorized);
 
@@ -2725,19 +2743,30 @@ function renderList(type, filter = '') {
             return safe.replace(new RegExp(`(${escapedFilter})`, 'gi'), '<span class="text-highlight">$1</span>');
         };
         if (type === 'words') {
+            const isPending = item.status === 'pending';
             card.id = item.id === undefined || item.id === null || item.id === ''
                 ? `word-card-index-${sourceIndex}`
                 : `word-card-${item.id}`;
-            card.className = `note-card compact-card ${item.memorized ? 'memorized-item' : ''}`;
-            card.onclick = () => isAnkiMode && card.classList.toggle('revealed');
+            card.className = `note-card compact-card ${item.memorized ? 'memorized-item' : ''} ${isPending ? 'is-pending-word' : ''}`.trim();
+            card.onclick = () => {
+                if (isPending && !isAnkiMode) {
+                    editItem(item.id, 'word', sourceIndex);
+                    return;
+                }
+                if (isAnkiMode) card.classList.toggle('revealed');
+            };
+            const meaningDisplay = isPending && !String(item.meaning || '').trim()
+                ? '<span class="pending-badge">仮マーク・未登録</span>'
+                : highlight(item.meaning);
             card.innerHTML = `
                 <div class="word-row">
                     <div class="word-left">
                         <input type="checkbox" onchange="toggleMemorized(${itemIdArgument}, event, ${sourceIndex})" onclick="event.stopPropagation()" ${item.memorized ? 'checked' : ''}>
-                        <span onclick="event.stopPropagation(); speakWord('${item.word.replace(/'/g, "\\'")}')">🔊</span>
+                        <span onclick="event.stopPropagation(); speakWord('${String(item.word || '').replace(/'/g, "\\'")}')">🔊</span>
                         <span class="word-text">${highlight(item.word)}</span>
+                        ${isPending ? '<span class="pending-badge">仮</span>' : ''}
                     </div>
-                    <div class="meaning-right">${highlight(item.meaning)}</div>
+                    <div class="meaning-right">${meaningDisplay}</div>
                 </div>
                 ${item.memo ? `<div class="memo-row">${highlight(item.memo)}</div>` : ''}
                 <div class="action-group"><button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button></div>`;
@@ -2810,6 +2839,7 @@ async function handleUnifiedSave(e) {
             const activeChapterId = getActiveChapterIdForItem();
             const values = getVocabularyFormValues();
             values.updatedAt = Date.now();
+            values.status = String(values.meaning || '').trim() ? 'registered' : 'pending';
             const editIndex = resolveArticleCollectionIndex(currentArticle.words, editingId, editingSourceIndex);
             if (editIndex >= 0) {
                 const old = currentArticle.words[editIndex];
@@ -2905,15 +2935,29 @@ function editItem(id, type, sourceIndex = null) {
         document.getElementById('input-word-tags').value = metadata.tags.join(', ');
         document.getElementById('input-word-memo').value = item.memo || '';
         document.getElementById('input-word-context').value = item.context || '';
+        const meaningInput = document.getElementById('input-word-meaning');
+        if (meaningInput) delete meaningInput.dataset.dictFilled;
+        window.SmartReaderDictionary?.resetModalState?.(!!String(item.meaning || '').trim());
+        const nextBtn = document.getElementById('modal-save-next-pending-btn');
+        if (nextBtn) nextBtn.hidden = item.status !== 'pending';
     } else if (type === 'note') {
+        const nextBtn = document.getElementById('modal-save-next-pending-btn');
+        if (nextBtn) nextBtn.hidden = true;
         document.getElementById('input-note-eng').value = item.originalText;
         document.getElementById('input-note-trans').value = item.translation;
         document.getElementById('input-note-extra').value = item.extra || '';
     } else {
+        const nextBtn = document.getElementById('modal-save-next-pending-btn');
+        if (nextBtn) nextBtn.hidden = true;
         setQuestionFormValues(item);
     }
     showUnifiedModal();
-    if (type === 'word') window.SmartReaderChinese?.syncEditor(currentArticle, item);
+    if (type === 'word') {
+        window.SmartReaderChinese?.syncEditor(currentArticle, item);
+        if (!String(item.meaning || '').trim()) {
+            void window.SmartReaderDictionary?.performModalLookup?.(false);
+        }
+    }
 }
 
 // --- ＋ボタンを押した時にモーダルを新規状態で開く ---
@@ -2929,7 +2973,9 @@ function openUnifiedModal() {
     // 入力欄をリセット（選択テキストがあれば自動入力）
     document.getElementById('input-word-text').value = selectedText || "";
     document.getElementById('input-word-surface-text').value = selectedReaderCapture?.anchor?.selectedText || selectedText || "";
-    document.getElementById('input-word-meaning').value = "";
+    const meaningInput = document.getElementById('input-word-meaning');
+    meaningInput.value = "";
+    delete meaningInput.dataset.dictFilled;
     document.getElementById('input-word-part-of-speech').value = "";
     document.getElementById('input-word-tags').value = "";
     document.getElementById('input-word-memo').value = "";
@@ -2946,6 +2992,9 @@ function openUnifiedModal() {
     document.getElementById('input-question-tags').value = '';
     document.getElementById('input-question-difficulty').value = '';
     document.getElementById('input-question-needs-review').checked = false;
+    const nextBtn = document.getElementById('modal-save-next-pending-btn');
+    if (nextBtn) nextBtn.hidden = true;
+    window.SmartReaderDictionary?.resetModalState?.(false);
 
     // デフォルトで「単語」タブを選択状態にする
     switchModalType('word');
@@ -2953,6 +3002,93 @@ function openUnifiedModal() {
     // モーダルを表示
     showUnifiedModal();
     window.SmartReaderChinese?.syncEditor(currentArticle, null);
+    if (selectedText) void window.SmartReaderDictionary?.performModalLookup?.(false);
+}
+
+function showSmartReaderToast(message, durationMs = 2000) {
+    if (typeof document === 'undefined' || !message) return;
+    document.querySelector('.smart-reader-toast')?.remove();
+    const toast = document.createElement('div');
+    toast.className = 'smart-reader-toast';
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), durationMs);
+}
+
+async function quickAddPendingMarker(overrideCapture = null) {
+    if (!currentArticle) {
+        alert('記事を開いてから仮マークを追加してください');
+        return null;
+    }
+    ensureArticleCollections(currentArticle);
+    const capture = overrideCapture || selectedReaderCapture;
+    const rawText = String(capture?.anchor?.selectedText || overrideCapture?.word || selectedText || '').trim();
+    if (!rawText && !capture?.anchor) {
+        showSmartReaderToast('テキストを選択してから仮マークを押してください');
+        return null;
+    }
+    const now = Date.now();
+    const activeChapterId = getActiveChapterIdForItem();
+    const wordText = rawText || '（マーカー）';
+    const word = {
+        id: now,
+        uuid: window.SmartReaderStorage?.generateUuid?.() || undefined,
+        word: wordText,
+        surfaceText: String(capture?.anchor?.selectedText || wordText),
+        meaning: '',
+        memo: '',
+        context: String(capture?.context || ''),
+        status: 'pending',
+        memorized: false,
+        createdAt: now,
+        updatedAt: now
+    };
+    if (activeChapterId) word.chapterId = activeChapterId;
+    if (capture?.anchor) word.anchor = capture.anchor;
+    currentArticle.words.push(word);
+    const readingPosition = rememberReadingPosition();
+    await saveToDB();
+    if (currentArticle.renderMode === 'pdf' && window.SmartReaderPdfViewer?.refreshOverlays) {
+        window.SmartReaderPdfViewer.refreshOverlays();
+    } else {
+        rerenderReaderAtPosition(readingPosition);
+    }
+    renderList(currentTab, document.getElementById('list-search')?.value || '');
+    selectedText = '';
+    selectedReaderCapture = null;
+    try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+    showSmartReaderToast(`仮マークを追加しました: ${wordText}`);
+    return word;
+}
+
+function getPendingWordsForCurrentArticle() {
+    if (!currentArticle) return [];
+    return (currentArticle.words || [])
+        .map((word, sourceIndex) => ({ word, sourceIndex }))
+        .filter(({ word }) => word && word.status === 'pending');
+}
+
+function startPendingMarkerReview() {
+    const pending = getPendingWordsForCurrentArticle();
+    if (!pending.length) {
+        showSmartReaderToast('未登録の仮マーカーはありません');
+        return;
+    }
+    const first = pending[0];
+    editItem(first.word.id, 'word', first.sourceIndex);
+}
+
+async function saveAndNextPendingMarker() {
+    const form = document.querySelector('#unified-modal-overlay form');
+    if (form && typeof form.reportValidity === 'function' && !form.reportValidity()) return;
+    await handleUnifiedSave({ preventDefault() {} });
+    const remaining = getPendingWordsForCurrentArticle();
+    if (remaining.length > 0) {
+        const next = remaining[0];
+        editItem(next.word.id, 'word', next.sourceIndex);
+    } else {
+        showSmartReaderToast('すべての仮マーカーを登録しました');
+    }
 }
 
 
@@ -4285,6 +4421,7 @@ function collectGlobalVocabulary() {
                     memo: String(word?.memo || ''),
                     context: word?.context,
                     contextMeaning: word?.contextMeaning,
+                    status: word?.status === 'pending' ? 'pending' : 'registered',
                     memorized: !!word?.memorized,
                     createdAt: word?.createdAt,
                     updatedAt: word?.updatedAt,
@@ -4340,8 +4477,9 @@ function getFilteredGlobalVocabulary() {
     const state = globalVocabularyState;
     const query = String(state.query || '').trim();
     let entries = state.entries.filter(entry => {
-        if (state.status === 'memorized' && !entry.memorized) return false;
-        if (state.status === 'unmemorized' && entry.memorized) return false;
+        if (state.status === 'pending' && entry.status !== 'pending') return false;
+        if (state.status === 'memorized' && (entry.status === 'pending' || !entry.memorized)) return false;
+        if (state.status === 'unmemorized' && (entry.status === 'pending' || entry.memorized)) return false;
         if (state.tag !== 'all' && !entry.tags.includes(state.tag)) return false;
         if (state.partOfSpeech === 'unset' && entry.partOfSpeech !== '') return false;
         if (state.partOfSpeech !== 'all' && state.partOfSpeech !== 'unset' && entry.partOfSpeech !== state.partOfSpeech) return false;
@@ -4741,6 +4879,12 @@ function createGlobalVocabularyCard(entry, { forceExpanded = false } = {}) {
         partOfSpeech.textContent = getVocabularyPartOfSpeechLabel(entry.partOfSpeech);
         metadata.appendChild(partOfSpeech);
     }
+    if (entry.status === 'pending') {
+        const pendingBadge = document.createElement('span');
+        pendingBadge.className = 'pending-badge';
+        pendingBadge.textContent = '仮';
+        metadata.appendChild(pendingBadge);
+    }
     left.append(check, speaker, word, metadata);
     const meaning = document.createElement('div');
     meaning.className = 'meaning-right';
@@ -5004,7 +5148,9 @@ async function saveGlobalVocabularyWordFromModal() {
         return;
     }
 
-    const updatedWord = Object.assign({}, oldWord, getVocabularyFormValues(), { updatedAt: Date.now() });
+    const formValues = getVocabularyFormValues();
+    formValues.status = String(formValues.meaning || '').trim() ? 'registered' : 'pending';
+    const updatedWord = Object.assign({}, oldWord, formValues, { updatedAt: Date.now() });
     applyChineseWordForm(updatedWord, oldWord, article);
     article.words[wordIndex] = updatedWord;
     await saveToDB();

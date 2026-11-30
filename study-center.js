@@ -129,7 +129,7 @@
         const entries = [];
         library().filter(item => item && item.type === 'article').forEach(article => {
             (Array.isArray(article.words) ? article.words : []).forEach((word, sourceIndex) => {
-                if (!word) return;
+                if (!word || word.status === 'pending') return;
                 entries.push({
                     key: entryKey(article, word, sourceIndex),
                     article,
