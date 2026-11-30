@@ -21,8 +21,8 @@
                 border-radius: 3px;
             }
             mark.sr-ext-highlight[data-status="pending"] {
-                background: rgba(82, 183, 136, 0.18);
-                border-bottom: 2px dashed #52b788;
+                background: #c8f0d8;
+                border-bottom: none;
             }
         `;
         (document.head || document.documentElement).appendChild(style);

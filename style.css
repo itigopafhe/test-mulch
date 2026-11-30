@@ -1314,9 +1314,9 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     font-size: 1.15em;
 }
 .word-highlight--pending {
-    background: rgba(82, 183, 136, 0.16);
-    border-bottom: 2px dashed #52b788;
-    border-radius: 3px;
+    background-color: #c8f0d8;
+    border-bottom: none;
+    border-radius: 2px;
 }
 .pending-review-banner {
     display: flex;
