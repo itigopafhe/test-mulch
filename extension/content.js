@@ -21,8 +21,8 @@
                 border-radius: 3px;
             }
             mark.sr-ext-highlight[data-status="pending"] {
-                background: rgba(251, 191, 36, 0.3);
-                border-bottom: 2px dashed #d97706;
+                background: rgba(82, 183, 136, 0.18);
+                border-bottom: 2px dashed #52b788;
             }
         `;
         (document.head || document.documentElement).appendChild(style);
@@ -115,7 +115,7 @@
                     font-size: 12px;
                     font-weight: 600;
                 }
-                .sr-pill button.pending { background: #d97706; }
+                .sr-pill button.pending { background: #52b788; }
                 .sr-overlay {
                     position: fixed;
                     inset: 0;

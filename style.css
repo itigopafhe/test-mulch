@@ -1310,12 +1310,12 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     bottom: 162px;
     width: 48px;
     height: 48px;
-    background: #d97706;
+    background: #52b788;
     font-size: 1.15em;
 }
 .word-highlight--pending {
-    background: rgba(251, 191, 36, 0.28);
-    border-bottom: 2px dashed #d97706;
+    background: rgba(82, 183, 136, 0.16);
+    border-bottom: 2px dashed #52b788;
     border-radius: 3px;
 }
 .pending-review-banner {
@@ -1325,14 +1325,14 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     gap: 8px;
     padding: 8px 10px;
     margin-bottom: 10px;
-    background: #fffbeb;
-    border: 1px solid #f59e0b;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
     border-radius: 8px;
     font-size: 0.86em;
-    color: #92400e;
+    color: #166534;
 }
 .pending-review-banner button {
-    background: #d97706;
+    background: #52b788;
     color: #fff;
     border: none;
     border-radius: 6px;
@@ -1342,15 +1342,15 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     white-space: nowrap;
 }
 .note-card.is-pending-word {
-    border-left: 4px solid #f59e0b;
-    background: #fffdf5;
+    border-left: 4px solid #6ee7b7;
+    background: #f6fef9;
 }
 .pending-badge {
     display: inline-block;
     padding: 1px 6px;
     border-radius: 999px;
-    background: #fef3c7;
-    color: #b45309;
+    background: #dcfce7;
+    color: #15803d;
     font-size: 0.72em;
     font-weight: 700;
     margin-left: 4px;
