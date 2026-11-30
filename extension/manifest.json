@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Smart Reader Companion",
+  "version": "0.1.0",
+  "description": "Webページ上で単語登録・仮マーク・ハイライト復元を行い、Smart Reader本体へ自動連携する拡張機能",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Smart Reader Companion"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://rai7776.github.io/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

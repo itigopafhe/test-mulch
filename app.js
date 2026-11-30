@@ -4426,6 +4426,40 @@ document.addEventListener('visibilitychange', () => {
 
 window.onload = init;
 
+window.addEventListener('message', async event => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== 'smart-reader-extension' || data.type !== 'SMART_READER_EXTENSION_SYNC') return;
+    if (!Array.isArray(data.articles) || !window.SmartReaderStorage?.mergeExternalArticlePayload) return;
+
+    await window.SmartReaderAppReady;
+    let totalAdded = 0;
+    let totalMerged = 0;
+    data.articles.forEach(articlePayload => {
+        const res = window.SmartReaderStorage.mergeExternalArticlePayload(libraryItems, articlePayload);
+        totalAdded += res.addedArticles;
+        totalMerged += res.mergedWords;
+    });
+
+    if (totalAdded > 0 || totalMerged > 0) {
+        await saveToDB();
+        if (document.getElementById('library-section')?.style.display !== 'none') showLibrary();
+        if (currentArticle) {
+            rerenderReaderAtPosition(rememberReadingPosition());
+            renderList(currentTab, document.getElementById('list-search')?.value || '');
+        }
+        showSmartReaderToast(`拡張機能から ${totalMerged} 語を同期しました`);
+    }
+
+    window.postMessage({
+        source: 'smart-reader-app',
+        type: 'SMART_READER_EXTENSION_SYNC_ACK',
+        requestId: data.requestId,
+        addedArticles: totalAdded,
+        mergedWords: totalMerged
+    }, window.location.origin);
+});
+
 // --- Global Vocabulary ----------------------------------------------------
 // Global VocabularyはLocalForageに専用コピーを作らず、libraryItems内の
 // 各article.wordsから都度作る表示用view modelだけを保持する。

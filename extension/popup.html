@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Smart Reader Companion</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; width: 300px; margin: 0; padding: 14px; background: #fdfaf5; color: #2f2a24; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    .stats { background: #fff; border: 1px solid #e5dfd5; border-radius: 8px; padding: 10px; font-size: 13px; display: grid; gap: 6px; margin-bottom: 10px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d5cdc0; border-radius: 6px; margin-bottom: 10px; }
+    .actions { display: flex; flex-direction: column; gap: 6px; }
+    button { padding: 8px 10px; border-radius: 6px; border: 1px solid #d5cdc0; background: #fff; cursor: pointer; font-weight: 600; }
+    button.primary { background: #8b572a; color: #fff; border-color: #8b572a; }
+  </style>
+</head>
+<body>
+  <h2>Smart Reader Companion</h2>
+  <div class="stats">
+    <div>このページの保存単語: <strong id="page-words">0</strong></div>
+    <div>未同期ページ数: <strong id="unsynced-count">0</strong></div>
+    <div>合計保存単語: <strong id="total-words">0</strong></div>
+  </div>
+  <label for="app-url">Smart Reader URL</label>
+  <input type="url" id="app-url" placeholder="https://rai7776.github.io/test-mulch/">
+  <div class="actions">
+    <button type="button" class="primary" id="open-sync-btn">Smart Reader を開いて同期</button>
+    <button type="button" id="export-json-btn">JSON エクスポート</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
