@@ -169,7 +169,7 @@
 
     function ensureSection() {
         const body = document.querySelector('[data-settings-hub-body]');
-        if (!body) return null;
+        if (!body || body.dataset?.settingsHubView === 'doc') return null;
         let section = document.getElementById(SECTION_ID);
         if (!section) {
             section = createSection();

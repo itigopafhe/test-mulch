@@ -334,6 +334,7 @@
         const overlay = ensureOverlay();
         const body = overlay.querySelector('[data-settings-hub-body]');
         if (!body) return;
+        body.dataset.settingsHubView = 'doc';
         const children = [button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings)];
         const title = document.createElement('h3');
         title.className = 'settings-hub-doc-title';
@@ -429,6 +430,7 @@
         const overlay = ensureOverlay();
         const body = overlay.querySelector('[data-settings-hub-body]');
         if (!doc || !body) return;
+        body.dataset.settingsHubView = 'doc';
         const children = [button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings)];
         const title = document.createElement('h3');
         title.className = 'settings-hub-doc-title';
@@ -490,6 +492,7 @@
         const overlay = ensureOverlay();
         const body = overlay.querySelector('[data-settings-hub-body]');
         if (!body) return;
+        body.dataset.settingsHubView = 'main';
         body.replaceChildren(
             createAccountSection(),
             createBackupSection(),

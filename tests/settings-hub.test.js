@@ -49,3 +49,12 @@ test('settings hub ends with an about section and its documents', () => {
   assert.match(source, /createAboutSection\(\)/);
   assert.match(source, /renderAboutDoc/);
 });
+
+test('document sub-views mark settingsHubView=doc so workspace backup/management sections are not injected', () => {
+  const backupUi = fs.readFileSync(path.join(root, 'workspace-backup-ui.js'), 'utf8');
+  const managementUi = fs.readFileSync(path.join(root, 'workspace-management-ui.js'), 'utf8');
+  assert.match(source, /settingsHubView\s*=\s*'doc'/);
+  assert.match(source, /settingsHubView\s*=\s*'main'/);
+  assert.match(backupUi, /settingsHubView\s*===\s*'doc'/);
+  assert.match(managementUi, /settingsHubView\s*===\s*'doc'/);
+});

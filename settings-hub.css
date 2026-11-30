@@ -4,3 +4,4 @@
 .settings-hub-download-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
 .settings-hub-device-note{margin:10px 0 0;font-size:.78rem;color:#6b7280}
 .settings-hub-doc-actions{margin:10px 0 6px}
+[data-settings-hub-body][data-settings-hub-view="doc"] #settings-workspace-backup-section,[data-settings-hub-body][data-settings-hub-view="doc"] #settings-workspace-management-section{display:none!important}

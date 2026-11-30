@@ -104,7 +104,7 @@
 
     function ensureSection() {
         const body = document.querySelector('[data-settings-hub-body]');
-        if (!body || document.getElementById(SECTION_ID)) return;
+        if (!body || body.dataset?.settingsHubView === 'doc' || document.getElementById(SECTION_ID)) return;
         const section = document.createElement('section');
         section.id = SECTION_ID;
         section.className = 'settings-hub-section workspace-backup-section';
