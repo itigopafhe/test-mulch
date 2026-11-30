@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="chinese-learning.css?v=10">
     <link rel="stylesheet" href="reader-header.css?v=1">
     <link rel="stylesheet" href="learning-ui.css?v=10">
+    <link rel="stylesheet" href="pdf-viewer.css?v=1">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 </head>
@@ -190,6 +191,11 @@
                     <input type="file" id="file-input" accept=".epub,.pdf,.html,.htm,.txt" onchange="handleFileUpload(event)">
                 </label>
             </div>
+            <div class="pdf-import-mode-box">
+                <span>PDF読み込み方式：</span>
+                <label><input type="radio" name="pdf-import-mode" value="viewer" checked> PDFビューアとして開く（推奨・スキャンPDF対応）</label>
+                <label><input type="radio" name="pdf-import-mode" value="text"> テキスト抽出して記事化</label>
+            </div>
             <div id="file-import-message" class="file-import-message" role="status" aria-live="polite"></div>
             <div class="full-width-form">
                 <input type="text" id="text-title" placeholder="タイトルの名前">
@@ -341,6 +347,7 @@
             </div>
 
             <div id="text-display" onclick="handleReaderClick(event)" onkeydown="handleReaderKeydown(event)"></div>
+            <div id="pdf-reader-container" class="pdf-reader-container" hidden style="display:none;"></div>
             <div id="chinese-reader-options" hidden>
                 <div class="reader-display-options"><label><input id="chinese-reader-pinyin-visible" type="checkbox" checked onchange="setChinesePinyinVisibility(this.checked)"> 拼音を表示</label></div>
                 <label class="reader-sentence-audio-option" title="各文の再生ボタンを表示"><input id="reader-sentence-audio-visible" type="checkbox" onchange="setReaderSentenceAudioVisibility(this.checked)" aria-label="各文の再生ボタンを表示"> 🔊表示</label>
@@ -603,6 +610,7 @@
     <script src="https://unpkg.com/dexie@4.0.11/dist/dexie.min.js"></script>
     <script src="storage.js?v=1"></script>
     <script src="dictionary.js?v=1"></script>
+    <script src="pdf-viewer.js?v=1"></script>
     <script src="importers.js?v=1.2"></script>
     <script src="workspace-core.js?v=5"></script>
     <script src="https://unpkg.com/pinyin-pro@3.29.4/dist/index.js"></script>

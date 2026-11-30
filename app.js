@@ -1194,15 +1194,91 @@ function normalizeImportReviewParagraphSpacing() {
     showImportReviewActionFeedback(message);
 }
 
+async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
+    const buffer = await file.arrayBuffer();
+    const storageApi = window.SmartReaderStorage;
+    const pdfApi = window.SmartReaderPdfViewer;
+    const sha256 = storageApi ? await storageApi.computeSha256(buffer) : '';
+    const info = pdfApi?.inspectPdfBuffer
+        ? await pdfApi.inspectPdfBuffer(buffer.slice(0))
+        : { pageCount: 1, hasTextLayer: false };
+    const assetsStore = storageApi?.getDefaultAssetsStore?.();
+    if (assetsStore && sha256) {
+        await assetsStore.putPdfBlob(sha256, file, {
+            fileName: file.name,
+            fileSize: file.size,
+            pageCount: info.pageCount
+        });
+    }
+
+    const existing = sha256
+        ? libraryItems.find(item => item?.type === 'article' && item.renderMode === 'pdf' && item.pdfMeta?.sha256 === sha256)
+        : null;
+    if (existing) {
+        await saveToDB();
+        openArticle(existing.id);
+        return existing;
+    }
+
+    const now = Date.now();
+    const article = {
+        id: now,
+        uuid: storageApi?.generateUuid?.() || undefined,
+        type: 'article',
+        name: String(titleValue || '').trim() || file.name.replace(/\.[^/.]+$/, '') || 'PDF',
+        parentId: currentFolderId,
+        renderMode: 'pdf',
+        sourceType: 'pdf',
+        sourceName: file.name,
+        content: '',
+        url: String(urlValue || '').trim(),
+        pdfMeta: {
+            sha256,
+            fileName: file.name,
+            fileSize: file.size,
+            pageCount: info.pageCount,
+            hasTextLayer: info.hasTextLayer,
+            lastPage: 1
+        },
+        words: [],
+        notes: [],
+        bookmarks: [],
+        questions: [],
+        createdAt: now,
+        updatedAt: now
+    };
+    libraryItems.push(article);
+    await saveToDB();
+    openArticle(article.id);
+    return article;
+}
+
 async function handleFileUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
     const titleInput = document.getElementById('text-title');
     const bodyInput = document.getElementById('text-input');
     const label = document.getElementById('file-label-text');
+    const isPdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
+    const pdfMode = document.querySelector('input[name="pdf-import-mode"]:checked')?.value || 'viewer';
 
     if (label) label.innerText = "⏳ 読み込み中...";
     setFileImportStatus('');
+
+    if (isPdf && pdfMode === 'viewer' && window.SmartReaderPdfViewer) {
+        try {
+            await importPdfAsViewerArticle(file, titleInput?.value || '', document.getElementById('text-url')?.value || '');
+            if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+            return;
+        } catch (err) {
+            console.error(err);
+            const msg = err?.message || 'PDFの読み込みに失敗しました。';
+            alert(msg);
+            if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+            setFileImportStatus(msg, true);
+            return;
+        }
+    }
 
     try {
         const documentData = await SmartReaderImporters.parseImportedFile(file);
@@ -1213,6 +1289,13 @@ async function handleFileUpload(event) {
         if (label) label.innerText = "✅ 読み込み完了！";
         openImportReview(documentData);
     } catch (e) {
+        if (isPdf && e?.code === 'PDF_NO_TEXT' && window.SmartReaderPdfViewer) {
+            try {
+                await importPdfAsViewerArticle(file, titleInput?.value || '', document.getElementById('text-url')?.value || '');
+                if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+                return;
+            } catch (_) {}
+        }
         console.error(e);
         pendingImportedDocument = null;
         const message = e?.message || 'ファイルの読み込みに失敗しました。';
@@ -2125,6 +2208,31 @@ function openArticle(id, origin = null) {
     document.getElementById('display-url').title = currentArticle.sourceName || '元記事';
     document.getElementById('display-url').style.display = currentArticle.url ? 'inline-flex' : 'none';
 
+    const isPdfArticle = currentArticle.renderMode === 'pdf';
+    const textDisplayEl = document.getElementById('text-display');
+    const searchBarEl = document.getElementById('reader-search-bar');
+    const statusBarEl = document.getElementById('reading-status-bar');
+    if (isPdfArticle) {
+        if (textDisplayEl) textDisplayEl.style.display = 'none';
+        if (searchBarEl) searchBarEl.style.display = 'none';
+        if (statusBarEl) statusBarEl.style.display = 'none';
+        const chNav = document.getElementById('chapter-navigation');
+        if (chNav) chNav.style.display = 'none';
+        const chineseOpts = document.getElementById('chinese-reader-options');
+        if (chineseOpts) chineseOpts.hidden = true;
+        window.SmartReaderReaderHeader?.render(document,
+            readerOrigin === 'discover' ? { ...currentArticle, readerSource: 'discover' } : currentArticle,
+            libraryItems, readerOrigin === 'discover' ? () => window.showDiscover?.() : goToFolder);
+        void window.SmartReaderPdfViewer?.open?.(currentArticle);
+        renderList('words');
+        return;
+    }
+
+    window.SmartReaderPdfViewer?.close?.();
+    if (textDisplayEl) textDisplayEl.style.display = '';
+    if (searchBarEl) searchBarEl.style.display = '';
+    if (statusBarEl) statusBarEl.style.display = '';
+
     renderChapterNavigation();
     renderArticleText();
     reapplyReaderSearchForCurrentContent();
@@ -2758,6 +2866,9 @@ function renderList(type, filter = '') {
             const meaningDisplay = isPending && !String(item.meaning || '').trim()
                 ? '<span class="pending-badge">仮マーク・未登録</span>'
                 : highlight(item.meaning);
+            const pdfJumpBtn = currentArticle.renderMode === 'pdf' && item.anchor?.page
+                ? `<button onclick="event.stopPropagation(); window.SmartReaderPdfViewer?.jumpToAnchor?.(${Number(item.anchor.page)}, ${itemIdArgument}, 'word')">p.${Number(item.anchor.page)}</button>`
+                : '';
             card.innerHTML = `
                 <div class="word-row">
                     <div class="word-left">
@@ -2769,7 +2880,7 @@ function renderList(type, filter = '') {
                     <div class="meaning-right">${meaningDisplay}</div>
                 </div>
                 ${item.memo ? `<div class="memo-row">${highlight(item.memo)}</div>` : ''}
-                <div class="action-group"><button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button></div>`;
+                <div class="action-group">${pdfJumpBtn}<button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button></div>`;
         } else if (type === 'notes') {
             card.id = `note-card-${item.id}`;
             card.className = 'note-block-card';
@@ -3308,6 +3419,10 @@ function restoreReadingPosition(position) {
 }
 
 function rerenderReaderAtPosition(position) {
+    if (currentArticle?.renderMode === 'pdf') {
+        window.SmartReaderPdfViewer?.refreshOverlays?.();
+        return;
+    }
     renderArticleText();
 
     if (readerSearchState.query) {
@@ -3386,7 +3501,7 @@ async function addChineseSampleToActiveWorkspace() {
     return true;
 }
 window.addChineseSampleToActiveWorkspace = addChineseSampleToActiveWorkspace;
-function hideAllSections() { document.body.classList.remove('reader-mode-active'); window.SmartReaderChinese?.stopSentenceAudio(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
+function hideAllSections() { document.body.classList.remove('reader-mode-active'); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
 function lockReaderScrollForModal() {
     const display = document.getElementById('text-display');
     if (!display || !currentArticle || readerScrollLockState) return;
@@ -5252,6 +5367,10 @@ function openGlobalVocabularyEntry(key) {
     openArticle(entry.articleId);
     setTimeout(async () => {
         if (!currentArticle || !globalIdsEqual(currentArticle.id, entry.articleId)) return;
+        if (currentArticle.renderMode === 'pdf' && source.word?.anchor?.page && window.SmartReaderPdfViewer?.jumpToAnchor) {
+            await window.SmartReaderPdfViewer.jumpToAnchor(source.word.anchor.page, source.word.id, 'word');
+            return;
+        }
         if (entry.chapterId && hasStoredChapters(currentArticle) && typeof switchToChapter === 'function') {
             await switchToChapter(entry.chapterId);
         }
@@ -5880,6 +5999,10 @@ function openGlobalProblemEntry(key) {
     openArticle(entry.articleId);
     setTimeout(async () => {
         if (!currentArticle || !globalIdsEqual(currentArticle.id, entry.articleId)) return;
+        if (currentArticle.renderMode === 'pdf' && source.question?.anchor?.page && window.SmartReaderPdfViewer?.jumpToAnchor) {
+            await window.SmartReaderPdfViewer.jumpToAnchor(source.question.anchor.page, source.question.id, 'question');
+            return;
+        }
         if (entry.chapterId && entry.chapterId !== 'legacy-main' && hasStoredChapters(currentArticle)) await switchToChapter(entry.chapterId);
         const paragraphs = getReaderParagraphs(getCurrentChapterContent());
         const anchor = source.question.anchor && typeof source.question.anchor === 'object'
