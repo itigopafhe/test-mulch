@@ -132,33 +132,6 @@
         return results;
     }
 
-    async function translateViaCustomApi(segments, config) {
-        const endpoint = String(config?.endpoint || '').trim();
-        const apiKey = String(config?.apiKey || '').trim();
-        if (!endpoint || !apiKey) {
-            throw new Error('API設定（エンドポイントとAPIキー）を入力してください。');
-        }
-        const prompt = segments.map((s, i) => `[${i}] ${s}`).join('\n');
-        const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${apiKey}`
-            },
-            body: JSON.stringify({
-                model: config.model || 'gpt-4o-mini',
-                messages: [
-                    { role: 'system', content: 'Translate each numbered line into natural Japanese. Return one translated line per number without extra commentary.' },
-                    { role: 'user', content: prompt }
-                ]
-            })
-        });
-        if (!response.ok) throw new Error(`API翻訳エラー (${response.status})`);
-        const data = await response.json();
-        const text = data?.choices?.[0]?.message?.content || '';
-        return text.split('\n').map(line => line.replace(/^\[\d+\]\s*/, '').trim()).filter(Boolean);
-    }
-
     function ensurePairsForCurrentChapter(unit = null) {
         const { article, chapterId, content } = getCurrentArticleAndChapter();
         if (!article) return null;
@@ -171,6 +144,21 @@
         return setChapterTranslation(article, chapterId, { unit: activeUnit, pairs });
     }
 
+    function syncToggleButtons(active) {
+        if (typeof document === 'undefined') return;
+        document.body.classList.toggle('bilingual-mode-active', !!active);
+        const headerBtn = document.getElementById('bilingual-toggle-btn');
+        if (headerBtn) {
+            headerBtn.classList.toggle('is-active', !!active);
+            headerBtn.textContent = active ? '← 通常表示' : '🌐 対訳';
+        }
+        const mobileBtn = document.getElementById('mobile-bilingual-toggle-btn');
+        if (mobileBtn) {
+            mobileBtn.classList.toggle('is-active', !!active);
+            mobileBtn.textContent = active ? '← 通常' : '🌐 対訳';
+        }
+    }
+
     function render() {
         if (typeof document === 'undefined') return;
         const pane = document.getElementById('bilingual-reader-pane');
@@ -178,7 +166,10 @@
         if (!pane) return;
 
         const { article, chapterId, content } = getCurrentArticleAndChapter();
-        if (!isOpen || !article || article.renderMode === 'pdf') {
+        const active = isOpen && !!article && article.renderMode !== 'pdf';
+        syncToggleButtons(active);
+
+        if (!active) {
             pane.hidden = true;
             if (textDisplay && article && article.renderMode !== 'pdf') textDisplay.style.display = '';
             return;
@@ -190,12 +181,26 @@
         const data = ensurePairsForCurrentChapter();
         pane.replaceChildren();
 
+        // スリムな1行ツールバー
         const toolbar = document.createElement('div');
         toolbar.className = 'bilingual-toolbar';
 
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'bilingual-toolbar-left';
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'bilingual-back-btn';
+        backBtn.textContent = '← 戻る';
+        backBtn.onclick = () => toggle(false);
+        leftGroup.appendChild(backBtn);
+
+        const rightGroup = document.createElement('div');
+        rightGroup.className = 'bilingual-toolbar-right';
+
         const unitSelect = document.createElement('select');
         unitSelect.setAttribute('aria-label', '対訳分割単位');
-        [['sentence', '一文単位'], ['paragraph', '段落単位']].forEach(([val, label]) => {
+        [['sentence', '一文'], ['paragraph', '段落']].forEach(([val, label]) => {
             const opt = document.createElement('option');
             opt.value = val;
             opt.textContent = label;
@@ -212,70 +217,53 @@
 
         const pasteBtn = document.createElement('button');
         pasteBtn.type = 'button';
-        pasteBtn.textContent = '📋 訳文をペースト整列';
+        pasteBtn.className = 'bilingual-action-btn';
+        pasteBtn.textContent = '📋 訳文貼付';
         pasteBtn.onclick = () => openPasteAlignDialog();
 
-        const builtInBtn = document.createElement('button');
-        builtInBtn.type = 'button';
-        builtInBtn.textContent = '🌐 ブラウザ自動翻訳';
-        const hasBuiltIn = typeof self !== 'undefined' && typeof self.Translator?.create === 'function';
-        if (!hasBuiltIn) {
-            builtInBtn.title = 'Chrome Built-in Translator API 対応ブラウザで利用できます';
-        }
-        builtInBtn.onclick = async () => {
-            try {
-                const translated = await translateViaBuiltInApi(data.pairs.map(p => p.source), getLocaleForArticle(article), 'ja');
-                data.pairs.forEach((p, idx) => { p.target = translated[idx] || p.target; });
-                setChapterTranslation(article, chapterId, data);
-                if (typeof globalThis.saveToDB === 'function') await globalThis.saveToDB();
-                render();
-            } catch (err) {
-                alert(err?.message || 'ブラウザ翻訳を実行できませんでした');
-            }
-        };
-
-        const apiBtn = document.createElement('button');
-        apiBtn.type = 'button';
-        apiBtn.textContent = '🔑 API翻訳';
-        apiBtn.onclick = async () => {
-            let cfg = readTranslatorApiConfig();
-            if (!cfg.endpoint || !cfg.apiKey) {
-                const endpoint = prompt('OpenAI互換APIエンドポイントURL', cfg.endpoint || 'https://api.openai.com/v1/chat/completions');
-                if (endpoint === null) return;
-                const apiKey = prompt('APIキー（端末のlocalStorageのみに保存）', cfg.apiKey || '');
-                if (apiKey === null) return;
-                cfg = { endpoint, apiKey, model: cfg.model || 'gpt-4o-mini' };
-                saveTranslatorApiConfig(cfg);
-            }
-            try {
-                const translated = await translateViaCustomApi(data.pairs.map(p => p.source), cfg);
-                data.pairs.forEach((p, idx) => { if (translated[idx]) p.target = translated[idx]; });
-                setChapterTranslation(article, chapterId, data);
-                if (typeof globalThis.saveToDB === 'function') await globalThis.saveToDB();
-                render();
-            } catch (err) {
-                alert(err?.message || 'API翻訳に失敗しました');
-            }
-        };
-
-        const tapLabel = document.createElement('label');
-        tapLabel.className = 'bilingual-tap-toggle';
-        const tapCheck = document.createElement('input');
-        tapCheck.type = 'checkbox';
-        tapCheck.checked = tapRevealMode;
-        tapCheck.onchange = () => {
-            tapRevealMode = tapCheck.checked;
+        const tapBtn = document.createElement('button');
+        tapBtn.type = 'button';
+        tapBtn.className = `bilingual-action-btn ${tapRevealMode ? 'is-active' : ''}`.trim();
+        tapBtn.textContent = tapRevealMode ? '👁 隠すON' : '👁 訳を隠す';
+        tapBtn.onclick = () => {
+            tapRevealMode = !tapRevealMode;
             render();
         };
-        tapLabel.append(tapCheck, document.createTextNode('タップで訳表示'));
 
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.textContent = '通常表示へ戻る';
-        closeBtn.onclick = () => toggle(false);
+        rightGroup.append(unitSelect, pasteBtn, tapBtn);
 
-        toolbar.append(unitSelect, pasteBtn, builtInBtn, apiBtn, tapLabel, closeBtn);
+        // Chrome Built-in Translator API が利用可能な環境でのみ自動翻訳ボタンを表示
+        if (typeof self !== 'undefined' && typeof self.Translator?.create === 'function') {
+            const builtInBtn = document.createElement('button');
+            builtInBtn.type = 'button';
+            builtInBtn.className = 'bilingual-action-btn';
+            builtInBtn.textContent = '✨ 自動訳';
+            builtInBtn.onclick = async () => {
+                try {
+                    const translated = await translateViaBuiltInApi(data.pairs.map(p => p.source), getLocaleForArticle(article), 'ja');
+                    data.pairs.forEach((p, idx) => { p.target = translated[idx] || p.target; });
+                    setChapterTranslation(article, chapterId, data);
+                    if (typeof globalThis.saveToDB === 'function') await globalThis.saveToDB();
+                    render();
+                } catch (err) {
+                    alert(err?.message || 'ブラウザ翻訳を実行できませんでした');
+                }
+            };
+            rightGroup.appendChild(builtInBtn);
+        }
+
+        toolbar.append(leftGroup, rightGroup);
         pane.appendChild(toolbar);
+
+        // 2カラム見出し
+        const header = document.createElement('div');
+        header.className = 'bilingual-col-header';
+        const srcHead = document.createElement('div');
+        srcHead.textContent = '英文';
+        const tgtHead = document.createElement('div');
+        tgtHead.textContent = '訳（タップで編集）';
+        header.append(srcHead, tgtHead);
+        pane.appendChild(header);
 
         const rows = document.createElement('div');
         rows.className = `bilingual-rows ${tapRevealMode ? 'is-tap-reveal' : ''}`.trim();
@@ -292,22 +280,42 @@
                 if (sel) globalThis.selectedText = sel;
             });
 
-            const tgtWrap = document.createElement('div');
-            tgtWrap.className = 'bilingual-tgt-wrap';
-            tgtWrap.onclick = () => tgtWrap.classList.add('is-revealed');
+            const tgtCell = document.createElement('div');
+            const hasTarget = !!String(pair.target || '').trim();
+            tgtCell.className = `bilingual-tgt-cell ${hasTarget ? '' : 'is-empty'}`.trim();
+            tgtCell.textContent = hasTarget ? pair.target : 'タップして訳を入力…';
 
-            const tgtInput = document.createElement('textarea');
-            tgtInput.className = 'bilingual-tgt-input';
-            tgtInput.placeholder = '訳を入力...';
-            tgtInput.value = pair.target || '';
-            tgtInput.onchange = async () => {
-                data.pairs[idx].target = tgtInput.value;
-                setChapterTranslation(article, chapterId, data);
-                if (typeof globalThis.saveToDB === 'function') await globalThis.saveToDB();
+            const openEditor = () => {
+                if (tgtCell.classList.contains('is-editing')) return;
+                tgtCell.classList.add('is-editing', 'is-revealed');
+                tgtCell.classList.remove('is-empty');
+                const input = document.createElement('textarea');
+                input.className = 'bilingual-tgt-input';
+                input.value = data.pairs[idx].target || '';
+                input.placeholder = '訳を入力...';
+                const commit = async () => {
+                    const nextVal = input.value.trim();
+                    data.pairs[idx].target = nextVal;
+                    setChapterTranslation(article, chapterId, data);
+                    if (typeof globalThis.saveToDB === 'function') await globalThis.saveToDB();
+                    tgtCell.classList.remove('is-editing');
+                    tgtCell.classList.toggle('is-empty', !nextVal);
+                    tgtCell.textContent = nextVal || 'タップして訳を入力…';
+                };
+                input.addEventListener('blur', () => { void commit(); });
+                tgtCell.replaceChildren(input);
+                input.focus();
             };
 
-            tgtWrap.appendChild(tgtInput);
-            row.append(srcDiv, tgtWrap);
+            tgtCell.addEventListener('click', () => {
+                if (tapRevealMode && hasTarget && !tgtCell.classList.contains('is-revealed')) {
+                    tgtCell.classList.add('is-revealed');
+                    return;
+                }
+                openEditor();
+            });
+
+            row.append(srcDiv, tgtCell);
             rows.appendChild(row);
         });
 

@@ -4,10 +4,6 @@
     display: none;
 }
 
-.pc-pin-panel-btn {
-    display: none;
-}
-
 .shortcut-help-overlay {
     position: fixed;
     inset: 0;
@@ -51,8 +47,30 @@
 
 /* Mobile (< 768px): 1-column + bottom quickbar + bottom-sheet modal */
 @media (max-width: 767px) {
+    /* スマホでは下部バーに対訳ボタンを集約し、上部ヘッダーの重複をなくす */
+    #bilingual-toggle-btn {
+        display: none !important;
+    }
     body.reader-mode-active #reader-wrapper {
-        padding-bottom: 64px;
+        padding-bottom: 58px;
+    }
+    /* スマホではデフォルトで検索・音声・しおり等を隠して本文領域を最大化し、「⚙ ツール」で開閉する */
+    body.reader-mode-active:not(.mobile-reader-tools-open) #reader-search-bar,
+    body.reader-mode-active:not(.mobile-reader-tools-open) #chinese-reader-options,
+    body.reader-mode-active:not(.mobile-reader-tools-open) #reading-status-bar {
+        display: none !important;
+    }
+    body.reader-mode-active #reader-search-bar {
+        padding: 4px 8px;
+    }
+    body.reader-mode-active #reading-status-bar {
+        padding: 4px 8px;
+        font-size: 0.78em;
+    }
+    body.reader-mode-active #chinese-reader-options {
+        padding: 4px 8px;
+        gap: 4px;
+        font-size: 0.8em;
     }
     body.reader-mode-active #mobile-reader-quickbar {
         display: flex;
@@ -61,7 +79,7 @@
         right: 0;
         bottom: 0;
         z-index: 1900;
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.97);
         backdrop-filter: blur(8px);
         border-top: 1px solid #e2ddd4;
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
@@ -78,6 +96,11 @@
         font-size: 0.8em;
         font-weight: 600;
         white-space: nowrap;
+    }
+    #mobile-reader-quickbar button.is-active {
+        background: #8b572a;
+        color: #fff;
+        border-color: #8b572a;
     }
     body.reader-mode-active #pending-mark-btn,
     body.reader-mode-active #add-btn,
@@ -115,17 +138,10 @@
     }
 }
 
-/* PC (>= 1200px): Pinned 2-3 pane layout + shortcut hint */
+/* PC (>= 1200px): Split 2-pane when side panel is open */
 @media (min-width: 1200px) {
-    .pc-pin-panel-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-    }
-    body.reader-mode-active.pc-panel-pinned #main-reader {
+    body.reader-mode-active:has(#side-panel.is-open) #main-reader {
         padding-right: 380px;
-    }
-    body.reader-mode-active.pc-panel-pinned #side-panel {
-        transform: translateX(0);
+        transition: padding-right 0.2s ease;
     }
 }
