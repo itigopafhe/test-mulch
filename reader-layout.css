@@ -63,8 +63,9 @@
     body.reader-mode-active #reader-search-bar {
         padding: 4px 8px;
     }
-    body.reader-mode-active #reading-status-bar {
-        padding: 4px 8px;
+    body.reader-mode-active #reader-wrapper #reading-status-bar {
+        padding: 5px 10px 6px !important;
+        gap: 4px;
         font-size: 0.78em;
     }
     body.reader-mode-active #chinese-reader-options {
