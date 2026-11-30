@@ -1392,4 +1392,28 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     z-index: 4000;
     pointer-events: none;
 }
+.input-extension-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 10px;
+    font-size: 0.82em;
+    color: #6b7280;
+}
+.input-extension-link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: #2563eb;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+@media (max-width: 767px) {
+    .input-extension-hint {
+        display: none;
+    }
+}
 

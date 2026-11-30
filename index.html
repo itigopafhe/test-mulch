@@ -10,7 +10,7 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=1.8">
+    <link rel="stylesheet" href="style.css?v=1.9">
     <link rel="stylesheet" href="discover.css?v=1">
     <link rel="stylesheet" href="study-center.css?v=10">
     <link rel="stylesheet" href="workspace-ui.css?v=2">
@@ -210,6 +210,10 @@
                     </span>
                 </div>
                 <input type="url" id="text-url" placeholder="出典URL（https://...）">
+                <div class="input-extension-hint">
+                    <span>Web記事を読みながら直接単語登録する場合は</span>
+                    <button type="button" class="input-extension-link" onclick="window.SmartReaderSettingsHub?.openExtensionGuide?.()">Chrome 拡張機能（PC用）</button>
+                </div>
                 <div class="input-label-row">
                     <label for="text-input">本文</label>
                     <span class="input-label-actions">

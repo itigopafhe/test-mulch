@@ -284,6 +284,80 @@
     // 「このアプリについて」: 文面はこのブロックだけで完結させてあり、
     // 修正・削除するときは ABOUT_DOCS と createAboutSection / renderAboutDoc を消せば戻せる。
     const APP_VERSION = '1.0';
+    const EXTENSION_ZIP_URL = 'downloads/smart-reader-extension.zip';
+    const EXTENSION_GUIDE = {
+        title: 'Chrome 拡張機能（PC用）の導入手順',
+        blocks: [
+            ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録や仮マークができます。\n2. 登録した単語は元の Web ページ上にハイライト表示され、再訪問時も自動で復元されます。\n3. Smart Reader を開くだけで、保存した記事本文・URL・単語が本体へ自動同期されます。'],
+            ['インストール手順', '1. 下の「拡張機能ZIPをダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
+            ['同期の使い方', '1. 英語サイト等で単語を保存したあと、ブラウザ右上の拡張機能アイコンを押します。\n2. Smart Reader URL が現在のサイト（例: https://rai7776.github.io/test-mulch/）になっていることを確認し、「Smart Reader を開いて同期」を押すと自動取り込みされます。'],
+            ['対応環境', 'PC 版 Chrome / Edge などの Chromium 系ブラウザ専用です。スマートフォン・iPad では拡張機能は利用できません。']
+        ]
+    };
+
+    function createExtensionDownloadLink(className = 'btn-sub settings-hub-download-link') {
+        const link = document.createElement('a');
+        link.className = className;
+        link.href = EXTENSION_ZIP_URL;
+        link.setAttribute('download', 'smart-reader-extension.zip');
+        link.textContent = '拡張機能ZIPをダウンロード';
+        return link;
+    }
+
+    function createExtensionSection() {
+        const block = section('Chrome 拡張機能（PC用）', 'Webサイトを読みながら、コピペなしで単語登録・仮マーク・本体同期ができます。');
+        const features = document.createElement('ul');
+        features.className = 'settings-hub-feature-list';
+        [
+            '閲覧中のページ上でそのまま単語登録・仮マーク',
+            '元ページ上にハイライトを表示し、再訪問時に自動復元',
+            'Smart Reader を開くだけで記事本文と単語を自動同期'
+        ].forEach(text => {
+            const li = document.createElement('li');
+            li.textContent = text;
+            features.appendChild(li);
+        });
+        const actions = document.createElement('div');
+        actions.className = 'settings-hub-actions';
+        actions.append(
+            createExtensionDownloadLink(),
+            button('導入手順・使い方を見る', 'btn-sub', renderExtensionGuide)
+        );
+        const note = document.createElement('p');
+        note.className = 'settings-hub-device-note';
+        note.textContent = 'PC 版 Chrome / Edge 専用です（スマホ・iPad では利用できません）。';
+        block.append(features, actions, note);
+        return block;
+    }
+
+    function renderExtensionGuide() {
+        const overlay = ensureOverlay();
+        const body = overlay.querySelector('[data-settings-hub-body]');
+        if (!body) return;
+        const children = [button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings)];
+        const title = document.createElement('h3');
+        title.className = 'settings-hub-doc-title';
+        title.textContent = EXTENSION_GUIDE.title;
+        children.push(title);
+
+        const topActions = document.createElement('div');
+        topActions.className = 'settings-hub-actions settings-hub-doc-actions';
+        topActions.appendChild(createExtensionDownloadLink());
+        children.push(topActions);
+
+        EXTENSION_GUIDE.blocks.forEach(([heading, text]) => {
+            const headingElement = document.createElement('h4');
+            headingElement.className = 'settings-hub-doc-heading';
+            headingElement.textContent = heading;
+            const paragraph = document.createElement('p');
+            paragraph.className = 'settings-hub-doc-text';
+            paragraph.textContent = text;
+            children.push(headingElement, paragraph);
+        });
+        body.replaceChildren(...children);
+        body.scrollTop = 0;
+    }
+
     const ABOUT_DOCS = {
         privacy: {
             title: 'プライバシー',
@@ -422,6 +496,7 @@
             createDisplaySection(),
             createLanguageSection(),
             createWorkspaceSection(),
+            createExtensionSection(),
             createAboutSection()
         );
     }
@@ -432,6 +507,14 @@
         overlay.hidden = false;
         document.body.classList.add('settings-hub-open');
         overlay.querySelector('.settings-hub-close-button')?.focus();
+    }
+
+    function openExtensionGuide() {
+        renderExtensionGuide();
+        const overlay = ensureOverlay();
+        overlay.hidden = false;
+        document.body.classList.add('settings-hub-open');
+        overlay.querySelector('.settings-hub-doc-back')?.focus();
     }
 
     function closeSettings() {
@@ -464,5 +547,5 @@
         applyTheme();
     }
 
-    window.SmartReaderSettingsHub = Object.freeze({ open: openSettings, close: closeSettings, applyTheme });
+    window.SmartReaderSettingsHub = Object.freeze({ open: openSettings, close: closeSettings, openExtensionGuide, applyTheme });
 })();
