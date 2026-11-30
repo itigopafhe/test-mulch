@@ -53,6 +53,9 @@ const SAMPLE_DATA = [
 
 
 const db = localforage.createInstance({ name: "ProjectA_DB_v3" });
+const storageAdapter = window.SmartReaderStorage?.createAdapter
+    ? window.SmartReaderStorage.createAdapter({ lightDb: db })
+    : null;
 const DEFAULT_READER_SETTINGS = Object.freeze({ fontSize: 18, lineHeight: 1.8, sentenceAudioButtonsVisible: false });
 
 let libraryItems = [], currentFolderId = null, currentArticle = null;
@@ -212,6 +215,10 @@ async function init() {
     showLibrary(); 
     renderList('words');
     setupEventListeners(); // リスナー設定を呼び出す
+    window.SmartReaderStorage?.requestStoragePersistence?.();
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {
+        navigator.serviceWorker.register('sw.js').catch(() => undefined);
+    }
     resolveSmartReaderReady();
     if (workspaceState) window.dispatchEvent(new CustomEvent('smartreader:workspace-ready', { detail: workspaceState }));
 }
@@ -3218,6 +3225,8 @@ function flushReadingPositionSave() {
 }
 
 async function saveToDB() {
+    window.SmartReaderStorage?.stampLibraryMetadata?.(libraryItems);
+    window.SmartReaderStorage?.stampLibraryMetadata?.(discoverReaderItems);
     await db.setItem('library_items', libraryItems);
     await db.setItem(discoverReaderStorageKey(), discoverReaderItems);
 }

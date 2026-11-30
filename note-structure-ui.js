@@ -68,11 +68,20 @@
             try {
                 await Promise.all([workspaceReady, foundationReady]);
                 if (window.SmartReaderFoundation?.install && window.SmartReaderWorkspace && typeof db !== 'undefined') {
+                    const storageApi = window.SmartReaderStorage || null;
+                    const targetVersion = Math.max(
+                        window.SmartReaderWorkspace.WORKSPACE_SCHEMA_VERSION,
+                        storageApi?.SCHEMA_VERSION || 0
+                    );
+                    const migrations = {
+                        2: window.SmartReaderWorkspace.migrateToWorkspaceMetadata
+                    };
+                    if (typeof storageApi?.migrateWorkspaceLibrariesV3 === 'function') {
+                        migrations[3] = storageApi.migrateWorkspaceLibrariesV3;
+                    }
                     await window.SmartReaderFoundation.install(db, document, {
-                        currentVersion: window.SmartReaderWorkspace.WORKSPACE_SCHEMA_VERSION,
-                        migrations: {
-                            2: window.SmartReaderWorkspace.migrateToWorkspaceMetadata
-                        }
+                        currentVersion: targetVersion,
+                        migrations
                     });
                     workspaceState = await window.SmartReaderWorkspace.readWorkspaceState(db);
                     window.SmartReaderWorkspaceState = workspaceState;
