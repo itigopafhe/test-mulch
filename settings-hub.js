@@ -285,13 +285,14 @@
     // 修正・削除するときは ABOUT_DOCS と createAboutSection / renderAboutDoc を消せば戻せる。
     const APP_VERSION = '1.0';
     const EXTENSION_ZIP_URL = 'downloads/smart-reader-extension.zip';
+    const USERSCRIPT_URL = 'downloads/smart-reader-companion.user.js';
     const EXTENSION_GUIDE = {
-        title: 'Chrome 拡張機能（PC用）の導入手順',
+        title: '拡張機能・Userscriptの導入手順',
         blocks: [
             ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録や仮マークができます。\n2. 登録した単語は元の Web ページ上にハイライト表示され、再訪問時も自動で復元されます。\n3. Smart Reader を開くだけで、保存した記事本文・URL・単語が本体へ自動同期されます。'],
-            ['インストール手順', '1. 下の「拡張機能ZIPをダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
-            ['同期の使い方', '1. 英語サイト等で単語を保存したあと、ブラウザ右上の拡張機能アイコンを押します。\n2. Smart Reader URL が現在のサイト（例: https://rai7776.github.io/test-mulch/）になっていることを確認し、「Smart Reader を開いて同期」を押すと自動取り込みされます。'],
-            ['対応環境', 'PC 版 Chrome / Edge などの Chromium 系ブラウザ専用です。スマートフォン・iPad では拡張機能は利用できません。']
+            ['iPhone / iPad Safari での導入手順（Userscript）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）などをインストールします。\n2. 下の「Userscript (.user.js) をダウンロード」から smart-reader-companion.user.js を「ファイル」アプリ内の Userscripts 用フォルダへ保存します。\n3. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを許可します。\n4. 英語記事などで文字を選択すると画面下部に「単語登録」「仮マーク」バーが出ます。保存後、この Smart Reader ページを開くと自動同期されます。'],
+            ['PC 版 Chrome / Edge での導入手順（拡張機能）', '1. 下の「Chrome拡張ZIP (PC用) をダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
+            ['PC での同期の使い方', '英語サイト等で単語を保存したあと、ブラウザ右上の拡張機能アイコンを押し、Smart Reader URL が現在のサイトになっていることを確認して「Smart Reader を開いて同期」を押すと自動取り込みされます。']
         ]
     };
 
@@ -300,12 +301,21 @@
         link.className = className;
         link.href = EXTENSION_ZIP_URL;
         link.setAttribute('download', 'smart-reader-extension.zip');
-        link.textContent = '拡張機能ZIPをダウンロード';
+        link.textContent = 'Chrome拡張ZIP (PC用) をダウンロード';
+        return link;
+    }
+
+    function createUserscriptDownloadLink(className = 'btn-sub settings-hub-download-link') {
+        const link = document.createElement('a');
+        link.className = className;
+        link.href = USERSCRIPT_URL;
+        link.setAttribute('download', 'smart-reader-companion.user.js');
+        link.textContent = 'Userscript (.user.js) をダウンロード';
         return link;
     }
 
     function createExtensionSection() {
-        const block = section('Chrome 拡張機能（PC用）', 'Webサイトを読みながら、コピペなしで単語登録・仮マーク・本体同期ができます。');
+        const block = section('拡張機能・Userscript（PC / iPhone / iPad）', 'Webサイトを読みながら、コピペなしで単語登録・仮マーク・本体同期ができます。');
         const features = document.createElement('ul');
         features.className = 'settings-hub-feature-list';
         [
@@ -320,12 +330,13 @@
         const actions = document.createElement('div');
         actions.className = 'settings-hub-actions';
         actions.append(
+            createUserscriptDownloadLink(),
             createExtensionDownloadLink(),
             button('導入手順・使い方を見る', 'btn-sub', renderExtensionGuide)
         );
         const note = document.createElement('p');
         note.className = 'settings-hub-device-note';
-        note.textContent = 'PC 版 Chrome / Edge 専用です（スマホ・iPad では利用できません）。';
+        note.textContent = 'iPhone / iPad の Safari は Userscript、PC は Chrome 拡張機能または Userscript を利用できます。';
         block.append(features, actions, note);
         return block;
     }
@@ -343,7 +354,7 @@
 
         const topActions = document.createElement('div');
         topActions.className = 'settings-hub-actions settings-hub-doc-actions';
-        topActions.appendChild(createExtensionDownloadLink());
+        topActions.append(createUserscriptDownloadLink(), createExtensionDownloadLink());
         children.push(topActions);
 
         EXTENSION_GUIDE.blocks.forEach(([heading, text]) => {

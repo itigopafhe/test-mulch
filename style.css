@@ -1411,9 +1411,4 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     text-decoration: underline;
     cursor: pointer;
 }
-@media (max-width: 767px) {
-    .input-extension-hint {
-        display: none;
-    }
-}
 

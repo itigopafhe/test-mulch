@@ -72,8 +72,16 @@ test('site offers Chrome extension ZIP download, setup guide in settings hub, an
     const settingsHub = fs.readFileSync(path.join(root, 'settings-hub.js'), 'utf8');
     assert.equal(/\.innerHTML\s*=/.test(settingsHub), false);
     assert.match(settingsHub, /downloads\/smart-reader-extension\.zip/);
+    assert.match(settingsHub, /downloads\/smart-reader-companion\.user\.js/);
     assert.match(settingsHub, /openExtensionGuide/);
     assert.match(settingsHub, /createExtensionSection/);
+
+    const userscript = fs.readFileSync(path.join(root, 'downloads', 'smart-reader-companion.user.js'), 'utf8');
+    assert.match(userscript, /==UserScript==/);
+    assert.match(userscript, /SMART_READER_EXTENSION_SYNC/);
+    assert.match(userscript, /attachShadow\(\s*\{\s*mode:\s*'open'\s*\}\s*\)/);
+    assert.match(userscript, /#c8f0d8/);
+    assert.doesNotMatch(userscript, /dashed/);
 
     const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     assert.match(indexHtml, /openExtensionGuide/);
