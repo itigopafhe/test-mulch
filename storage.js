@@ -342,11 +342,12 @@
 
     function mergeExternalArticlePayload(libraryItems, payload, now = Date.now()) {
         if (!Array.isArray(libraryItems) || !payload || typeof payload !== 'object') {
-            return { addedArticles: 0, mergedWords: 0, article: null };
+            return { addedArticles: 0, mergedWords: 0, mergedNotes: 0, article: null };
         }
         const safeUrl = sanitizeHttpUrl(payload.url);
         const comparableUrl = normalizeComparableUrl(safeUrl);
         const incomingWords = Array.isArray(payload.words) ? payload.words : [];
+        const incomingNotes = Array.isArray(payload.notes) ? payload.notes : [];
         let targetArticle = comparableUrl
             ? libraryItems.find(item => item?.type === 'article' && normalizeComparableUrl(item.url) === comparableUrl)
             : null;
@@ -354,8 +355,8 @@
 
         if (!targetArticle) {
             const content = String(payload.content || '').trim();
-            if (!content && incomingWords.length === 0) {
-                return { addedArticles: 0, mergedWords: 0, article: null };
+            if (!content && incomingWords.length === 0 && incomingNotes.length === 0) {
+                return { addedArticles: 0, mergedWords: 0, mergedNotes: 0, article: null };
             }
             targetArticle = {
                 id: Number.isFinite(Number(payload.id)) ? Number(payload.id) : now,
@@ -383,7 +384,10 @@
         }
 
         if (!Array.isArray(targetArticle.words)) targetArticle.words = [];
-        const existingUuids = new Set(targetArticle.words.map(w => w?.uuid).filter(Boolean));
+        if (!Array.isArray(targetArticle.notes)) targetArticle.notes = [];
+        const existingWordByUuid = new Map(
+            targetArticle.words.filter(w => w?.uuid).map(w => [w.uuid, w])
+        );
         let mergedWords = 0;
 
         incomingWords.forEach((rawWord, idx) => {
@@ -393,7 +397,23 @@
             const wordUuid = typeof rawWord.uuid === 'string' && rawWord.uuid.trim()
                 ? rawWord.uuid.trim()
                 : generateUuid();
-            if (existingUuids.has(wordUuid)) return;
+            const existingWord = existingWordByUuid.get(wordUuid);
+            const incomingUpdatedAt = Number.isFinite(Number(rawWord.updatedAt)) ? Number(rawWord.updatedAt) : now;
+            if (existingWord) {
+                if (incomingUpdatedAt > (Number(existingWord.updatedAt) || 0)) {
+                    existingWord.word = wordText;
+                    existingWord.meaning = String(rawWord.meaning || '').trim();
+                    existingWord.surfaceText = String(rawWord.surfaceText || wordText);
+                    existingWord.partOfSpeech = String(rawWord.partOfSpeech || '');
+                    existingWord.tags = Array.isArray(rawWord.tags) ? rawWord.tags.slice() : existingWord.tags;
+                    existingWord.memo = String(rawWord.memo || '');
+                    existingWord.context = String(rawWord.context || '');
+                    existingWord.status = rawWord.status === 'pending' ? 'pending' : 'registered';
+                    existingWord.updatedAt = incomingUpdatedAt;
+                    mergedWords += 1;
+                }
+                return;
+            }
             const status = rawWord.status === 'pending' ? 'pending' : 'registered';
             const meaning = String(rawWord.meaning || '').trim();
             const record = {
@@ -409,18 +429,56 @@
                 status,
                 memorized: false,
                 createdAt: Number.isFinite(Number(rawWord.createdAt)) ? Number(rawWord.createdAt) : now,
-                updatedAt: Number.isFinite(Number(rawWord.updatedAt)) ? Number(rawWord.updatedAt) : now
+                updatedAt: incomingUpdatedAt
             };
             if (rawWord.anchor && typeof rawWord.anchor === 'object') {
                 record.anchor = rawWord.anchor;
             }
-            existingUuids.add(wordUuid);
+            existingWordByUuid.set(wordUuid, record);
             targetArticle.words.push(record);
             mergedWords += 1;
         });
 
+        const existingNoteByUuid = new Map(
+            targetArticle.notes.filter(n => n?.uuid).map(n => [n.uuid, n])
+        );
+        let mergedNotes = 0;
+
+        incomingNotes.forEach((rawNote, idx) => {
+            if (!rawNote || typeof rawNote !== 'object') return;
+            const originalText = String(rawNote.originalText || '').trim();
+            if (!originalText) return;
+            const noteUuid = typeof rawNote.uuid === 'string' && rawNote.uuid.trim()
+                ? rawNote.uuid.trim()
+                : generateUuid();
+            const existingNote = existingNoteByUuid.get(noteUuid);
+            const incomingUpdatedAt = Number.isFinite(Number(rawNote.updatedAt)) ? Number(rawNote.updatedAt) : now;
+            if (existingNote) {
+                if (incomingUpdatedAt > (Number(existingNote.updatedAt) || 0)) {
+                    existingNote.originalText = originalText;
+                    existingNote.translation = String(rawNote.translation || '').trim();
+                    existingNote.extra = String(rawNote.extra || '').trim();
+                    existingNote.updatedAt = incomingUpdatedAt;
+                    mergedNotes += 1;
+                }
+                return;
+            }
+            const noteRecord = {
+                id: Number.isFinite(Number(rawNote.id)) ? Number(rawNote.id) : now + 1000 + idx + 1,
+                uuid: noteUuid,
+                originalText,
+                translation: String(rawNote.translation || '').trim(),
+                extra: String(rawNote.extra || '').trim(),
+                createdAt: Number.isFinite(Number(rawNote.createdAt)) ? Number(rawNote.createdAt) : now,
+                updatedAt: incomingUpdatedAt
+            };
+            existingNoteByUuid.set(noteUuid, noteRecord);
+            targetArticle.notes.push(noteRecord);
+            mergedNotes += 1;
+        });
+
         stampLibraryMetadata([targetArticle], now);
-        return { addedArticles, mergedWords, article: targetArticle };
+        return { addedArticles, mergedWords, mergedNotes, article: targetArticle };
     }
 
     async function requestStoragePersistence() {

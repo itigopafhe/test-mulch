@@ -19,37 +19,52 @@ test('extension manifest is valid MV3 and declares content, bridge, background, 
     assert.match(contentJs, /attachShadow\(\s*\{\s*mode:\s*'open'\s*\}\s*\)/);
 });
 
-test('mergeExternalArticlePayload creates new articles, merges into matching URL, dedupes UUIDs, and preserves pending status', () => {
+test('mergeExternalArticlePayload creates new articles, merges words and notes, dedupes UUIDs, and preserves pending status', () => {
     const library = [];
     const first = storage.mergeExternalArticlePayload(library, {
         url: 'https://example.com/news/1',
         title: 'Example News',
         content: 'Sample paragraph content for reading.',
         words: [
-            { uuid: 'w-uuid-1', word: 'resilient', meaning: '回復力のある', status: 'registered' },
-            { uuid: 'w-uuid-2', word: 'ephemeral', meaning: '', status: 'pending' }
+            { uuid: 'w-uuid-1', word: 'resilient', meaning: '回復力のある', status: 'registered', updatedAt: 1000 },
+            { uuid: 'w-uuid-2', word: 'ephemeral', meaning: '', status: 'pending', updatedAt: 1000 }
+        ],
+        notes: [
+            { uuid: 'n-uuid-1', originalText: 'Sample paragraph', translation: 'サンプル段落', extra: '構文メモ', updatedAt: 1000 }
         ]
     }, 1000);
 
     assert.equal(first.addedArticles, 1);
     assert.equal(first.mergedWords, 2);
+    assert.equal(first.mergedNotes, 1);
     assert.equal(library.length, 1);
     assert.equal(library[0].words[1].status, 'pending');
+    assert.equal(library[0].notes[0].translation, 'サンプル段落');
 
-    // Syncing again on the same URL (with trailing slash variation) merges only new UUIDs
+    // Syncing again on the same URL merges new UUIDs and updates modified UUIDs
     const second = storage.mergeExternalArticlePayload(library, {
         url: 'https://example.com/news/1/',
         title: 'Example News',
         words: [
-            { uuid: 'w-uuid-1', word: 'resilient', meaning: 'duplicate', status: 'registered' },
-            { uuid: 'w-uuid-3', word: 'ubiquitous', meaning: '遍在する', status: 'registered' }
+            { uuid: 'w-uuid-1', word: 'resilient', meaning: 'old timestamp ignored', status: 'registered', updatedAt: 1000 },
+            { uuid: 'w-uuid-2', word: 'ephemeral', meaning: 'つかの間の', status: 'registered', updatedAt: 2000 },
+            { uuid: 'w-uuid-3', word: 'ubiquitous', meaning: '遍在する', status: 'registered', updatedAt: 2000 }
+        ],
+        notes: [
+            { uuid: 'n-uuid-1', originalText: 'Sample paragraph', translation: 'サンプル段落', extra: '構文メモ', updatedAt: 1000 },
+            { uuid: 'n-uuid-2', originalText: 'Second sentence', translation: '2文目', updatedAt: 2000 }
         ]
     }, 2000);
 
     assert.equal(second.addedArticles, 0);
-    assert.equal(second.mergedWords, 1);
+    assert.equal(second.mergedWords, 2);
+    assert.equal(second.mergedNotes, 1);
     assert.equal(library.length, 1);
     assert.equal(library[0].words.length, 3);
+    assert.equal(library[0].words[0].meaning, '回復力のある');
+    assert.equal(library[0].words[1].status, 'registered');
+    assert.equal(library[0].words[1].meaning, 'つかの間の');
+    assert.equal(library[0].notes.length, 2);
 });
 
 test('mergeExternalArticlePayload rejects unsafe non-http(s) URLs cleanly', () => {
@@ -75,13 +90,20 @@ test('site offers Chrome extension ZIP download, setup guide in settings hub, an
     assert.match(settingsHub, /downloads\/smart-reader-companion\.user\.js/);
     assert.match(settingsHub, /openExtensionGuide/);
     assert.match(settingsHub, /createExtensionSection/);
+    assert.match(settingsHub, /Smart Reader 本体のページ上でも同様/);
 
     const userscript = fs.readFileSync(path.join(root, 'downloads', 'smart-reader-companion.user.js'), 'utf8');
     assert.match(userscript, /==UserScript==/);
     assert.match(userscript, /SMART_READER_EXTENSION_SYNC/);
     assert.match(userscript, /attachShadow\(\s*\{\s*mode:\s*'open'\s*\}\s*\)/);
     assert.match(userscript, /#c8f0d8/);
+    assert.match(userscript, /sr-list-fab/);
+    assert.match(userscript, /sr-note-orig/);
     assert.doesNotMatch(userscript, /dashed/);
+
+    const extContent = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
+    assert.match(extContent, /sr-list-fab/);
+    assert.match(extContent, /sr-note-orig/);
 
     const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     assert.match(indexHtml, /openExtensionGuide/);

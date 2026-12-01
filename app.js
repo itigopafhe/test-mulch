@@ -4435,20 +4435,26 @@ window.addEventListener('message', async event => {
     await window.SmartReaderAppReady;
     let totalAdded = 0;
     let totalMerged = 0;
+    let totalMergedNotes = 0;
     data.articles.forEach(articlePayload => {
         const res = window.SmartReaderStorage.mergeExternalArticlePayload(libraryItems, articlePayload);
         totalAdded += res.addedArticles;
         totalMerged += res.mergedWords;
+        totalMergedNotes += (res.mergedNotes || 0);
     });
 
-    if (totalAdded > 0 || totalMerged > 0) {
+    if (totalAdded > 0 || totalMerged > 0 || totalMergedNotes > 0) {
         await saveToDB();
         if (document.getElementById('library-section')?.style.display !== 'none') showLibrary();
         if (currentArticle) {
             rerenderReaderAtPosition(rememberReadingPosition());
             renderList(currentTab, document.getElementById('list-search')?.value || '');
         }
-        showSmartReaderToast(`拡張機能から ${totalMerged} 語を同期しました`);
+        const parts = [];
+        if (totalMerged > 0) parts.push(`単語 ${totalMerged}件`);
+        if (totalMergedNotes > 0) parts.push(`ノート ${totalMergedNotes}件`);
+        const detail = parts.length ? parts.join('・') : `記事 ${totalAdded}件`;
+        showSmartReaderToast(`拡張機能から ${detail} を同期しました`);
     }
 
     window.postMessage({
@@ -4456,7 +4462,8 @@ window.addEventListener('message', async event => {
         type: 'SMART_READER_EXTENSION_SYNC_ACK',
         requestId: data.requestId,
         addedArticles: totalAdded,
-        mergedWords: totalMerged
+        mergedWords: totalMerged,
+        mergedNotes: totalMergedNotes
     }, window.location.origin);
 });
 

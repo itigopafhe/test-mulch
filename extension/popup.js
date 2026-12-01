@@ -3,8 +3,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const status = await chrome.runtime.sendMessage({ type: 'GET_STATUS', url: tab?.url || '' });
 
     document.getElementById('page-words').textContent = String(status?.pageWordCount || 0);
+    document.getElementById('page-notes').textContent = String(status?.pageNoteCount || 0);
     document.getElementById('unsynced-count').textContent = String(status?.unsyncedCount || 0);
     document.getElementById('total-words').textContent = String(status?.totalWords || 0);
+    document.getElementById('total-notes').textContent = String(status?.totalNotes || 0);
 
     const urlInput = document.getElementById('app-url');
     urlInput.value = status?.appUrl || 'https://rai7776.github.io/test-mulch/';
