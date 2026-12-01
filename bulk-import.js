@@ -769,13 +769,13 @@
                             <span class="bulk-import-ai-badge">AI</span>
                             <span class="bulk-import-ai-title-wrap">
                                 <strong>AIで取り込み</strong>
-                                <small>形式プロンプトをコピーして ChatGPT 等で作成</small>
+                                <small>プロンプトをコピーして ChatGPT 等で作成</small>
                             </span>
                         </span>
                         <span class="bulk-import-ai-chevron" aria-hidden="true">▾</span>
                     </summary>
                     <div class="bulk-import-ai-body">
-                        <p class="bulk-import-ai-note">形式とルールだけのプロンプトをコピーできます。作りたい内容の指示や「記事本文をコピー」した本文を添えて AI に送り、返ってきた JSON を上の欄へ貼ってください。</p>
+                        <p class="bulk-import-ai-note">AI用プロンプトをコピーし、作りたい内容（例：単語だけ10個など）や記事本文を添えて AI に送ってください。返ってきた内容を上の欄へ貼ると取り込めます。</p>
                         <div class="bulk-import-actions-top">
                             <button type="button" id="bulk-import-copy-prompt" class="start-btn">AI用プロンプトをコピー</button>
                             <button type="button" id="bulk-import-copy-article" class="btn-sub">記事本文をコピー</button>
