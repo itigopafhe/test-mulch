@@ -62,8 +62,8 @@
             <textarea id="bulk-prompt-manual-text" readonly spellcheck="false"></textarea>
             <button type="button" id="bulk-prompt-select-all" class="btn-sub">全文を選択</button>`;
 
-        const help = document.querySelector('.bulk-import-help');
-        if (help) help.insertAdjacentElement('afterend', details);
+        const aiBody = document.querySelector('.bulk-import-ai-body');
+        if (aiBody) aiBody.appendChild(details);
         else document.querySelector('.bulk-import-actions-top')?.insertAdjacentElement('afterend', details);
 
         details.querySelector('#bulk-prompt-select-all')?.addEventListener('click', () => {
@@ -184,45 +184,49 @@
         parseRow.insertAdjacentElement('afterend', details);
     }
 
-    function improveLabels() {
-        const copy = document.getElementById('bulk-import-copy-prompt');
-        const paste = document.getElementById('bulk-import-paste');
-        const parse = document.getElementById('bulk-import-parse');
-        const help = document.querySelector('.bulk-import-help');
-        const area = pasteArea();
+    async function handleArticleCopy(event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const button = event.currentTarget;
+        const body = typeof window.getSmartReaderBulkArticleText === 'function'
+            ? window.getSmartReaderBulkArticleText()
+            : '';
+        if (!body) {
+            setFriendlyStatus('コピーできる本文がありません。', true);
+            return;
+        }
+        let copied = false;
+        if (isTouchClipboardHost()) copied = legacyCopy(body);
+        if (!copied && navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(body);
+                copied = true;
+            } catch (_) {}
+        }
+        if (!copied) copied = legacyCopy(body);
+        if (copied) {
+            flashButton(button, '本文をコピーしました');
+            setFriendlyStatus('現在の章の本文をコピーしました。');
+        } else {
+            setFriendlyStatus('本文のコピーに失敗しました。', true);
+        }
+    }
 
-        if (copy) {
-            copy.textContent = '① AI用プロンプトをコピー';
-            copy.dataset.defaultLabel = copy.textContent;
-        }
-        if (paste) paste.textContent = '② 貼り付け欄を開く';
-        if (parse) parse.textContent = '③ 解析して確認';
-        if (help) {
-            help.innerHTML = `
-                <strong>使い方</strong>
-                <span><b>1</b> プロンプトをコピーしてAIへ貼る</span>
-                <span><b>2</b> AIの返答を下の欄へ貼る</span>
-                <span><b>3</b> 解析して、追加する項目を確認</span>`;
-        }
-        if (area) {
-            area.placeholder = 'ここを長押し →「ペースト」\n\nChatGPTなどが返した ```json ... ``` をコードブロックごと貼ってOKです。';
-            if (!document.getElementById('bulk-import-input-label')) {
-                const label = document.createElement('div');
-                label.id = 'bulk-import-input-label';
-                label.className = 'bulk-import-input-label';
-                label.innerHTML = '<span class="bulk-step-badge">2</span><strong>AIの返答をここに貼る</strong>';
-                area.insertAdjacentElement('beforebegin', label);
-            }
-        }
+    function improveLabels() {
         moveDuplicateSetting();
     }
 
     function bindClipboardFixes() {
         const copy = document.getElementById('bulk-import-copy-prompt');
+        const copyArticle = document.getElementById('bulk-import-copy-article');
         const paste = document.getElementById('bulk-import-paste');
         if (copy && !copy.dataset.mobileClipboardFixed) {
             copy.dataset.mobileClipboardFixed = '1';
             copy.addEventListener('click', handlePromptCopy, true);
+        }
+        if (copyArticle && !copyArticle.dataset.mobileClipboardFixed) {
+            copyArticle.dataset.mobileClipboardFixed = '1';
+            copyArticle.addEventListener('click', handleArticleCopy, true);
         }
         if (paste && !paste.dataset.mobileClipboardFixed) {
             paste.dataset.mobileClipboardFixed = '1';
@@ -298,14 +302,16 @@
                     padding: 14px 14px 12px !important;
                     border-radius: 18px 18px 0 0 !important;
                     overflow-y: auto;
+                    overflow-x: hidden !important;
+                    touch-action: pan-y;
                     overscroll-behavior: contain;
                 }
                 .bulk-import-heading {
                     position: sticky;
                     top: -14px;
                     z-index: 4;
-                    margin: -14px -14px 0;
-                    padding: 14px 14px 10px;
+                    margin: 0 0 8px;
+                    padding: 4px 0 10px;
                     background: rgba(255,255,255,.98);
                     border-bottom: 1px solid #eee;
                 }
@@ -389,15 +395,15 @@
                 }
                 .bulk-import-bottom-actions {
                     position: sticky !important;
-                    bottom: -12px !important;
+                    bottom: 0 !important;
                     z-index: 5;
                     display: grid !important;
                     grid-template-columns: .8fr 1.2fr;
                     gap: 8px !important;
-                    margin: 12px -14px -12px !important;
-                    padding: 10px 14px max(10px, env(safe-area-inset-bottom)) !important;
+                    margin: 12px 0 0 !important;
+                    padding: 10px 0 max(10px, env(safe-area-inset-bottom)) !important;
                     background: rgba(255,255,255,.98) !important;
-                    box-shadow: 0 -6px 18px rgba(0,0,0,.06);
+                    border-top: 1px solid #eee;
                 }
                 .bulk-import-bottom-actions button {
                     min-height: 46px;

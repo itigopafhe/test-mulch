@@ -30,7 +30,8 @@ test('Chinese bulk JSON/TSV preserve optional readings, English stays unchanged'
     assert.equal(item.study.chinese.pinyin, false);
     assert.equal(item.study.chinese.meaning, false);
     assert.equal(api.normalizeWord({ word:'学习', meaning:'学ぶ' }).annotations, undefined);
-    const row = api.parseBulkPayload('学习\t学ぶ\tverb\t\t\t\t学习\txué xí').words[0];
+    const row = api.parseBulkPayload('単語\t意味\t品詞\n学习\t学ぶ\tverb\t\t\t\t学习\txué xí').words[0];
+    assert.equal(api.parseBulkPayload('単語\t意味\t品詞\n学习\t学ぶ\tverb\t\t\t\t学习\txué xí').words.length, 1);
     assert.equal(chinese.reading(api.normalizeWord(row)), 'xué xí');
     const blank = api.parseBulkPayload('学习\t学ぶ\tverb\t\t\t\t学习\t').words[0];
     assert.equal(blank.pinyin, '');

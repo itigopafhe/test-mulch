@@ -19,9 +19,10 @@ test('builds a Chinese target / English explanation language prompt', () => {
   const result = context.contextualizePrompt(legacyPrompt, state('language', 'zh', 'en'));
   assert.match(result, /学習対象言語: 中国語/);
   assert.match(result, /解説・意味・翻訳に使う言語: 英語/);
-  assert.match(result, /meaning はこの文脈での意味を英語で書く/);
+  assert.match(result, /meaning \/ translation \/ extra \/ 問題文・答え・解説は英語で書く/);
   assert.match(result, /対象資料: Sample Article/);
-  assert.match(result, /This is a sample sentence\./);
+  assert.match(result, /ユーザーからの指示/);
+  assert.doesNotMatch(result, /This is a sample sentence\./);
   assert.doesNotMatch(result, /以下の英文から/);
 });
 
@@ -29,7 +30,7 @@ test('builds a Japanese target / Chinese explanation language prompt', () => {
   const result = context.contextualizePrompt(legacyPrompt, state('language', 'ja', 'zh'));
   assert.match(result, /学習対象言語: 日本語/);
   assert.match(result, /解説・意味・翻訳に使う言語: 中国語/);
-  assert.match(result, /translation は自然な中国語訳/);
+  assert.match(result, /meaning \/ translation \/ extra \/ 問題文・答え・解説は中国語で書く/);
 });
 
 test('builds a general-study prompt without requiring linguistic parts of speech', () => {
@@ -37,7 +38,7 @@ test('builds a general-study prompt without requiring linguistic parts of speech
   assert.match(result, /一般学習・資格学習データ/);
   assert.match(result, /重要語句・用語・概念/);
   assert.match(result, /partOfSpeech は言語学的な品詞が不要なら other/);
-  assert.match(result, /translation は日本語での要約・言い換え/);
+  assert.match(result, /意味・要約・解説は日本語で簡潔に書く/);
 });
 
 test('parses article, chapter, and source text from the legacy prompt', () => {

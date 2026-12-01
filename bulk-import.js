@@ -60,7 +60,6 @@
     }
 
     function buildAiPrompt() {
-        const sourceText = getPromptSourceText();
         const articleTitle = currentArticle?.name || '無題';
         const chapter = activeChapter();
         const chapterTitle = chapter?.title || '本文';
@@ -69,54 +68,44 @@
             version: BULK_VERSION,
             words: [
                 {
-                    word: 'derive',
-                    surfaceText: 'derived',
-                    meaning: '～を引き出す、～に由来する',
-                    partOfSpeech: 'verb',
-                    tags: ['重要', '語法'],
-                    memo: 'derive A from B / be derived from B',
-                    context: 'The word is derived from Latin.'
+                    word: '基本形（必須）',
+                    surfaceText: '本文中の実際の表記（任意）',
+                    meaning: '意味（任意）',
+                    partOfSpeech: 'noun | verb | adjective | adverb | phrase | preposition | conjunction | other（任意）',
+                    tags: [],
+                    memo: '',
+                    context: '該当する例文（任意）'
                 }
             ],
             notes: [
                 {
-                    originalText: 'The book that I bought yesterday was surprisingly expensive.',
-                    translation: '私が昨日買ったその本は驚くほど高かった。',
+                    originalText: '対象の原文（必須）',
+                    translation: '訳・要約（任意）',
+                    extra: '補足解説（任意）',
                     structure: {
                         annotations: [
-                            { id: 'a1', text: 'The book', occurrence: 1, kind: 'core', label: 'S' },
-                            { id: 'a2', text: 'that I bought yesterday', occurrence: 1, kind: 'modifier', notation: 'square' },
-                            { id: 'a3', text: 'bought', occurrence: 1, kind: 'core', label: "V'" },
-                            { id: 'a4', text: 'yesterday', occurrence: 1, kind: 'modifier', notation: 'angle' },
-                            { id: 'a5', text: 'was', occurrence: 1, kind: 'core', label: 'V' },
-                            { id: 'a6', text: 'expensive', occurrence: 1, kind: 'core', label: 'C' },
-                            { id: 'a7', text: 'surprisingly', occurrence: 1, kind: 'modifier', notation: 'angle' }
+                            { id: 'a1', text: '対象語句', occurrence: 1, kind: 'core', label: 'S' }
                         ],
-                        relations: [
-                            { from: 'a2', to: 'a1', type: 'modifies' },
-                            { from: 'a4', to: 'a3', type: 'modifies' },
-                            { from: 'a7', to: 'a6', type: 'modifies' }
-                        ]
-                    },
-                    extra: 'that I bought yesterday は The book を修飾する関係詞節。'
+                        relations: []
+                    }
                 }
             ],
             questions: [
                 {
-                    selectedText: 'The word is derived from Latin.',
-                    question: 'be derived from ～ の意味は？',
-                    answer: '～に由来する',
-                    explanation: 'derive A from B の受動態。',
+                    selectedText: '根拠となる本文（任意）',
+                    question: '問題文（必須）',
+                    answer: '答え（任意）',
+                    explanation: '解説（任意）',
                     memo: '',
-                    questionType: 'grammar',
-                    tags: ['語法'],
+                    questionType: 'blank | choice | vocabulary | grammar | translation | reading | free | sorting | true/false | other（任意）',
+                    tags: [],
                     difficulty: 3,
-                    needsReview: true
+                    needsReview: false
                 }
             ]
         };
 
-        return `あなたは英語学習用のSmart Readerに登録するデータを作成します。\n\n対象資料: ${articleTitle}\n対象章: ${chapterTitle}\n\n以下の英文から、学習価値の高いデータを作ってください。\n\n【単語 words】\n- 難関大学受験・英文読解で重要な単語、熟語、句を選ぶ\n- word は辞書形・基本形\n- surfaceText は本文中の実際の形\n- meaning はこの文脈での意味を優先\n- partOfSpeech は noun / verb / adjective / adverb / phrase / preposition / conjunction / other のいずれか\n- tags は必要なものだけ\n- context は本文中の該当文をなるべくそのまま入れる\n\n【ノート notes】\n- 見落としやすい構文、語法、修飾関係、読み違えやすい箇所を登録\n- originalText は該当する英文\n- translation は自然な日本語訳\n- extra は構文・語法の解説\n- 文構造を付ける場合は structure.annotations / structure.relations を使用する\n- annotation.kind は core / modifier / target\n- modifier.notation は angle / square / round\n- relation.type は modifies\n\n【問題 questions】\n- 語彙、文法、和訳、内容理解など復習価値の高い問題を作る\n- questionType は blank / choice / vocabulary / grammar / translation / reading / free / sorting / true/false / other のいずれか\n- difficulty は 1～5\n- selectedText は本文の根拠となる英文を入れる\n- answer と explanation を必ず付ける\n\n【重要】\n- id / articleId / chapterId / createdAt / updatedAt は絶対に出力しない\n- JSON以外の説明は不要\n- 該当項目がない配列は [] にする\n- 必ず次の Smart Reader Bulk Import v2 形式で出力する\n\n出力サンプル:\n\`\`\`json\n${JSON.stringify(sample, null, 2)}\n\`\`\`\n\n【対象英文】\n${sourceText}`;
+        return `Smart Reader に取り込む学習データを作成してください。\n下の【ユーザーからの指示】に従って作成し、指定の JSON 形式（Smart Reader Bulk Import v2）で出力してください。\n\n対象資料: ${articleTitle}\n対象章: ${chapterTitle}\n\n【厳守ルール】\n- 【ユーザーからの指示】で求められた項目（words / notes / questions）だけを作成し、求められていない配列は [] にする\n- tags・memo・partOfSpeech・structure（文構造）など、指示されていない項目は勝手に作らない（省略または [] / "" にする）\n- id / articleId / chapterId / createdAt / updatedAt は絶対に出力しない\n- JSON データは \`\`\`json コードブロックで出力する\n\n【機能案内・提案（会話の中で適宜）】\n- Smart Reader は単語（words）だけでなく、文構造つきノート（notes.structure で S/V/O/C や修飾関係）や復習問題（questions: blank/choice/grammar/translation 等）も取り込めます。\n- ユーザーの指示がシンプルな場合や初回は、JSON の外で短く「必要であれば文構造ノートや復習問題も作成できます」と適宜提案してください（ただし JSON 内には指示された項目以外は絶対に入れないこと）。\n\n【データ形式（Smart Reader Bulk Import v2）】\n- note.structure を使う場合のみ: annotation.kind は core / modifier / target、modifier.notation は angle / square / round、relation.type は modifies\n\`\`\`json\n${JSON.stringify(sample, null, 2)}\n\`\`\`\n\n【ユーザーからの指示】\n（例: 「これから貼る英文から重要な単語だけ10個抜き出して。タグや問題は不要です」）`;
     }
 
     function extractJsonCandidate(raw) {
@@ -132,11 +121,18 @@
         return input;
     }
 
+    function isTsvHeaderRow(cols) {
+        const c0 = text(cols[0]).toLowerCase();
+        const c1 = text(cols[1]).toLowerCase();
+        return (c0 === 'word' || c0 === '単語') && (c1 === 'meaning' || c1 === '意味');
+    }
+
     function parseTsvWords(raw) {
-        const rows = String(raw || '').split(/\r?\n/).filter(line => line.trim());
+        const rows = String(raw || '').split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#'));
         if (!rows.length || !rows.some(line => line.includes('\t'))) return null;
         const words = rows.map(line => {
             const cols = line.split('\t');
+            if (isTsvHeaderRow(cols)) return null;
             return {
                 word: text(cols[0]),
                 meaning: text(cols[1]),
@@ -147,7 +143,7 @@
                 surfaceText: text(cols[6]) || text(cols[0]),
                 ...(cols.length > 7 ? { pinyin: text(cols[7]) } : {})
             };
-        }).filter(item => item.word && item.meaning);
+        }).filter(item => item && item.word && item.meaning);
         return words.length ? { format: BULK_FORMAT, version: BULK_VERSION, words, notes: [], questions: [] } : null;
     }
 
@@ -498,9 +494,101 @@
             const prompt = window.buildSmartReaderBulkAiPrompt();
             if (!navigator.clipboard?.writeText) throw new Error('クリップボードへコピーできません。');
             await navigator.clipboard.writeText(prompt);
-            setStatus('AI用プロンプトをコピーしました。出力サンプルJSONも含まれています。');
+            setStatus('AI用プロンプトをコピーしました。希望の指示と本文を添えてAIへ送ってください。');
         } catch (error) {
             setStatus(error.message || 'コピーに失敗しました。', true);
+        }
+    }
+
+    async function copyArticleBody() {
+        if (!currentArticle) {
+            setStatus('先に記事を開いてください。', true);
+            return;
+        }
+        try {
+            const body = getPromptSourceText();
+            if (!body) throw new Error('コピーできる本文がありません。');
+            if (!navigator.clipboard?.writeText) throw new Error('クリップボードへコピーできません。');
+            await navigator.clipboard.writeText(body);
+            setStatus('現在の章の本文をコピーしました。');
+        } catch (error) {
+            setStatus(error.message || '本文のコピーに失敗しました。', true);
+        }
+    }
+
+    function downloadTemplate(kind) {
+        let filename;
+        let content;
+        let mime;
+        if (kind === 'tsv') {
+            filename = 'smart-reader-words-template.tsv';
+            mime = 'text/tab-separated-values;charset=utf-8';
+            content = '\uFEFF' + [
+                '単語\t意味\t品詞\tタグ\tメモ\t例文\t本文表記',
+                'derive\t～に由来する\tverb\t重要,語法\tderive A from B\tThe word is derived from Latin.\tderived'
+            ].join('\n');
+        } else {
+            filename = 'smart-reader-bulk-template.json';
+            mime = 'application/json;charset=utf-8';
+            content = JSON.stringify({
+                format: BULK_FORMAT,
+                version: BULK_VERSION,
+                words: [
+                    {
+                        word: 'derive',
+                        surfaceText: 'derived',
+                        meaning: '～に由来する',
+                        partOfSpeech: 'verb',
+                        tags: ['重要'],
+                        memo: '',
+                        context: 'The word is derived from Latin.'
+                    }
+                ],
+                notes: [
+                    {
+                        originalText: 'The word is derived from Latin.',
+                        translation: 'その言葉はラテン語に由来する。',
+                        extra: 'be derived from ～「～に由来する」'
+                    }
+                ],
+                questions: [
+                    {
+                        selectedText: 'The word is derived from Latin.',
+                        question: 'be derived from の意味は？',
+                        answer: '～に由来する',
+                        explanation: 'derive A from B の受動態',
+                        questionType: 'grammar',
+                        tags: ['語法'],
+                        difficulty: 2,
+                        needsReview: false
+                    }
+                ]
+            }, null, 2);
+        }
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus(`${filename} をダウンロードしました。編集後に貼り付けるか「ファイル読込」で読み込めます。`);
+    }
+
+    async function handleTemplateFileUpload(event) {
+        const file = event?.target?.files?.[0];
+        if (!file) return;
+        try {
+            const raw = await file.text();
+            const input = document.getElementById('bulk-import-input');
+            if (input) input.value = raw;
+            setStatus(`「${file.name}」を読み込みました。「解析して確認」を押してください。`);
+        } catch (error) {
+            setStatus(`ファイルの読み込みに失敗しました: ${error.message || error}`, true);
+        } finally {
+            if (event?.target) event.target.value = '';
         }
     }
 
@@ -614,7 +702,7 @@
                 ? 'JSON、またはTSV: 単語・意味・品詞・タグ・メモ・例文・本文表記・拼音（8列目、任意）\n学习\t学ぶ\tverb\t\t\t\t学习\txué xí'
                 : 'JSON、またはTSV: 単語・意味・品詞・タグ・メモ・例文・本文表記';
         }
-        setStatus('AIの出力を貼り付けるか、「AI用プロンプトをコピー」を使ってください。');
+        setStatus('追加したいデータを下の欄に貼るか、ファイルから読み込んで「解析して確認」を押してください。');
         renderReview();
         modal()?.classList.add('show');
         if (typeof lockReaderScrollForModal === 'function') lockReaderScrollForModal();
@@ -640,12 +728,27 @@
                     </div>
                     <button type="button" class="bulk-import-close" aria-label="閉じる">×</button>
                 </div>
-                <div class="bulk-import-actions-top">
-                    <button type="button" id="bulk-import-copy-prompt" class="start-btn">AI用プロンプトをコピー</button>
-                    <button type="button" id="bulk-import-paste" class="btn-sub">クリップボードから貼付</button>
+                <p class="bulk-import-intro">単語・ノート・問題をまとめて追加できます。スプレッドシート等の単語リストや JSON データを下の欄に貼るか、ファイルから読み込んで「解析して確認」を押してください。</p>
+                <details class="bulk-import-format-details">
+                    <summary>入力できる形式・雛形ダウンロード</summary>
+                    <div class="bulk-import-format-body">
+                        <p><strong>1. 単語リスト（Excel・スプレッドシートからのコピペ / タブ区切り .tsv）</strong><br>1行に1単語で「単語[Tab]意味[Tab]品詞[Tab]タグ[Tab]メモ[Tab]例文[Tab]本文表記」の順に並べます（単語と意味の2列だけでも取り込めます）。</p>
+                        <p><strong>2. JSON 形式（.json）</strong><br>単語・ノート（文構造つき可）・問題をまとめて登録できる形式です。</p>
+                        <div class="bulk-import-template-actions">
+                            <button type="button" id="bulk-download-tsv" class="btn-sub">単語リスト雛形 (.tsv)</button>
+                            <button type="button" id="bulk-download-json" class="btn-sub">一括追加雛形 (.json)</button>
+                        </div>
+                    </div>
+                </details>
+                <div class="bulk-import-input-head">
+                    <strong>データをここに貼る</strong>
+                    <div class="bulk-import-input-tools">
+                        <button type="button" id="bulk-import-paste" class="btn-sub">貼付</button>
+                        <button type="button" id="bulk-import-file-btn" class="btn-sub">ファイル読込</button>
+                        <input type="file" id="bulk-import-file-input" accept=".json,.tsv,.txt,application/json,text/tab-separated-values,text/plain" hidden>
+                    </div>
                 </div>
-                <p class="bulk-import-help">プロンプトには、現在の章の本文と「Smart Reader Bulk Import v2」の出力サンプルJSONが含まれます。AIの返答は <code>JSONコードブロック</code> ごと貼り付けてOKです。</p>
-                <textarea id="bulk-import-input" class="bulk-import-input" spellcheck="false" placeholder="AIのJSON出力をここに貼り付け…\n\n単語だけなら TSV も可:\nderive\t～に由来する\tverb\t重要,語法"></textarea>
+                <textarea id="bulk-import-input" class="bulk-import-input" spellcheck="false" placeholder="スプレッドシートからコピーした単語リスト、または JSON データをここに貼り付け…"></textarea>
                 <div class="bulk-import-parse-row">
                     <button type="button" id="bulk-import-parse" class="start-btn">解析して確認</button>
                     <label>重複時
@@ -656,6 +759,16 @@
                         </select>
                     </label>
                 </div>
+                <details class="bulk-import-ai-details" id="bulk-import-ai-details">
+                    <summary>こちらの方法でもできます：AIで取り込み</summary>
+                    <div class="bulk-import-ai-body">
+                        <p class="bulk-import-ai-note">形式とルールだけのプロンプトをコピーできます。作りたい内容の指示や「記事本文をコピー」した本文を添えて AI に送り、返ってきた JSON を上の欄へ貼ってください。</p>
+                        <div class="bulk-import-actions-top">
+                            <button type="button" id="bulk-import-copy-prompt" class="start-btn">AI用プロンプトをコピー</button>
+                            <button type="button" id="bulk-import-copy-article" class="btn-sub">記事本文をコピー</button>
+                        </div>
+                    </div>
+                </details>
                 <div id="bulk-import-status" class="bulk-import-status" role="status" aria-live="polite"></div>
                 <div id="bulk-import-summary" class="bulk-import-summary"></div>
                 <div id="bulk-import-review" class="bulk-import-review"></div>
@@ -668,7 +781,12 @@
 
         overlay.querySelector('.bulk-import-close').addEventListener('click', closeBulkImport);
         document.getElementById('bulk-import-cancel').addEventListener('click', closeBulkImport);
+        document.getElementById('bulk-download-tsv').addEventListener('click', () => downloadTemplate('tsv'));
+        document.getElementById('bulk-download-json').addEventListener('click', () => downloadTemplate('json'));
+        document.getElementById('bulk-import-file-btn').addEventListener('click', () => document.getElementById('bulk-import-file-input')?.click());
+        document.getElementById('bulk-import-file-input').addEventListener('change', handleTemplateFileUpload);
         document.getElementById('bulk-import-copy-prompt').addEventListener('click', copyPrompt);
+        document.getElementById('bulk-import-copy-article').addEventListener('click', copyArticleBody);
         document.getElementById('bulk-import-paste').addEventListener('click', pasteClipboard);
         document.getElementById('bulk-import-parse').addEventListener('click', parseFromTextarea);
         document.getElementById('bulk-import-save').addEventListener('click', saveSelected);
@@ -710,7 +828,15 @@
             .bulk-import-heading h2 { margin: 0 0 4px; }
             .bulk-import-target-line { color: #666; font-size: .85em; }
             .bulk-import-close { border: 0; background: transparent; font-size: 28px; line-height: 1; cursor: pointer; color: #666; }
-            .bulk-import-actions-top, .bulk-import-parse-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+            .bulk-import-intro { margin: 10px 0 8px; color: #4f4135; font-size: .88em; line-height: 1.5; }
+            .bulk-import-format-details, .bulk-import-ai-details { margin: 8px 0; padding: 9px 11px; border: 1px solid #e4dbd1; border-radius: 9px; background: #faf8f5; font-size: .86em; }
+            .bulk-import-format-details summary, .bulk-import-ai-details summary { cursor: pointer; font-weight: 700; color: #5c4632; }
+            .bulk-import-format-body, .bulk-import-ai-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+            .bulk-import-format-body p, .bulk-import-ai-note { margin: 0; color: #5c5349; font-size: .92em; line-height: 1.45; }
+            .bulk-import-template-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+            .bulk-import-input-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; font-size: .92em; color: #3f352d; }
+            .bulk-import-input-tools { display: flex; gap: 6px; }
+            .bulk-import-actions-top, .bulk-import-parse-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
             .bulk-import-parse-row { justify-content: space-between; }
             .bulk-import-parse-row label { display: flex; align-items: center; gap: 6px; color: #666; font-size: .88em; }
             .bulk-import-help { margin: 10px 0; padding: 9px 10px; border-radius: 8px; background: #f8f3ec; color: #66584a; font-size: .82em; line-height: 1.5; }
@@ -759,4 +885,5 @@
 
     window.openBulkImport = openBulkImport;
     window.buildSmartReaderBulkAiPrompt = buildAiPrompt;
+    window.getSmartReaderBulkArticleText = getPromptSourceText;
 })();
