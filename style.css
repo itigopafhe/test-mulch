@@ -272,7 +272,26 @@ input, textarea, select { font-size: 16px !important; }
 .status-line { white-space: nowrap; }
 .status-label { display: inline-block; width: 3.2em; color: var(--primary); font-weight: 600; }
 #bookmark-list { display: flex; gap: 8px; overflow-x: auto; width: 100%; padding-bottom: 3px; }
-#bookmark-btn { flex: 0 0 auto; background: var(--primary); color: white; border: none; border-radius: 4px; padding: 5px 12px; cursor: pointer; }
+#bookmark-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 32px;
+    background: var(--sr-surface-subtle);
+    color: var(--sr-primary);
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+#bookmark-btn:hover {
+    background: var(--sr-surface-hover);
+    border-color: var(--sr-border-strong);
+}
 
 /* ハイライト */
 .note-highlight { border-bottom: 2px dashed #f39c12; background: rgba(243, 156, 18, 0.1); cursor: pointer; user-select: text; -webkit-user-select: text; }
@@ -1418,3 +1437,252 @@ body.learning-ui:not(.reader-mode-active) #pending-mark-btn {
     cursor: pointer;
 }
 
+
+/* ==========================================================================
+   Phase R1: Unified Paper Design Tokens, Button System & Modal Foundation
+   ========================================================================== */
+:root {
+    --sr-bg: #f6f3ee;
+    --sr-surface: #ffffff;
+    --sr-surface-subtle: #faf7f2;
+    --sr-surface-hover: #f2ece3;
+    --sr-border: #e4dcd2;
+    --sr-border-strong: #cfc3b4;
+    --sr-text: #2f2923;
+    --sr-text-muted: #6e6256;
+    --sr-primary: #6f533c;
+    --sr-primary-hover: #5c4430;
+    --sr-accent: #4f7e88;
+    --sr-danger: #b83b32;
+    --sr-danger-bg: #fff5f4;
+    --sr-danger-border: #f0c9c6;
+    --sr-radius-sm: 8px;
+    --sr-radius-md: 12px;
+    --sr-radius-lg: 16px;
+    --sr-shadow-sm: 0 2px 8px rgba(47, 41, 35, 0.06);
+    --sr-shadow-md: 0 10px 28px rgba(47, 41, 35, 0.14);
+
+    --primary: var(--sr-primary);
+    --bg: var(--sr-bg);
+    --text: var(--sr-text);
+}
+
+button {
+    font-family: inherit;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+/* Primary Buttons */
+.start-btn,
+.btn-save,
+.sr-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 8px 16px;
+    border: 1px solid var(--sr-primary);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-primary);
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.start-btn:hover,
+.btn-save:hover,
+.sr-btn-primary:hover {
+    background: var(--sr-primary-hover);
+    border-color: var(--sr-primary-hover);
+}
+.start-btn:disabled,
+.btn-save:disabled,
+.sr-btn-primary:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+/* Secondary & Cancel Buttons (including fallback for unstyled modal buttons) */
+.btn-sub,
+.btn-cancel,
+.btn-export,
+.sr-btn-secondary,
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-surface);
+    color: var(--sr-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.btn-cancel,
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn) {
+    background: var(--sr-surface-subtle);
+    color: var(--sr-text-muted);
+}
+.btn-sub:hover,
+.btn-cancel:hover,
+.btn-export:hover,
+.sr-btn-secondary:hover,
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn):hover {
+    background: var(--sr-surface-hover);
+    border-color: var(--sr-border-strong);
+}
+
+/* Danger Buttons */
+.btn-danger,
+.small-btn.del {
+    color: var(--sr-danger);
+    background: var(--sr-danger-bg);
+    border-color: var(--sr-danger-border);
+}
+.btn-danger:hover,
+.small-btn.del:hover {
+    background: #feeae8;
+    border-color: #e4a9a4;
+}
+
+/* Compact / Small Buttons */
+.small-btn,
+.input-paste-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-surface);
+    color: var(--sr-text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.small-btn:hover,
+.input-paste-btn:hover {
+    background: var(--sr-surface-hover);
+    border-color: var(--sr-border-strong);
+}
+.small-btn.move {
+    color: #355863;
+    background: #f2f7f9;
+    border-color: #cde0e6;
+}
+.small-btn.move:hover {
+    background: #e5f0f4;
+    border-color: #acc9d3;
+}
+
+/* Panel & Card Micro-Buttons */
+#list-search-controls .btn-export {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+}
+.action-group,
+.note-footer {
+    gap: 6px;
+}
+.action-group button,
+.note-footer button {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-surface);
+    color: var(--sr-text-muted);
+}
+.action-group button:hover,
+.note-footer button:hover {
+    background: var(--sr-surface-hover);
+    border-color: var(--sr-border-strong);
+}
+.input-extension-link {
+    color: var(--sr-accent);
+}
+
+/* Unified Modal Surfaces, Inputs & Footer Actions */
+.modal-overlay {
+    background: rgba(31, 26, 22, 0.48);
+    backdrop-filter: blur(2px);
+}
+.modal-content {
+    background: var(--sr-surface);
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-lg);
+    box-shadow: var(--sr-shadow-md);
+    padding: 18px 20px;
+}
+.modal-content label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--sr-text-muted);
+    margin-bottom: 4px;
+    margin-top: 10px;
+}
+.modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.modal-content textarea,
+.modal-content select {
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-surface-subtle);
+    color: var(--sr-text);
+    padding: 8px 10px;
+}
+.modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.modal-content textarea:focus,
+.modal-content select:focus {
+    outline: none;
+    border-color: var(--sr-primary);
+    background: var(--sr-surface);
+}
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+}
+.modal-content .close-btn {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sr-surface-subtle);
+    color: var(--sr-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.modal-content .close-btn:hover {
+    background: var(--sr-surface-hover);
+    color: var(--sr-text);
+}
+@media (max-width: 767px) {
+    .modal-actions {
+        gap: 8px;
+    }
+    .modal-actions button {
+        min-height: 38px;
+        font-size: 13px;
+    }
+}

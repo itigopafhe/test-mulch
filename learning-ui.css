@@ -1,5 +1,5 @@
 /* Shared learning surfaces, using Study's warm neutral palette. */
-body.learning-ui { --bg:#f6f2ed; --primary:#6f5a48; --ui-border:#e4d9cf; color:#3f352d; }
+body.learning-ui { --bg:var(--sr-bg, #f6f3ee); --primary:var(--sr-primary, #6f533c); --ui-border:var(--sr-border, #e4dcd2); color:var(--sr-text, #2f2923); }
 .learning-ui button, .learning-ui summary, .learning-ui select { touch-action:manipulation; }
 .learning-ui button:focus-visible, .learning-ui summary:focus-visible { outline:2px solid #9c7f66; outline-offset:3px; }
 .learning-ui .app-header { padding:12px 24px; gap:12px; border-color:var(--ui-border); background:#fffdfa; }
