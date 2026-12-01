@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smart Reader Companion
 // @namespace    https://rai7776.github.io/test-mulch/
-// @version      0.2.1
+// @version      0.2.2
 // @description  Webページ上で単語・ノート・仮マークの登録、一覧確認、ハイライト復元を行い、Smart Reader本体へ自動同期します
 // @match        *://*/*
 // @match        https://*/*
@@ -31,6 +31,59 @@
     let editingTarget = null; // { type: 'word' | 'note', uuid: string }
     let currentListTab = 'words';
     let cachedAppUrl = DEFAULT_APP_URL;
+    let viewportSyncRaf = 0;
+    let viewportListenersBound = false;
+
+    function syncViewportUi() {
+        const host = document.getElementById(HOST_ID);
+        const shadow = host?.shadowRoot;
+        if (!shadow) return;
+
+        const vv = window.visualViewport;
+        const scale = Math.max(0.25, Math.min(4, Number(vv?.scale) || 1));
+        const invScale = 1 / scale;
+        const vpLeft = Number(vv?.offsetLeft) || 0;
+        const vpTop = Number(vv?.offsetTop) || 0;
+        const vpWidth = Number(vv?.width) || window.innerWidth || document.documentElement.clientWidth || 390;
+        const vpHeight = Number(vv?.height) || window.innerHeight || document.documentElement.clientHeight || 667;
+        const screenWidth = vpWidth * scale;
+        const screenHeight = vpHeight * scale;
+        const isDesktop = screenWidth >= 768;
+
+        const bar = shadow.getElementById('sr-bar');
+        if (bar) {
+            bar.style.left = `${vpLeft + vpWidth / 2}px`;
+            bar.style.top = `${vpTop + 10 * invScale}px`;
+            bar.style.maxWidth = `${Math.max(240, Math.round(screenWidth - 16))}px`;
+            bar.style.transform = `scale(${invScale}) translateX(-50%)`;
+        }
+
+        const fab = shadow.getElementById('sr-list-fab');
+        if (fab) {
+            fab.style.left = `${vpLeft + vpWidth - 14 * invScale}px`;
+            fab.style.top = `${vpTop + vpHeight - 16 * invScale}px`;
+            fab.style.transform = `scale(${invScale}) translate(-100%, -100%)`;
+        }
+
+        ['sr-overlay', 'sr-drawer-overlay'].forEach(id => {
+            const el = shadow.getElementById(id);
+            if (!el) return;
+            el.style.left = `${vpLeft}px`;
+            el.style.top = `${vpTop}px`;
+            el.style.width = `${Math.round(screenWidth)}px`;
+            el.style.height = `${Math.round(screenHeight)}px`;
+            el.style.transform = `scale(${invScale})`;
+            el.classList.toggle('sr-desktop', isDesktop);
+        });
+    }
+
+    function scheduleViewportSync() {
+        if (viewportSyncRaf) return;
+        viewportSyncRaf = requestAnimationFrame(() => {
+            viewportSyncRaf = 0;
+            syncViewportUi();
+        });
+    }
 
     async function gmGet(key, fallbackValue) {
         try {
@@ -374,8 +427,11 @@
             <style>
                 .sr-list-fab {
                     position: fixed;
-                    right: 14px;
-                    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+                    left: 0;
+                    top: 0;
+                    right: auto;
+                    bottom: auto;
+                    transform-origin: 0 0;
                     z-index: 2147483646;
                     display: none;
                     align-items: center;
@@ -390,24 +446,27 @@
                     font-weight: 600;
                     box-shadow: 0 4px 16px rgba(0,0,0,0.22);
                     cursor: pointer;
+                    box-sizing: border-box;
+                    touch-action: manipulation;
                 }
                 .sr-list-fab.show { display: inline-flex; }
                 .sr-bar {
                     position: fixed;
-                    left: 50%;
-                    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-                    transform: translateX(-50%);
+                    left: 0;
+                    top: 0;
+                    transform-origin: 0 0;
                     z-index: 2147483647;
                     display: none;
                     align-items: center;
-                    gap: 6px;
-                    background: #1f2937;
+                    gap: 5px;
+                    background: rgba(31, 41, 55, 0.96);
                     color: #fff;
-                    padding: 8px 10px;
+                    padding: 6px 8px;
                     border-radius: 999px;
                     box-shadow: 0 6px 20px rgba(0,0,0,0.28);
                     font-family: system-ui, -apple-system, sans-serif;
-                    max-width: calc(100vw - 16px);
+                    box-sizing: border-box;
+                    touch-action: manipulation;
                 }
                 .sr-bar.show { display: flex; }
                 .sr-bar button {
@@ -415,18 +474,24 @@
                     background: #8b572a;
                     color: #fff;
                     border-radius: 999px;
-                    padding: 6px 11px;
+                    padding: 7px 11px;
                     cursor: pointer;
-                    font-size: 12px;
+                    font-size: 13px;
                     font-weight: 600;
                     white-space: nowrap;
+                    touch-action: manipulation;
                 }
                 .sr-bar button.note { background: #d97706; }
                 .sr-bar button.pending { background: #52b788; color: #0f291e; }
-                .sr-bar button.close { background: #4b5563; padding: 6px 9px; }
+                .sr-bar button.close { background: #4b5563; padding: 7px 10px; }
                 .sr-overlay, .sr-drawer-overlay {
                     position: fixed;
-                    inset: 0;
+                    left: 0;
+                    top: 0;
+                    right: auto;
+                    bottom: auto;
+                    transform-origin: 0 0;
+                    box-sizing: border-box;
                     z-index: 2147483647;
                     background: rgba(15,23,42,0.5);
                     display: none;
@@ -435,18 +500,16 @@
                     font-family: system-ui, -apple-system, sans-serif;
                 }
                 .sr-overlay.show, .sr-drawer-overlay.show { display: flex; }
-                @media (min-width: 768px) {
-                    .sr-overlay { align-items: center; padding: 16px; }
-                    .sr-modal { border-radius: 12px !important; }
-                    .sr-drawer-overlay { justify-content: flex-end; align-items: stretch; }
-                    .sr-drawer { width: 400px !important; max-height: 100vh !important; border-radius: 0 !important; }
-                }
+                .sr-overlay.sr-desktop { align-items: center; padding: 16px; }
+                .sr-overlay.sr-desktop .sr-modal { border-radius: 12px; }
+                .sr-drawer-overlay.sr-desktop { justify-content: flex-end; align-items: stretch; }
+                .sr-drawer-overlay.sr-desktop .sr-drawer { width: 400px; max-height: 100%; border-radius: 0; }
                 .sr-modal, .sr-drawer {
                     background: #fff;
                     color: #1f2937;
                     width: 100%;
                     max-width: 460px;
-                    max-height: 86vh;
+                    max-height: 86%;
                     overflow-y: auto;
                     border-radius: 16px 16px 0 0;
                     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
@@ -561,6 +624,14 @@
             </div>
         `;
         (document.body || document.documentElement).appendChild(host);
+        if (!viewportListenersBound) {
+            viewportListenersBound = true;
+            window.visualViewport?.addEventListener('resize', scheduleViewportSync);
+            window.visualViewport?.addEventListener('scroll', scheduleViewportSync);
+            window.addEventListener('resize', scheduleViewportSync, { passive: true });
+            window.addEventListener('scroll', scheduleViewportSync, { passive: true });
+        }
+        syncViewportUi();
 
         const bar = shadow.getElementById('sr-bar');
         const preventBlur = e => e.preventDefault();
@@ -650,6 +721,7 @@
 
     function openModal(mode, editItem, seed = {}) {
         const shadow = ensureShadowUi();
+        syncViewportUi();
         editingTarget = editItem ? { type: mode, uuid: editItem.uuid } : null;
         shadow.getElementById('sr-mode-switch').style.display = editItem ? 'none' : 'flex';
         shadow.getElementById('sr-modal-title').textContent = editItem ? '登録内容を編集' : 'Smart Reader に追加';
@@ -774,11 +846,13 @@
         const urlKey = normalizeUrl(location.href);
         const page = urlKey ? pages[urlKey] : null;
         renderListContent(page);
+        syncViewportUi();
         ensureShadowUi().getElementById('sr-drawer-overlay').classList.add('show');
     }
 
     async function refreshFloatingControls(page) {
         const shadow = ensureShadowUi();
+        syncViewportUi();
         const fab = shadow.getElementById('sr-list-fab');
         const count = (page?.words?.length || 0) + (page?.notes?.length || 0);
         fab.textContent = `一覧 (${count})`;
@@ -797,6 +871,7 @@
         const range = sel.getRangeAt(0);
         const containerText = String(range.commonAncestorContainer?.textContent || text).trim();
         lastSelection = { text, context: containerText.slice(0, 300) };
+        syncViewportUi();
         bar.classList.add('show');
     }
 
