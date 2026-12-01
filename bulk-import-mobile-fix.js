@@ -129,7 +129,7 @@
 
         if (copied) {
             flashButton(button, '✓ コピーしました');
-            setFriendlyStatus('AI用プロンプトをコピーしました。ChatGPTなどへ貼り付けてください。');
+            setFriendlyStatus('AI用プロンプトをコピーしました。お使いの AI へ貼り付けてください。');
             const manual = document.getElementById('bulk-prompt-manual');
             if (manual) manual.open = false;
             return;

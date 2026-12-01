@@ -769,7 +769,7 @@
                             <span class="bulk-import-ai-badge">AI</span>
                             <span class="bulk-import-ai-title-wrap">
                                 <strong>AIで取り込み</strong>
-                                <small>プロンプトをコピーして ChatGPT 等で作成</small>
+                                <small>プロンプトをコピーして AI でデータ作成</small>
                             </span>
                         </span>
                         <span class="bulk-import-ai-chevron" aria-hidden="true">▾</span>
