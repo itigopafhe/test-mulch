@@ -29,12 +29,37 @@
         if (lower === 'a') return 'open-modal';
         if (lower === 's') return 'toggle-panel';
         if (lower === 'b') return 'toggle-bilingual';
+        if (lower === 'f') return context.isPdfActive ? 'pdf-fullscreen' : 'toggle-reader-fullscreen';
         if (context.isPdfActive) {
-            if (lower === 'f') return 'pdf-fullscreen';
             if (key === 'ArrowLeft') return 'pdf-prev';
             if (key === 'ArrowRight') return 'pdf-next';
         }
         return null;
+    }
+
+    function isReaderFullscreen() {
+        return typeof document !== 'undefined' && document.body.classList.contains('reader-fullscreen-mode');
+    }
+
+    function toggleReaderFullscreen(force) {
+        if (typeof document === 'undefined') return false;
+        const next = force !== undefined ? !!force : !isReaderFullscreen();
+        document.body.classList.toggle('reader-fullscreen-mode', next);
+        const mobileBtn = document.getElementById('mobile-fullscreen-toggle-btn');
+        if (mobileBtn) {
+            mobileBtn.classList.toggle('is-active', next);
+            mobileBtn.setAttribute('aria-pressed', String(next));
+            mobileBtn.textContent = next ? '通常表示' : '全画面';
+        }
+        const desktopBtn = document.getElementById('reader-fullscreen-toggle-btn');
+        if (desktopBtn) {
+            desktopBtn.classList.toggle('is-active', next);
+            desktopBtn.setAttribute('aria-pressed', String(next));
+            desktopBtn.textContent = next ? '通常表示' : '全画面';
+        }
+        const exitBtn = document.getElementById('reader-fullscreen-exit-btn');
+        if (exitBtn) exitBtn.hidden = !next;
+        return next;
     }
 
     function isPcPinned(localStorageRef = typeof localStorage !== 'undefined' ? localStorage : null) {
@@ -95,6 +120,10 @@
             const modal = document.getElementById('unified-modal-overlay');
             if (modal?.classList.contains('show') && typeof closeModal === 'function') {
                 closeModal();
+                return;
+            }
+            if (isReaderFullscreen()) {
+                toggleReaderFullscreen(false);
             }
         } else if (action === 'pending-mark') {
             event.preventDefault();
@@ -108,6 +137,9 @@
         } else if (action === 'toggle-bilingual') {
             event.preventDefault();
             globalThis.SmartReaderBilingual?.toggle?.();
+        } else if (action === 'toggle-reader-fullscreen') {
+            event.preventDefault();
+            toggleReaderFullscreen();
         } else if (action === 'pdf-fullscreen') {
             event.preventDefault();
             globalThis.SmartReaderPdfViewer?.toggleFullscreen?.();
@@ -143,6 +175,8 @@
         isPcPinned,
         applyPcPinState,
         togglePcPin,
+        isReaderFullscreen,
+        toggleReaderFullscreen,
         toggleShortcutHelp
     });
 });

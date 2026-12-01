@@ -45,20 +45,42 @@
     font-size: 0.9em;
 }
 
+body.reader-mode-active.reader-fullscreen-mode .app-header,
+body.reader-mode-active.reader-fullscreen-mode #reader-search-bar,
+body.reader-mode-active.reader-fullscreen-mode #chinese-reader-options,
+body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
+    display: none !important;
+}
+.reader-fullscreen-exit-btn {
+    position: fixed;
+    top: 10px;
+    right: 14px;
+    z-index: 2100;
+    border: 1px solid #d0c7ba;
+    background: rgba(255, 255, 255, 0.94);
+    color: #2f2a24;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.82em;
+    font-weight: 600;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+    cursor: pointer;
+}
+.reader-fullscreen-exit-btn[hidden] {
+    display: none !important;
+}
+
 /* Mobile (< 768px): 1-column + bottom quickbar + bottom-sheet modal */
 @media (max-width: 767px) {
     /* スマホでは下部バーに対訳ボタンを集約し、上部ヘッダーの重複をなくす */
     #bilingual-toggle-btn {
         display: none !important;
     }
+    #reader-fullscreen-exit-btn {
+        display: none !important;
+    }
     body.reader-mode-active #reader-wrapper {
         padding-bottom: 58px;
-    }
-    /* スマホではデフォルトで検索・音声・しおり等を隠して本文領域を最大化し、「⚙ ツール」で開閉する */
-    body.reader-mode-active:not(.mobile-reader-tools-open) #reader-search-bar,
-    body.reader-mode-active:not(.mobile-reader-tools-open) #chinese-reader-options,
-    body.reader-mode-active:not(.mobile-reader-tools-open) #reading-status-bar {
-        display: none !important;
     }
     body.reader-mode-active #reader-search-bar {
         padding: 4px 8px;
@@ -119,6 +141,11 @@
         width: 100%;
         max-width: none;
         max-height: 88dvh;
+        overflow-y: auto;
+        overflow-x: hidden;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+        box-sizing: border-box;
         border-radius: 18px 18px 0 0;
         padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
         margin: 0;

@@ -57,5 +57,7 @@ test('shouldIgnoreShortcut guards form fields and modifier keys while resolving 
     assert.equal(layout.resolveShortcutAction({ key: 'b', target: { tagName: 'DIV' } }, { isReaderActive: true }), 'toggle-bilingual');
     assert.equal(layout.resolveShortcutAction({ key: 'ArrowRight', target: { tagName: 'DIV' } }, { isReaderActive: true, isPdfActive: true }), 'pdf-next');
     assert.equal(layout.resolveShortcutAction({ key: 'ArrowRight', target: { tagName: 'DIV' } }, { isReaderActive: true, isPdfActive: false }), null);
+    assert.equal(layout.resolveShortcutAction({ key: 'f', target: { tagName: 'DIV' } }, { isReaderActive: true, isPdfActive: false }), 'toggle-reader-fullscreen');
+    assert.equal(layout.resolveShortcutAction({ key: 'f', target: { tagName: 'DIV' } }, { isReaderActive: true, isPdfActive: true }), 'pdf-fullscreen');
     assert.equal(layout.resolveShortcutAction({ key: '?', target: { tagName: 'DIV' } }, { isReaderActive: false }), 'toggle-shortcut-help');
 });

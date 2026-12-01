@@ -704,8 +704,8 @@
         const style = document.createElement('style');
         style.id = 'bulk-import-style';
         style.textContent = `
-            #bulk-add-btn { bottom: 158px; width: 55px; height: 38px; border-radius: 19px; background: #4f7e88; font-size: 13px; font-weight: 700; }
-            .bulk-import-modal { width: min(96vw, 780px); max-width: 780px; max-height: 92vh; padding: 16px; }
+            #bulk-add-btn { bottom: 222px; width: 55px; height: 38px; border-radius: 19px; background: #4f7e88; font-size: 13px; font-weight: 700; }
+            .bulk-import-modal { width: min(96vw, 780px); max-width: 780px; max-height: 92vh; padding: 16px; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
             .bulk-import-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
             .bulk-import-heading h2 { margin: 0 0 4px; }
             .bulk-import-target-line { color: #666; font-size: .85em; }
@@ -731,7 +731,7 @@
             .bulk-import-json-details summary { cursor: pointer; color: #666; font-size: .8em; }
             .bulk-import-json-details textarea { width: 100%; min-height: 120px; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px !important; }
             .bulk-import-json-details button { margin-top: 5px; padding: 5px 9px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
-            .bulk-import-bottom-actions { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #eee; }
+            .bulk-import-bottom-actions { position: sticky; bottom: 0; margin: 12px 0 0; padding: 10px 0 max(6px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #eee; }
             @media (max-width: 700px) {
                 #bulk-add-btn { right: 82px; bottom: 30px; width: 56px; height: 36px; }
                 .bulk-import-modal { width: 96vw; max-height: 94vh; padding: 12px; }
@@ -739,7 +739,7 @@
                 .bulk-import-input { min-height: 145px; max-height: 28vh; }
                 .bulk-import-review { max-height: 34vh; }
                 .bulk-import-row-text strong, .bulk-import-row-text small { white-space: normal; }
-                .bulk-import-bottom-actions { bottom: -12px; margin: 10px -12px -12px; padding-left: 12px; padding-right: 12px; }
+                .bulk-import-bottom-actions { bottom: 0; margin: 12px 0 0; padding: 10px 0 max(6px, env(safe-area-inset-bottom)); }
             }`;
         document.head.appendChild(style);
     }

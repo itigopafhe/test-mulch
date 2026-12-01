@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smart Reader Companion
 // @namespace    https://rai7776.github.io/test-mulch/
-// @version      0.2.2
+// @version      0.2.3
 // @description  Webページ上で単語・ノート・仮マークの登録、一覧確認、ハイライト復元を行い、Smart Reader本体へ自動同期します
 // @match        *://*/*
 // @match        https://*/*
@@ -511,6 +511,9 @@
                     max-width: 460px;
                     max-height: 86%;
                     overflow-y: auto;
+                    overflow-x: hidden;
+                    touch-action: pan-y;
+                    overscroll-behavior: contain;
                     border-radius: 16px 16px 0 0;
                     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
                     box-shadow: 0 12px 32px rgba(0,0,0,0.25);
