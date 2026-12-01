@@ -702,7 +702,7 @@
                 ? 'JSON、またはTSV: 単語・意味・品詞・タグ・メモ・例文・本文表記・拼音（8列目、任意）\n学习\t学ぶ\tverb\t\t\t\t学习\txué xí'
                 : 'JSON、またはTSV: 単語・意味・品詞・タグ・メモ・例文・本文表記';
         }
-        setStatus('追加したいデータを下の欄に貼るか、ファイルから読み込んで「解析して確認」を押してください。');
+        setStatus('');
         renderReview();
         modal()?.classList.add('show');
         if (typeof lockReaderScrollForModal === 'function') lockReaderScrollForModal();
@@ -751,16 +751,29 @@
                 <textarea id="bulk-import-input" class="bulk-import-input" spellcheck="false" placeholder="スプレッドシートからコピーした単語リスト、または JSON データをここに貼り付け…"></textarea>
                 <div class="bulk-import-parse-row">
                     <button type="button" id="bulk-import-parse" class="start-btn">解析して確認</button>
-                    <label>重複時
+                </div>
+                <details class="bulk-import-duplicate-details" id="bulk-import-duplicate-details">
+                    <summary>重複データの扱い</summary>
+                    <label>重複時の処理
                         <select id="bulk-import-duplicate-policy">
                             <option value="skip">スキップ</option>
                             <option value="update">既存を更新</option>
                             <option value="keep">両方保存</option>
                         </select>
                     </label>
-                </div>
+                </details>
+                <div class="bulk-import-divider"><span>こちらの方法でもできます</span></div>
                 <details class="bulk-import-ai-details" id="bulk-import-ai-details">
-                    <summary>こちらの方法でもできます：AIで取り込み</summary>
+                    <summary>
+                        <span class="bulk-import-ai-summary-main">
+                            <span class="bulk-import-ai-badge">AI</span>
+                            <span class="bulk-import-ai-title-wrap">
+                                <strong>AIで取り込み</strong>
+                                <small>形式プロンプトをコピーして ChatGPT 等で作成</small>
+                            </span>
+                        </span>
+                        <span class="bulk-import-ai-chevron" aria-hidden="true">▾</span>
+                    </summary>
                     <div class="bulk-import-ai-body">
                         <p class="bulk-import-ai-note">形式とルールだけのプロンプトをコピーできます。作りたい内容の指示や「記事本文をコピー」した本文を添えて AI に送り、返ってきた JSON を上の欄へ貼ってください。</p>
                         <div class="bulk-import-actions-top">
@@ -823,30 +836,51 @@
         style.id = 'bulk-import-style';
         style.textContent = `
             #bulk-add-btn { bottom: 222px; width: 55px; height: 38px; border-radius: 19px; background: #4f7e88; font-size: 13px; font-weight: 700; }
-            .bulk-import-modal { width: min(96vw, 780px); max-width: 780px; max-height: 92vh; padding: 16px; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
-            .bulk-import-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-            .bulk-import-heading h2 { margin: 0 0 4px; }
-            .bulk-import-target-line { color: #666; font-size: .85em; }
-            .bulk-import-close { border: 0; background: transparent; font-size: 28px; line-height: 1; cursor: pointer; color: #666; }
-            .bulk-import-intro { margin: 10px 0 8px; color: #4f4135; font-size: .88em; line-height: 1.5; }
-            .bulk-import-format-details, .bulk-import-ai-details { margin: 8px 0; padding: 9px 11px; border: 1px solid #e4dbd1; border-radius: 9px; background: #faf8f5; font-size: .86em; }
-            .bulk-import-format-details summary, .bulk-import-ai-details summary { cursor: pointer; font-weight: 700; color: #5c4632; }
-            .bulk-import-format-body, .bulk-import-ai-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-            .bulk-import-format-body p, .bulk-import-ai-note { margin: 0; color: #5c5349; font-size: .92em; line-height: 1.45; }
-            .bulk-import-template-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-            .bulk-import-input-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; font-size: .92em; color: #3f352d; }
+            .bulk-import-modal { width: min(96vw, 760px); max-width: 760px; max-height: 92vh; padding: 14px 16px; font-size: 14px; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; }
+            .bulk-import-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+            .bulk-import-heading h2 { margin: 0 0 2px; font-size: 1.12rem; font-weight: 700; }
+            .bulk-import-target-line { color: #6b6055; font-size: 12px; }
+            .bulk-import-close { border: 0; background: transparent; width: 30px; height: 30px; font-size: 22px; line-height: 1; cursor: pointer; color: #6b6055; padding: 0; flex: 0 0 auto; }
+            .bulk-import-intro { margin: 8px 0; color: #594c3f; font-size: 13px; line-height: 1.5; }
+            .bulk-import-format-details { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #e6dfd5; border-radius: 8px; background: #faf8f5; font-size: 12.5px; }
+            .bulk-import-format-details summary { cursor: pointer; font-weight: 700; color: #5c4632; }
+            .bulk-import-format-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+            .bulk-import-format-body p { margin: 0; color: #5c5349; font-size: 12px; line-height: 1.45; }
+            .bulk-import-template-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+            .bulk-import-input-tools button, .bulk-import-template-actions button { padding: 5px 10px; font-size: 12px; font-weight: 600; border-radius: 7px; border: 1px solid #d7cbbd; background: #fff; color: #4f4135; cursor: pointer; min-height: 30px; }
+            .bulk-import-input-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; font-size: 13px; color: #3f352d; }
             .bulk-import-input-tools { display: flex; gap: 6px; }
-            .bulk-import-actions-top, .bulk-import-parse-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-            .bulk-import-parse-row { justify-content: space-between; }
-            .bulk-import-parse-row label { display: flex; align-items: center; gap: 6px; color: #666; font-size: .88em; }
-            .bulk-import-help { margin: 10px 0; padding: 9px 10px; border-radius: 8px; background: #f8f3ec; color: #66584a; font-size: .82em; line-height: 1.5; }
-            .bulk-import-input { width: 100%; min-height: 180px; max-height: 34vh; resize: vertical; padding: 10px; border: 1px solid #d8c9b8; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.45; background: #fff; }
-            .bulk-import-status { min-height: 1.4em; margin-top: 10px; color: #52606d; font-size: .88em; }
-            .bulk-import-status.is-error { color: #b42318; }
-            .bulk-import-summary { margin-top: 8px; font-weight: 700; font-size: .9em; }
-            .bulk-import-review { display: grid; gap: 8px; margin-top: 8px; max-height: 35vh; overflow: auto; }
+            .bulk-import-input { width: 100%; min-height: 116px; max-height: 30vh; resize: vertical; padding: 9px 10px; border: 1px solid #d5c7b7; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.45; background: #fff; box-sizing: border-box; }
+            .bulk-import-parse-row { display: flex; align-items: center; margin-top: 8px; }
+            #bulk-import-parse { width: 100%; min-height: 38px; padding: 8px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 700; background: var(--primary); color: #fff; border: none; cursor: pointer; }
+            .bulk-import-duplicate-details { margin: 6px 0 0; padding: 2px 2px; border: none; background: transparent; font-size: 12.5px; color: #7a6f64; }
+            .bulk-import-duplicate-details summary { cursor: pointer; font-weight: 600; }
+            .bulk-import-duplicate-details label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 8px; background: #faf8f5; border: 1px solid #ebe4da; border-radius: 7px; color: #5c5349; font-size: 12.5px; }
+            .bulk-import-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: #7c7063; font-size: 12px; font-weight: 600; }
+            .bulk-import-divider::before, .bulk-import-divider::after { content: ''; flex: 1; height: 1px; background: #e2d8cc; }
+            .bulk-import-ai-details { margin: 0; border: 1.5px solid #8eb3be; border-radius: 10px; background: #f2f7f9; overflow: hidden; }
+            .bulk-import-ai-details summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; cursor: pointer; }
+            .bulk-import-ai-details summary::-webkit-details-marker { display: none; }
+            .bulk-import-ai-summary-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
+            .bulk-import-ai-badge { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 6px; background: #4f7e88; color: #fff; font-size: 11px; font-weight: 700; flex: 0 0 auto; }
+            .bulk-import-ai-title-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+            .bulk-import-ai-title-wrap strong { font-size: 13.5px; color: #244852; }
+            .bulk-import-ai-title-wrap small { font-size: 11.5px; color: #4e6b73; font-weight: 400; }
+            .bulk-import-ai-chevron { color: #4f7e88; font-size: 14px; transition: transform 0.16s ease; flex: 0 0 auto; }
+            .bulk-import-ai-details[open] .bulk-import-ai-chevron { transform: rotate(180deg); }
+            .bulk-import-ai-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #d9e7ec; }
+            .bulk-import-ai-note { margin: 0; color: #3d5860; font-size: 12px; line-height: 1.45; }
+            .bulk-import-actions-top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+            .bulk-import-actions-top button { min-height: 36px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+            #bulk-import-copy-prompt { background: #4f7e88; color: #fff; border: none; }
+            #bulk-import-copy-article { background: #fff; color: #244852; border: 1px solid #a8c4cd; }
+            .bulk-import-status { min-height: 0; margin-top: 8px; padding: 7px 10px; border-radius: 7px; background: #f3f6f7; color: #3f4e5a; font-size: 12.5px; line-height: 1.4; }
+            .bulk-import-status:empty { display: none; }
+            .bulk-import-status.is-error { color: #b42318; background: #fff0ed; }
+            .bulk-import-summary { margin-top: 8px; font-weight: 700; font-size: 13px; }
+            .bulk-import-review { display: grid; gap: 7px; margin-top: 8px; max-height: 34vh; overflow: auto; }
             .bulk-import-row { border: 1px solid #e4dbd1; border-radius: 9px; background: #fff; overflow: hidden; }
-            .bulk-import-row-main { display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; }
+            .bulk-import-row-main { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; }
             .bulk-import-row-main input { flex: 0 0 auto; }
             .bulk-import-kind { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; background: #eee7de; color: #684b32; font-size: .75em; font-weight: 700; }
             .bulk-import-row-text { min-width: 0; display: grid; gap: 2px; flex: 1; }
@@ -857,15 +891,16 @@
             .bulk-import-json-details summary { cursor: pointer; color: #666; font-size: .8em; }
             .bulk-import-json-details textarea { width: 100%; min-height: 120px; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px !important; }
             .bulk-import-json-details button { margin-top: 5px; padding: 5px 9px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
-            .bulk-import-bottom-actions { position: sticky; bottom: 0; margin: 12px 0 0; padding: 10px 0 max(6px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid #eee; }
+            .bulk-import-bottom-actions { position: sticky; bottom: 0; display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 8px; margin: 12px 0 0; padding: 9px 0 max(6px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.98); border-top: 1px solid #ebe4da; }
+            .bulk-import-bottom-actions button { min-height: 38px; padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; margin: 0; cursor: pointer; }
+            .bulk-import-bottom-actions .btn-cancel { background: #f5f2ed; color: #5c5349; border: 1px solid #ddd4c8; }
+            .bulk-import-bottom-actions .btn-save:disabled { opacity: 0.48; cursor: not-allowed; }
             @media (max-width: 700px) {
                 #bulk-add-btn { right: 82px; bottom: 30px; width: 56px; height: 36px; }
-                .bulk-import-modal { width: 96vw; max-height: 94vh; padding: 12px; }
-                .bulk-import-actions-top > button { flex: 1; }
-                .bulk-import-input { min-height: 145px; max-height: 28vh; }
-                .bulk-import-review { max-height: 34vh; }
+                .bulk-import-modal { width: 100vw; max-width: none; max-height: 92vh; padding: 13px 14px 10px; }
+                .bulk-import-input { min-height: 110px; max-height: 26vh; }
+                .bulk-import-review { max-height: 32vh; }
                 .bulk-import-row-text strong, .bulk-import-row-text small { white-space: normal; }
-                .bulk-import-bottom-actions { bottom: 0; margin: 12px 0 0; padding: 10px 0 max(6px, env(safe-area-inset-bottom)); }
             }`;
         document.head.appendChild(style);
     }
