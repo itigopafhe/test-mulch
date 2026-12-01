@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Smart Reader Companion
 // @namespace    https://rai7776.github.io/test-mulch/
-// @version      0.2.0
+// @version      0.2.1
 // @description  Webページ上で単語・ノート・仮マークの登録、一覧確認、ハイライト復元を行い、Smart Reader本体へ自動同期します
+// @match        *://*/*
 // @match        https://*/*
 // @match        http://*/*
+// @include      *
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM.getValue
@@ -558,9 +560,12 @@
                 </div>
             </div>
         `;
-        document.documentElement.appendChild(host);
+        (document.body || document.documentElement).appendChild(host);
 
         const bar = shadow.getElementById('sr-bar');
+        const preventBlur = e => e.preventDefault();
+        bar.addEventListener('pointerdown', preventBlur);
+        bar.addEventListener('mousedown', preventBlur);
         const overlay = shadow.getElementById('sr-overlay');
         const drawerOverlay = shadow.getElementById('sr-drawer-overlay');
         const form = shadow.getElementById('sr-form');

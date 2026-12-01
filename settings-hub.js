@@ -290,7 +290,7 @@
         title: 'ブラウザ拡張機能の導入手順',
         blocks: [
             ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録・ノート登録・仮マークができます。\n2. 登録した単語やノートは元の Web ページ上にハイライト表示され、画面右下の「一覧」ボタンから一覧確認・編集・削除・場所ジャンプができます。\n3. Smart Reader を開くだけで、保存した記事本文・URL・単語・ノートが本体へ自動同期されます。'],
-            ['iPhone / iPad Safari での導入手順（Userscript利用）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）をインストールし、一度開いて保存先フォルダを設定します。\n2. 上の「iPhone / iPad Safari 用をダウンロード」から smart-reader-companion.user.js を保存し、「ファイル」アプリで Userscripts の保存先フォルダへ入れます。\n3. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを「許可」にします。\n4. Safari で英語記事などを開き、アドレスバー左のアイコン（パズル＋線のマーク）をタップ →「Userscripts」を開き、「Smart Reader Companion」が有効になっていることを確認します（初回は「常に許可」を選択）。\n5. 【重要：同期のための許可】Smart Reader 本体のページ上でも同様に、アドレスバー左のアイコン →「Userscripts」からアクセス許可をオンにしてください（「すべての Web サイトで常に許可」にしておくと確実です）。本体ページ側で許可されていないと、外部サイトで保存した内容が自動同期されません。\n6. 記事内で文字を選択すると画面下部に「単語登録」「ノート」「仮マーク」バーが出ます。保存後、Smart Reader を開くと本棚に記事と単語・ノートが自動で追加されます。'],
+            ['iPhone / iPad Safari での導入手順（Userscript利用）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）をインストールし、一度開いて保存先フォルダを設定します。\n2. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを「すべての Web サイト」→「許可」にします。\n3. 上の「iPhone / iPad Safari 用スクリプトを開く」をタップして .user.js ページを開き、アドレスバー左のアイコン →「Userscripts」を開くとインストール確認が出るのでそのまま追加します（もしファイル保存になった場合は「ファイル」アプリで Userscripts アプリのフォルダアイコンと同じ保存先へ入れてください）。\n4. Safari で英語記事などを開き、アドレスバー左のアイコン →「Userscripts」を開いて「Smart Reader Companion」が表示・オンになっていることを確認します（「No matched userscripts」と出る場合は、ポップアップ左上のフォルダアイコンから保存先フォルダに .user.js が入っているか確認してください）。\n5. 【重要：同期のための許可】Smart Reader 本体のページ上でも同様に、アドレスバー左のアイコン →「Userscripts」からアクセス許可をオンにしてください（「すべての Web サイトで常に許可」にしておくと確実です）。本体ページ側で許可されていないと、外部サイトで保存した内容が自動同期されません。\n6. 記事内で文字を選択すると画面下部に「単語登録」「ノート」「仮マーク」バーが出ます。保存後、Smart Reader を開くと本棚に記事と単語・ノートが自動で追加されます。'],
             ['PC 版 Chrome / Edge での導入手順', '1. 上の「PC (Chrome / Edge) 用をダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
             ['PC での同期の使い方', '英語サイト等で単語・ノートを保存したあと、ブラウザ右上の拡張機能アイコンを押し、Smart Reader URL が現在のサイトになっていることを確認して「Smart Reader を開いて同期」を押すと自動取り込みされます（またはページ右下の「一覧」内のリンクからも開けます）。']
         ]
@@ -309,8 +309,9 @@
         const link = document.createElement('a');
         link.className = className;
         link.href = USERSCRIPT_URL;
-        link.setAttribute('download', 'smart-reader-companion.user.js');
-        link.textContent = 'iPhone / iPad Safari 用をダウンロード';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'iPhone / iPad Safari 用スクリプトを開く';
         return link;
     }
 
