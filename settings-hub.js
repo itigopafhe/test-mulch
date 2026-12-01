@@ -290,7 +290,7 @@
         title: 'ブラウザ拡張機能の導入手順',
         blocks: [
             ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録や仮マークができます。\n2. 登録した単語は元の Web ページ上にハイライト表示され、再訪問時も自動で復元されます。\n3. Smart Reader を開くだけで、保存した記事本文・URL・単語が本体へ自動同期されます。'],
-            ['iPhone / iPad Safari での導入手順（Userscript利用）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）などをインストールします。\n2. 上の「iPhone / iPad Safari 用をダウンロード」から smart-reader-companion.user.js を「ファイル」アプリ内の Userscripts 用フォルダへ保存します。\n3. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを許可します。\n4. 英語記事などで文字を選択すると画面下部に「単語登録」「仮マーク」バーが出ます。保存後、この Smart Reader ページを開くと自動同期されます。'],
+            ['iPhone / iPad Safari での導入手順（Userscript利用）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）をインストールし、一度開いて保存先フォルダを設定します。\n2. 上の「iPhone / iPad Safari 用をダウンロード」から smart-reader-companion.user.js を保存し、「ファイル」アプリで Userscripts の保存先フォルダへ入れます。\n3. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを「許可」にします。\n4. Safari で任意のページを開き、アドレスバー左のアイコン（パズル＋線のマーク）をタップ → メニュー内の「Userscripts」を開き、「Smart Reader Companion」が有効になっていることを確認します（初回のみ「常に許可」が出たら許可します）。\n5. 英語記事などで文字を選択すると画面下部に「単語登録」「仮マーク」バーが出ます。保存後、この Smart Reader ページを開くと自動同期されます。'],
             ['PC 版 Chrome / Edge での導入手順', '1. 上の「PC (Chrome / Edge) 用をダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
             ['PC での同期の使い方', '英語サイト等で単語を保存したあと、ブラウザ右上の拡張機能アイコンを押し、Smart Reader URL が現在のサイトになっていることを確認して「Smart Reader を開いて同期」を押すと自動取り込みされます。']
         ]
