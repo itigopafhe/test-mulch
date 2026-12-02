@@ -588,32 +588,32 @@
             @media (max-width: 700px) {
                 body.gv-mobile-sheet-open { overflow: hidden !important; }
                 #vocabulary-section .vocabulary-controls { display: none !important; }
-                #gv-mobile-ui { display: block; margin-top: 8px; }
+                #gv-mobile-ui { display: block; margin-top: 6px; }
                 .gv-mobile-search-wrap {
                     position: relative; display: flex; align-items: center; width: 100%;
-                    min-height: 44px; border: 1px solid #d8d2ca; border-radius: 11px; background: #fff;
+                    min-height: 38px; border: 1px solid #d8d2ca; border-radius: 9px; background: #fff;
                 }
                 .gv-mobile-search-icon {
-                    flex: 0 0 auto; padding-left: 12px; color: #766f67; font-size: 1rem;
+                    flex: 0 0 auto; padding-left: 10px; color: #766f67; font-size: .9rem;
                 }
                 #gv-mobile-search {
-                    width: 100%; min-width: 0; min-height: 42px; padding: 7px 12px 7px 8px;
-                    border: 0; outline: 0; background: transparent; font-size: 16px; color: inherit;
+                    width: 100%; min-width: 0; min-height: 36px; padding: 5px 10px 5px 7px;
+                    border: 0; outline: 0; background: transparent; font-size: 14px; color: inherit;
                 }
                 .gv-mobile-toolbar {
-                    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .82fr) 42px;
-                    gap: 7px; margin-top: 8px;
+                    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .82fr) 36px;
+                    gap: 6px; margin-top: 6px;
                 }
                 .gv-mobile-tool-button, .gv-mobile-more-button {
-                    height: 42px; min-width: 0; border: 1px solid #d8c9b8; border-radius: 10px;
-                    background: #fff; color: #443d37; font: inherit; font-size: .82rem; font-weight: 700;
+                    height: 34px; min-width: 0; border: 1px solid #d8c9b8; border-radius: 8px;
+                    background: #fff; color: #443d37; font: inherit; font-size: .78rem; font-weight: 700;
                 }
                 .gv-mobile-tool-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-                .gv-mobile-more-button { font-size: 1.35rem; line-height: 1; }
+                .gv-mobile-more-button { font-size: 1.1rem; line-height: 1; }
                 .gv-mobile-tool-count {
-                    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+                    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
                     display: inline-flex; align-items: center; justify-content: center;
-                    background: #91612f; color: #fff; font-size: .68rem;
+                    background: #91612f; color: #fff; font-size: .66rem;
                 }
                 .gv-mobile-tool-count[hidden] { display: none !important; }
                 .gv-mobile-chips {
@@ -632,13 +632,13 @@
                     bottom: calc(10px + env(safe-area-inset-bottom)); pointer-events: none;
                 }
                 #gv-mobile-study-button {
-                    pointer-events: auto; width: 100%; min-height: 50px; padding: 9px 14px;
-                    border: 0; border-radius: 14px; background: var(--sr-primary, #6f533c); color: #fff;
+                    pointer-events: auto; width: 100%; min-height: 42px; padding: 8px 12px;
+                    border: 0; border-radius: 11px; background: var(--sr-primary, #6f533c); color: #fff;
                     display: flex; align-items: center; justify-content: center; gap: 8px;
-                    box-shadow: 0 7px 24px rgba(61, 44, 27, .18); font: inherit; font-size: .94rem; font-weight: 800;
+                    box-shadow: 0 7px 24px rgba(61, 44, 27, .18); font: inherit; font-size: .85rem; font-weight: 800;
                 }
                 #gv-mobile-study-button:disabled { opacity: .45; }
-                #global-vocabulary-list { padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
+                #global-vocabulary-list { padding-bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
 
                 #gv-mobile-sheet-overlay {
                     display: flex; position: fixed; z-index: 180; inset: 0; align-items: flex-end;
@@ -651,11 +651,11 @@
                     display: flex; flex-direction: column;
                 }
                 .gv-mobile-sheet-header {
-                    flex: 0 0 auto; min-height: 52px; display: grid; grid-template-columns: 42px 1fr 42px;
+                    flex: 0 0 auto; min-height: 44px; display: grid; grid-template-columns: 42px 1fr 42px;
                     align-items: center; border-bottom: 1px solid #e4ddd4; background: #fbf9f6;
                 }
                 #gv-mobile-sheet-back { grid-column: 1; }
-                .gv-mobile-sheet-header h3 { grid-column: 2; margin: 0; text-align: center; font-size: 1rem; white-space: nowrap; }
+                .gv-mobile-sheet-header h3 { grid-column: 2; margin: 0; text-align: center; font-size: .92rem; white-space: nowrap; }
                 #gv-mobile-sheet-close { grid-column: 3; }
                 .gv-mobile-sheet-icon {
                     width: 36px; height: 36px; margin: 0 auto; border: 0; border-radius: 50%;
@@ -665,10 +665,10 @@
                     min-height: 0; overflow-y: auto; padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
                 }
                 .gv-filter-source-row, .gv-filter-cell {
-                    box-sizing: border-box; position: relative; min-width: 0; height: 50px;
-                    border: 1px solid #ded6cc; border-radius: 11px; background: #fff; color: #443d37;
+                    box-sizing: border-box; position: relative; min-width: 0; height: 42px;
+                    border: 1px solid #ded6cc; border-radius: 9px; background: #fff; color: #443d37;
                     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
-                    column-gap: 8px; padding: 0 11px; text-align: left;
+                    column-gap: 8px; padding: 0 10px; text-align: left;
                 }
                 .gv-filter-source-row { width: 100%; font: inherit; margin-bottom: 8px; }
                 .gv-filter-grid {
@@ -689,8 +689,8 @@
                 .gv-filter-cell-wide { width: 100%; margin-bottom: 8px; }
                 .gv-filter-cell.is-muted { opacity: .5; }
                 .gv-toggle-row {
-                    box-sizing: border-box; width: 100%; min-height: 50px; margin-top: 8px; padding: 0 11px;
-                    border: 1px solid #ded6cc; border-radius: 11px; background: #fff;
+                    box-sizing: border-box; width: 100%; min-height: 42px; margin-top: 8px; padding: 0 10px;
+                    border: 1px solid #ded6cc; border-radius: 9px; background: #fff;
                     display: flex; align-items: center; justify-content: space-between; gap: 12px;
                     color: #443d37; font-size: .78rem; font-weight: 750;
                 }
@@ -712,16 +712,16 @@
                     backdrop-filter: blur(10px);
                 }
                 .gv-secondary-action, .gv-primary-action {
-                    min-height: 44px; border-radius: 11px; font: inherit; font-size: .82rem; font-weight: 800;
+                    min-height: 40px; border-radius: 9px; font: inherit; font-size: .8rem; font-weight: 800;
                 }
                 .gv-secondary-action { border: 1px solid #d8c9b8; background: #fff; color: #5c5148; }
                 .gv-primary-action { border: 0; background: var(--sr-primary, #6f533c); color: #fff; }
                 .gv-more-section { display: flex; flex-direction: column; gap: 6px; }
                 .gv-more-label { padding: 2px 4px; color: #8b8075; font-size: .68rem; font-weight: 700; }
                 .gv-more-row {
-                    width: 100%; min-height: 50px; padding: 0 12px; border: 1px solid #ded6cc; border-radius: 11px;
+                    width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid #ded6cc; border-radius: 9px;
                     background: #fff; display: flex; align-items: center; justify-content: space-between;
-                    color: #443d37; font: inherit; font-size: .82rem; font-weight: 750;
+                    color: #443d37; font: inherit; font-size: .8rem; font-weight: 750;
                 }
 
                 #global-vocab-source-picker-menu.gv-mobile-source-menu {

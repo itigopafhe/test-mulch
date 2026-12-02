@@ -328,3 +328,82 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
     overflow-wrap: break-word;
     word-break: normal;
 }
+
+/* Vocabulary scale alignment with Library / Discover / Study / Problems */
+.learning-ui #vocabulary-section #global-vocab-statistics {
+    font-size: 0.78rem;
+    margin: 2px 0 10px;
+}
+.learning-ui #vocabulary-section .vocabulary-controls {
+    padding: 12px;
+    gap: 6px;
+    margin: 0 0 12px;
+    border-radius: 12px;
+}
+.learning-ui #vocabulary-section #global-vocab-search {
+    min-height: 36px;
+    height: 36px;
+    padding: 6px 10px;
+    font-size: 0.86rem;
+    border-radius: 8px;
+}
+.learning-ui #vocabulary-section .vocabulary-controls select,
+.learning-ui #vocabulary-section #global-vocab-source-picker-button {
+    min-height: 34px;
+    height: 34px;
+    padding: 4px 8px;
+    font-size: 0.82rem;
+    border-radius: 8px;
+}
+.learning-ui #vocabulary-section .vocabulary-controls button:not(#global-vocab-source-picker-button) {
+    min-height: 34px;
+    padding: 5px 10px;
+    font-size: 0.82rem;
+    border-radius: 8px;
+}
+.learning-ui #vocabulary-section .vocabulary-controls .vocabulary-check {
+    min-height: 34px;
+    font-size: 0.8rem;
+}
+
+.learning-ui #global-vocabulary-list {
+    gap: 6px;
+}
+.learning-ui #global-vocabulary-list .global-vocabulary-card {
+    padding: 7px 10px;
+    border-radius: 10px;
+}
+.learning-ui #global-vocabulary-list .global-vocabulary-summary {
+    min-height: 34px;
+    gap: 8px;
+}
+.learning-ui #global-vocabulary-list .word-text {
+    font-size: 0.92rem;
+    line-height: 1.3;
+}
+.learning-ui #global-vocabulary-list .meaning-right {
+    font-size: 0.88rem;
+    line-height: 1.35;
+}
+.learning-ui #global-vocabulary-list .global-vocabulary-summary input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+}
+.learning-ui #global-vocabulary-list button.word-audio-btn {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+}
+@media (max-width: 700px) {
+    .learning-ui #global-vocabulary-list .global-vocabulary-card {
+        padding: 6px 9px;
+    }
+    .learning-ui #global-vocabulary-list .word-text {
+        font-size: 0.88rem;
+    }
+    .learning-ui #global-vocabulary-list .meaning-right {
+        font-size: 0.84rem;
+    }
+}

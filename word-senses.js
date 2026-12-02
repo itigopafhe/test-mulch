@@ -754,11 +754,11 @@
             .article-vocabulary-memo { display:block; margin:7px 0 0 42px; padding:6px 0 0; border-top:1px solid #eceff1; }
             .article-vocabulary-memo-text { color:#626a72; font-size:.84rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
             .article-vocabulary-sense-rich .action-group { margin-top:8px; }
-            .global-vocabulary-sense-rich .global-vocabulary-summary { align-items:flex-start; min-height:48px; }
-            .global-vocabulary-sense-rich .word-left { align-items:flex-start; padding-top:1px; }
-            .global-vocabulary-meaning-stack { display:grid; align-content:start; gap:2px; min-width:0; padding-top:1px; text-align:left; }
-            .global-vocabulary-primary-sense { color:var(--primary,#8d5a2b); font-size:1.02rem; font-weight:800; line-height:1.35; overflow-wrap:anywhere; }
-            .global-vocabulary-secondary-senses { display:grid; gap:1px; margin-top:4px; color:#555f68; font-size:.86rem; font-weight:600; line-height:1.4; }
+            .global-vocabulary-sense-rich .global-vocabulary-summary { align-items:center; min-height:36px; }
+            .global-vocabulary-sense-rich .word-left { align-items:center; padding-top:0; }
+            .global-vocabulary-meaning-stack { display:grid; align-content:start; gap:2px; min-width:0; padding-top:0; text-align:left; }
+            .global-vocabulary-primary-sense { color:var(--primary,#8d5a2b); font-size:.9rem; font-weight:750; line-height:1.35; overflow-wrap:anywhere; }
+            .global-vocabulary-secondary-senses { display:grid; gap:1px; margin-top:3px; color:#555f68; font-size:.78rem; font-weight:600; line-height:1.35; }
             .global-vocabulary-secondary-senses span { display:block; overflow-wrap:anywhere; }
             .global-vocabulary-secondary-senses span::before { content:'・'; margin-right:2px; }
             .global-vocabulary-senses-summary { margin:10px 0; padding:10px; border:1px solid #e4e7ea; border-radius:10px; background:#fafafa; }
@@ -783,8 +783,8 @@
                 .global-vocabulary-sense-rich .global-vocabulary-summary { gap:10px; }
                 .global-vocabulary-sense-rich .word-left { min-width:40%; }
                 .global-vocabulary-meaning-stack { min-width:42%; }
-                .global-vocabulary-primary-sense { font-size:.98rem; }
-                .global-vocabulary-secondary-senses { font-size:.8rem; }
+                .global-vocabulary-primary-sense { font-size:.86rem; }
+                .global-vocabulary-secondary-senses { font-size:.74rem; }
             }
         `;
         document.head.appendChild(style);
