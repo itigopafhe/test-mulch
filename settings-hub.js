@@ -159,7 +159,7 @@
     }
 
     function createAccountCard() {
-        const card = button('', 'settings-hub-account-card', () => renderSubView('doc', 'アカウント', createAccountSection()));
+        const card = button('', 'settings-hub-account-card', () => renderSubView('doc', '', createAccountSection()));
         const avatar = document.createElement('span');
         avatar.className = 'settings-hub-avatar';
         avatar.textContent = 'G';
@@ -194,10 +194,15 @@
         if (!body) return;
         body.dataset.settingsHubView = viewName;
         const back = button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings);
-        const title = document.createElement('h3');
-        title.className = 'settings-hub-subview-title';
-        title.textContent = titleText;
-        body.replaceChildren(back, title, ...sections);
+        const nodes = [back];
+        if (titleText) {
+            const title = document.createElement('h3');
+            title.className = 'settings-hub-subview-title';
+            title.textContent = titleText;
+            nodes.push(title);
+        }
+        nodes.push(...sections);
+        body.replaceChildren(...nodes);
         body.scrollTop = 0;
         back.focus();
     }
@@ -332,7 +337,7 @@
     function createBackupSection() {
         const block = section('全体のバックアップ', '全学習スペースの教材・単語・学習履歴を1つのファイルとして保存・復元します。');
         const actions = document.createElement('div');
-        actions.className = 'settings-hub-actions';
+        actions.className = 'settings-hub-actions settings-hub-extension-actions';
         actions.append(
             button('バックアップを保存', 'start-btn', () => {
                 try { if (typeof exportSmartReaderBackup === 'function') void exportSmartReaderBackup(); }
@@ -436,7 +441,7 @@
     function createExtensionSection() {
         const block = section('ブラウザ拡張機能', 'Web記事を読みながら単語・ノート・仮マークを保存し、Smart Reader へ自動同期できます。');
         const actions = document.createElement('div');
-        actions.className = 'settings-hub-actions';
+        actions.className = 'settings-hub-actions settings-hub-extension-actions';
         actions.append(
             createUserscriptDownloadLink(),
             createExtensionDownloadLink(),
@@ -618,13 +623,13 @@
         body.replaceChildren(
             createAccountCard(),
             menuGroup('学習と表示', [
-                menuRow('画面設定', displayValue, () => renderSubView('doc', '画面設定', createDisplaySection())),
-                menuRow('言語', explanationLabel, () => renderSubView('doc', '言語', createLanguageSection())),
-                menuRow('学習スペース', activeWorkspace?.name || '標準', () => renderSubView('workspaces', '学習スペース', createWorkspaceSection()))
+                menuRow('画面設定', displayValue, () => renderSubView('doc', '', createDisplaySection())),
+                menuRow('言語', explanationLabel, () => renderSubView('doc', '', createLanguageSection())),
+                menuRow('学習スペース', activeWorkspace?.name || '標準', () => renderSubView('workspaces', '学習スペース管理', createWorkspaceSection()))
             ]),
             menuGroup('データと連携', [
-                menuRow('バックアップ', '保存・復元', () => renderSubView('backup', 'バックアップ', createBackupSection(), createStorageSummarySection())),
-                menuRow('ブラウザ拡張機能', 'PC / Safari', () => renderSubView('doc', 'ブラウザ拡張機能', createExtensionSection()))
+                menuRow('バックアップ', '保存・復元', () => renderSubView('backup', 'バックアップとデータ', createBackupSection(), createStorageSummarySection())),
+                menuRow('ブラウザ拡張機能', 'PC / Safari', () => renderSubView('doc', '', createExtensionSection()))
             ]),
             menuGroup('サポート・アプリ情報', [
                 menuRow('キーボードショートカット', '', () => {
@@ -634,7 +639,7 @@
                 menuRow(ABOUT_DOCS.help.title, '', () => renderAboutDoc('help')),
                 menuRow(ABOUT_DOCS.privacy.title, '', () => renderAboutDoc('privacy')),
                 menuRow(ABOUT_DOCS.terms.title, '', () => renderAboutDoc('terms')),
-                menuRow('このアプリについて', `v${APP_VERSION}`, () => renderSubView('doc', 'このアプリについて', createAboutSection()))
+                menuRow('このアプリについて', `v${APP_VERSION}`, () => renderSubView('doc', '', createAboutSection()))
             ])
         );
         body.scrollTop = 0;

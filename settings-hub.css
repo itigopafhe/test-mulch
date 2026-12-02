@@ -261,6 +261,14 @@
     flex-wrap: wrap;
     gap: 8px;
 }
+.settings-hub-extension-actions {
+    flex-direction: column;
+}
+.settings-hub-extension-actions > * {
+    width: 100%;
+    justify-content: center;
+    box-sizing: border-box;
+}
 .settings-hub-account-row,
 .settings-hub-workspace-row {
     display: flex;
