@@ -742,10 +742,10 @@
             .word-senses-empty, .word-senses-existing-empty { padding:9px; color:#8a929a; font-size:.78rem; }
             .word-senses-status { min-height:1.1em; margin-top:6px; color:#6d7780; font-size:.72rem; }
             .word-senses-status.is-error { color:#ad3f3f; }
-            .article-vocabulary-sense-rich { padding:16px 16px 12px; }
-            .article-vocabulary-sense-rich .word-row { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:18px; align-items:start; }
-            .article-vocabulary-sense-rich .word-left { min-width:0; align-items:flex-start; }
-            .article-vocabulary-sense-rich .word-text { font-size:1.06rem; font-weight:800; line-height:1.3; overflow-wrap:anywhere; }
+            .article-vocabulary-sense-rich { padding:12px 12px 10px; }
+            .article-vocabulary-sense-rich .word-row { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:10px; align-items:start; }
+            .article-vocabulary-sense-rich .word-left { min-width:0; align-items:center; gap:4px; }
+            .article-vocabulary-sense-rich .word-text { font-size:1rem; font-weight:800; line-height:1.3; overflow-wrap:break-word; word-break:normal; }
             .article-vocabulary-meaning-stack { min-width:0; display:grid; align-content:start; gap:3px; text-align:left; }
             .article-vocabulary-primary-sense { color:var(--primary,#8d5a2b); font-size:1.04rem; font-weight:850; line-height:1.4; overflow-wrap:anywhere; }
             .article-vocabulary-secondary-senses { display:grid; gap:2px; margin-top:3px; color:#444b52; font-size:.84rem; font-weight:600; line-height:1.45; }

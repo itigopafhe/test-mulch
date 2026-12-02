@@ -1877,7 +1877,7 @@ button {
 }
 #side-panel .word-text {
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     word-break: normal;
 }
 .type-radio input {

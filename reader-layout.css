@@ -325,5 +325,6 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 }
 #side-panel .word-left .word-text {
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
