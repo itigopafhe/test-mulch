@@ -407,3 +407,157 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         font-size: 0.84rem;
     }
 }
+
+/* Unified tab-first layout: remove redundant page titles & standardize 1-line summary bars and control scale */
+body.learning-ui #discover-section .discover-heading,
+body.learning-ui #vocabulary-section .vocabulary-title-row,
+body.learning-ui #study-center-section .study-center-header,
+body.learning-ui #problems-section .problems-title-row {
+    display: none !important;
+}
+
+body.learning-ui #library-section,
+body.learning-ui #vocabulary-section,
+body.learning-ui #problems-section {
+    padding-top: 12px;
+}
+body.learning-ui #discover-section .discover-inner,
+body.learning-ui #study-center-section .study-center-shell {
+    padding-top: 12px;
+}
+body.learning-ui #vocabulary-section .vocabulary-header,
+body.learning-ui #problems-section .problems-header {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+}
+@media (max-width: 700px) {
+    body.learning-ui #library-section,
+    body.learning-ui #vocabulary-section,
+    body.learning-ui #problems-section,
+    body.learning-ui #discover-section .discover-inner,
+    body.learning-ui #study-center-section .study-center-shell {
+        padding-top: 8px;
+    }
+}
+
+body.learning-ui #vocabulary-section .learning-section-tabs,
+body.learning-ui #problems-section .learning-section-tabs {
+    order: 0;
+    margin-bottom: 10px;
+}
+body.learning-ui #vocabulary-section .vocabulary-controls,
+body.learning-ui #vocabulary-section #gv-mobile-ui {
+    order: 1;
+    margin-top: 0;
+}
+body.learning-ui #problems-section .learning-problem-search {
+    order: 1;
+    margin: 0 0 6px;
+}
+body.learning-ui #problems-section .learning-filters {
+    order: 2;
+    margin: 0 0 8px;
+}
+body.learning-ui #vocabulary-section #global-vocab-statistics,
+body.learning-ui #problems-section #global-problems-statistics {
+    order: 3;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 6px 2px 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #7b6f64;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+body.learning-ui .sr-list-summary-count {
+    color: var(--sr-text, #3f352d);
+    font-weight: 700;
+}
+body.learning-ui .sr-list-summary-meta {
+    color: #7b6f64;
+    font-size: 0.76rem;
+}
+
+body.learning-ui #problems-section #global-problems-search {
+    min-height: 36px;
+    height: 36px;
+    padding: 6px 10px;
+    font-size: 14px;
+    border-radius: 9px;
+}
+body.learning-ui #problems-section .learning-filters > summary {
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+}
+body.learning-ui #discover-section .discover-main-tabs {
+    margin: 0 0 10px;
+}
+body.learning-ui #discover-section .discover-categories {
+    gap: 6px;
+    padding-bottom: 6px;
+}
+body.learning-ui #discover-section .discover-categories button {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+}
+body.learning-ui #discover-section .discover-search-row {
+    gap: 6px;
+    margin: 2px 0 10px;
+}
+body.learning-ui #discover-section .discover-search-row input {
+    height: 36px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 14px;
+}
+body.learning-ui #discover-section .discover-filter-trigger {
+    height: 36px;
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 9px;
+    font-size: 0.8rem;
+}
+body.learning-ui #discover-section .discover-results-label {
+    font-size: 0.78rem;
+    color: var(--sr-text, #3f352d);
+    margin: 2px 2px 4px;
+}
+body.learning-ui #discover-section .discover-results-label small {
+    font-size: 0.76rem;
+    color: #7b6f64;
+}
+body.learning-ui #study-center-section .study-center-tabs {
+    margin-top: 2px;
+    margin-bottom: 14px;
+}
+@media (max-width: 700px) {
+    body.learning-ui #discover-section .discover-filter-trigger {
+        width: 36px;
+        padding: 4px;
+    }
+    body.learning-ui #study-center-section .study-center-tabs {
+        margin-top: 0;
+        margin-bottom: 10px;
+    }
+    body.learning-ui #vocabulary-section #global-vocab-statistics,
+    body.learning-ui #problems-section #global-problems-statistics {
+        margin: 6px 2px 6px;
+        font-size: 0.75rem;
+    }
+    body.learning-ui .sr-list-summary-meta {
+        font-size: 0.73rem;
+    }
+}

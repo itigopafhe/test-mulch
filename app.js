@@ -5180,9 +5180,22 @@ function renderGlobalVocabulary() {
     const statsTarget = document.getElementById('global-vocab-statistics');
     if (statsTarget) {
         const filteredStats = getGlobalVocabularyStatistics(entries);
-        const allStats = getGlobalVocabularyStatistics(globalVocabularyState.entries);
-        const prefix = entries.length === total ? '' : `${filteredStats.total} / ${allStats.total} entries · `;
-        statsTarget.textContent = `${prefix}${filteredStats.unique} unique · ${filteredStats.memorized} memorized · ${filteredStats.total - filteredStats.memorized} unmemorized`;
+        const unmemorized = Math.max(0, filteredStats.total - filteredStats.memorized);
+        const countEl = document.createElement('span');
+        countEl.className = 'sr-list-summary-count';
+        countEl.textContent = entries.length === total
+            ? `${total.toLocaleString()}語`
+            : `${entries.length.toLocaleString()} / ${total.toLocaleString()}語`;
+        const metaParts = [];
+        if (filteredStats.unique !== filteredStats.total) {
+            metaParts.push(`重複除く ${filteredStats.unique.toLocaleString()}`);
+        }
+        metaParts.push(`暗記済 ${filteredStats.memorized.toLocaleString()}`);
+        metaParts.push(`未暗記 ${unmemorized.toLocaleString()}`);
+        const metaEl = document.createElement('span');
+        metaEl.className = 'sr-list-summary-meta';
+        metaEl.textContent = metaParts.join(' · ');
+        statsTarget.replaceChildren(countEl, metaEl);
     }
 
     applyAnkiMaskClass(container, globalVocabularyState.ankiMode, globalVocabularyState.ankiTarget);
@@ -5950,7 +5963,17 @@ function renderGlobalProblems() {
     if (count) count.textContent = entries.length === total ? `${total.toLocaleString()} problems` : `${entries.length.toLocaleString()} / ${total.toLocaleString()} problems`;
     const statistics = getGlobalProblemsStatistics(entries);
     const statisticsTarget = document.getElementById('global-problems-statistics');
-    if (statisticsTarget) statisticsTarget.textContent = `未挑戦 ${statistics.unattempted} | 最新○ ${statistics.latestCorrect} | 最新× ${statistics.latestIncorrect} | 要復習 ${statistics.needsReview}`;
+    if (statisticsTarget) {
+        const countEl = document.createElement('span');
+        countEl.className = 'sr-list-summary-count';
+        countEl.textContent = entries.length === total
+            ? `${total.toLocaleString()}問`
+            : `${entries.length.toLocaleString()} / ${total.toLocaleString()}問`;
+        const metaEl = document.createElement('span');
+        metaEl.className = 'sr-list-summary-meta';
+        metaEl.textContent = `未挑戦 ${statistics.unattempted} · ○${statistics.latestCorrect} ×${statistics.latestIncorrect} · 要復習 ${statistics.needsReview}`;
+        statisticsTarget.replaceChildren(countEl, metaEl);
+    }
     container.innerHTML = '';
     if (entries.length === 0) {
         const empty = document.createElement('div');
