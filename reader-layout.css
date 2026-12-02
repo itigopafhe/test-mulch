@@ -72,8 +72,9 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 
 /* Mobile (< 768px): 1-column + bottom quickbar + bottom-sheet modal */
 @media (max-width: 767px) {
-    /* スマホでは下部バーに対訳ボタンを集約し、上部ヘッダーの重複をなくす */
-    #bilingual-toggle-btn {
+    /* スマホでは下部バーに対訳・全画面を集約し、上部ヘッダーの重複をなくす */
+    #bilingual-toggle-btn,
+    #reader-fullscreen-toggle-btn {
         display: none !important;
     }
     #reader-fullscreen-exit-btn {
@@ -147,8 +148,23 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         overscroll-behavior: contain;
         box-sizing: border-box;
         border-radius: 18px 18px 0 0;
-        padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+        padding: 16px 16px 0;
         margin: 0;
+    }
+    #unified-modal-overlay .unified-modal-content .modal-actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        margin: 12px 0 0;
+        padding: 10px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+        background: var(--sr-surface, #fff);
+        border-top: 1px solid var(--sr-border, #e4dcd2);
+    }
+}
+
+@media (min-width: 768px) {
+    body.reader-mode-active #reading-status-bar {
+        padding-right: 92px;
     }
 }
 
@@ -156,6 +172,10 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 @media (min-width: 768px) and (max-width: 1199px) {
     body.reader-mode-active:has(#side-panel.is-open) #main-reader {
         padding-right: 360px;
+        transition: padding-right 0.22s ease;
+    }
+    body.reader-mode-active:has(#side-panel.is-open) .app-header.reader-header {
+        padding-right: 376px;
         transition: padding-right 0.22s ease;
     }
     body.reader-mode-active #side-panel {
@@ -170,6 +190,10 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 @media (min-width: 1200px) {
     body.reader-mode-active:has(#side-panel.is-open) #main-reader {
         padding-right: 380px;
+        transition: padding-right 0.2s ease;
+    }
+    body.reader-mode-active:has(#side-panel.is-open) .app-header.reader-header {
+        padding-right: 396px;
         transition: padding-right 0.2s ease;
     }
 }

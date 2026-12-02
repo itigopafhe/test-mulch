@@ -103,7 +103,8 @@ body.learning-ui { --bg:var(--sr-bg, #f6f3ee); --primary:var(--sr-primary, #6f53
 .learning-ui .reader-header #article-meta #display-url:hover {
     background:#f3ede5;
 }
-.learning-ui #reader-breadcrumbs ol, .learning-ui #breadcrumbs ol { display:flex; align-items:center; list-style:none; gap:0; padding:0; margin:0; overflow-x:auto; scrollbar-width:thin; }
+.learning-ui #reader-breadcrumbs ol, .learning-ui #breadcrumbs ol { display:flex; align-items:center; list-style:none; gap:0; padding:0; margin:0; overflow-x:auto; scrollbar-width:none; }
+.learning-ui #reader-breadcrumbs ol::-webkit-scrollbar, .learning-ui #breadcrumbs ol::-webkit-scrollbar { display:none; }
 .learning-ui #reader-breadcrumbs li, .learning-ui #breadcrumbs li { display:flex; align-items:center; flex:0 0 auto; min-width:0; }
 .learning-ui #reader-breadcrumbs li:last-child, .learning-ui #breadcrumbs li:last-child { flex:0 0 auto; }
 .learning-ui #reader-breadcrumbs button, .learning-ui #reader-breadcrumbs span, .learning-ui #breadcrumbs button, .learning-ui #breadcrumbs span {
@@ -133,8 +134,9 @@ body.learning-ui { --bg:var(--sr-bg, #f6f3ee); --primary:var(--sr-primary, #6f53
     .learning-ui #reader-wrapper { background:#eee9e2; }
     .learning-ui #text-display { max-width:900px; background:#fffdfa; padding:28px 56px 100px; }
     .learning-ui #reader-wrapper #reader-search-bar, .learning-ui #reader-wrapper #chinese-reader-options { padding-left:max(24px,calc((100% - 850px) / 2)); padding-right:max(24px,calc((100% - 850px) / 2)); }
-    .learning-ui #chinese-reader-options .reader-display-options { float:left; margin:4px 24px 0 0; }
-    .learning-ui .reader-audio-controls { max-width:580px; }
+    .learning-ui #chinese-reader-options .reader-display-options { float:left; margin:4px 16px 0 0; }
+    .learning-ui .reader-audio-controls { max-width:none; }
+    .learning-ui .reader-audio-settings { margin-left:8px; }
 }
 @media(max-width:700px) {
     .learning-ui .app-header { padding:8px 12px; gap:8px; }
@@ -395,4 +397,41 @@ body.learning-ui:not(.reader-mode-active) #bulk-add-btn {
 }
 @media(max-width:700px) {
     .learning-ui .input-card { width:auto; margin:10px; padding:14px; max-height:calc(100dvh - 20px); }
+}
+
+/* ==========================================================================
+   Phase R2: Mobile Library Tabs, 2x2 Card Actions & Reader Polish
+   ========================================================================== */
+.learning-ui #library-section .card-actions .small-btn.move { order: 1; }
+.learning-ui #library-section .card-actions .small-btn.folder-link-edit { order: 2; }
+.learning-ui #library-section .card-actions .small-btn.copy { order: 3; }
+.learning-ui #library-section .card-actions .small-btn.del { order: 4; }
+
+@media(max-width:700px) {
+    .learning-ui #library-section .library-primary-tabs > *,
+    .learning-ui .learning-section-tabs > button,
+    .learning-ui .learning-section-tabs > span {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 7px 3px;
+        font-size: 11.5px;
+        text-align: center;
+    }
+    .learning-ui #library-section .card-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+    }
+    .learning-ui #library-section .card-actions .small-btn {
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 6px;
+        font-size: 11.5px;
+    }
+}
+@media(max-width:480px) {
+    .learning-ui #library-section .library-grid {
+        grid-template-columns: 1fr;
+    }
 }

@@ -10,7 +10,7 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=1.13">
+    <link rel="stylesheet" href="style.css?v=1.14">
     <link rel="stylesheet" href="discover.css?v=1">
     <link rel="stylesheet" href="study-center.css?v=10">
     <link rel="stylesheet" href="workspace-ui.css?v=2">
@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="learning-ui.css?v=10">
     <link rel="stylesheet" href="pdf-viewer.css?v=4">
     <link rel="stylesheet" href="bilingual-reader.css?v=2">
-    <link rel="stylesheet" href="reader-layout.css?v=4">
+    <link rel="stylesheet" href="reader-layout.css?v=5">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 </head>
@@ -402,7 +402,7 @@
                         <span id="book-read-progress">0%</span>
                     </div>
                 </div>
-                <button id="bookmark-btn" onclick="addBookmark()">🔖 しおりを追加</button>
+                <button id="bookmark-btn" onclick="addBookmark()">しおり</button>
             </div>
             <div id="bookmark-list"></div>
         </div>
@@ -448,7 +448,7 @@
             <div class="control-row" style="margin-top:8px;">
                 <label class="anki-toggle">
                     <input type="checkbox" id="hide-memorized-check" onchange="renderList('words')"> 
-                    <span style="font-size:0.9em; color:#666;">覚えた単語（✅）を隠す</span>
+                    <span style="font-size:0.9em; color:#666;">覚えた単語を隠す</span>
                 </label>
             </div>
         </div>
@@ -526,15 +526,15 @@
                     <div class="dict-autofill-row">
                         <label class="dict-autofill-toggle" for="dict-autofill-toggle">
                             <input type="checkbox" id="dict-autofill-toggle" checked onchange="window.SmartReaderDictionary?.onToggleAutoFill?.(this.checked)">
-                            <span>📖 辞書から意味を自動入力</span>
+                            <span>辞書から意味を自動入力</span>
                         </label>
                         <button type="button" class="small-btn" onclick="window.SmartReaderDictionary?.performModalLookup?.(true)">検索</button>
                     </div>
                     <div id="dict-lookup-hint" class="dict-lookup-hint" hidden></div>
                     <label>意味</label>
                     <input type="text" id="input-word-meaning" required oninput="window.SmartReaderDictionary?.markMeaningEdited?.()">
-                    <label for="input-word-surface-text">本文での表現（surfaceText）</label>
-                    <input type="text" id="input-word-surface-text" placeholder="本文中に実際に出現した表現">
+                    <label for="input-word-surface-text">本文中の表記</label>
+                    <input type="text" id="input-word-surface-text" placeholder="本文中に実際に出現した表記">
                     <label for="input-word-part-of-speech">品詞</label>
                     <select id="input-word-part-of-speech" class="full-width-select">
                         <option value="">未設定</option>
@@ -549,10 +549,10 @@
                     </select>
                     <label for="input-word-tags">タグ（カンマ区切り）</label>
                     <input type="text" id="input-word-tags" placeholder="英語, 語彙, 苦手">
-                    <label>メモ (任意)</label>
+                    <label>メモ</label>
                     <textarea id="input-word-memo" rows="2"></textarea>
-                    <label>Context / 例文 (任意)</label>
-                    <textarea id="input-word-context" rows="3" placeholder="本文から自動取得されます。自由に編集できます。"></textarea>
+                    <label>例文</label>
+                    <textarea id="input-word-context" rows="3" placeholder="本文から自動取得されます"></textarea>
                 </div>
 
                 <div id="form-note-section" style="display:none;">
@@ -560,7 +560,7 @@
                     <textarea id="input-note-eng" rows="3" required></textarea>
                     <label>訳・意味</label>
                     <textarea id="input-note-trans" rows="3"></textarea>
-                    <label>解説・解釈 (文法など)</label> <textarea id="input-note-extra" rows="3"></textarea>
+                    <label>解説・解釈</label> <textarea id="input-note-extra" rows="3"></textarea>
                 </div>
 
                 <div id="form-question-section" style="display:none;">

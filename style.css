@@ -1833,3 +1833,62 @@ button {
     background: var(--sr-surface-hover);
     border-color: var(--sr-border-strong);
 }
+
+/* ==========================================================================
+   Phase R2: Modal Checkbox Alignment, Select Arrow Fix & Side Panel Word/Question Polish
+   ========================================================================== */
+.panel:not(.is-open) {
+    visibility: hidden;
+    pointer-events: none;
+}
+#bulk-import-overlay {
+    z-index: 3500;
+}
+.modal-content .dict-autofill-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 8px 0 4px;
+}
+.modal-content .dict-autofill-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sr-text);
+    cursor: pointer;
+}
+.modal-content .dict-autofill-toggle input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--sr-primary);
+}
+#side-panel .mini-select,
+#anki-target-select,
+.bulk-import-duplicate-details select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+}
+#side-panel .word-left {
+    min-width: 0;
+}
+#side-panel .word-text {
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+.question-card-reveal {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.question-card-reveal .question-card-hidden {
+    flex: 1 0 100%;
+}
