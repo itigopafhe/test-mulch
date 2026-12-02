@@ -120,6 +120,88 @@
         header.appendChild(element);
     }
 
+    function menuRow(label, valueText, handler) {
+        const row = button('', 'settings-hub-menu-row', handler);
+        const key = document.createElement('span');
+        key.className = 'settings-hub-menu-label';
+        key.textContent = label;
+        const right = document.createElement('span');
+        right.className = 'settings-hub-menu-right';
+        if (valueText) {
+            const val = document.createElement('span');
+            val.className = 'settings-hub-menu-value';
+            val.textContent = valueText;
+            right.appendChild(val);
+        }
+        const chevron = document.createElement('span');
+        chevron.className = 'settings-hub-about-chevron';
+        chevron.textContent = '›';
+        chevron.setAttribute('aria-hidden', 'true');
+        right.appendChild(chevron);
+        row.append(key, right);
+        return row;
+    }
+
+    function menuGroup(title, rows) {
+        const group = document.createElement('div');
+        group.className = 'settings-hub-group';
+        if (title) {
+            const heading = document.createElement('h3');
+            heading.className = 'settings-hub-group-title';
+            heading.textContent = title;
+            group.appendChild(heading);
+        }
+        const card = document.createElement('div');
+        card.className = 'settings-hub-group-card';
+        rows.forEach(r => card.appendChild(r));
+        group.appendChild(card);
+        return group;
+    }
+
+    function createAccountCard() {
+        const card = button('', 'settings-hub-account-card', () => renderSubView('doc', 'アカウント', createAccountSection()));
+        const avatar = document.createElement('span');
+        avatar.className = 'settings-hub-avatar';
+        avatar.textContent = 'G';
+        avatar.setAttribute('aria-hidden', 'true');
+
+        const info = document.createElement('span');
+        info.className = 'settings-hub-account-card-info';
+        const title = document.createElement('strong');
+        title.textContent = 'ゲスト（端末内保存）';
+        const sub = document.createElement('span');
+        sub.textContent = 'アカウント・クラウド同期（準備中）';
+        info.append(title, sub);
+
+        const right = document.createElement('span');
+        right.className = 'settings-hub-menu-right';
+        const badge = document.createElement('span');
+        badge.className = 'settings-hub-plan-pill';
+        badge.textContent = 'Free';
+        const chevron = document.createElement('span');
+        chevron.className = 'settings-hub-about-chevron';
+        chevron.textContent = '›';
+        chevron.setAttribute('aria-hidden', 'true');
+        right.append(badge, chevron);
+
+        card.append(avatar, info, right);
+        return card;
+    }
+
+    function renderSubView(viewName, titleText, ...sections) {
+        const overlay = ensureOverlay();
+        const body = overlay.querySelector('[data-settings-hub-body]');
+        if (!body) return;
+        body.dataset.settingsHubView = viewName;
+        const back = button('‹ 設定に戻る', 'settings-hub-doc-back', renderSettings);
+        const title = document.createElement('h3');
+        title.className = 'settings-hub-subview-title';
+        title.textContent = titleText;
+        body.replaceChildren(back, title, ...sections);
+        body.scrollTop = 0;
+        back.focus();
+    }
+
     function createDisplaySection() {
         const block = section('画面設定', 'すべての学習スペースで共通です。');
 
@@ -212,7 +294,7 @@
     }
 
     function createWorkspaceSection() {
-        const block = section('学習スペース', '教材・単語・Study履歴はスペースごとに分かれています。ここから使用するスペースを切り替えられます。');
+        const block = section('学習スペース', '教材・単語・Study履歴はスペースごとに分かれています。');
         const list = document.createElement('div');
         list.className = 'settings-hub-workspace-list';
         const state = workspaceState();
@@ -248,11 +330,11 @@
     }
 
     function createBackupSection() {
-        const block = section('バックアップ', '教材・単語・学習履歴などをバックアップファイルとして保存・復元します。');
+        const block = section('全体のバックアップ', '全学習スペースの教材・単語・学習履歴を1つのファイルとして保存・復元します。');
         const actions = document.createElement('div');
         actions.className = 'settings-hub-actions';
         actions.append(
-            button('バックアップを保存', 'btn-sub', () => {
+            button('バックアップを保存', 'start-btn', () => {
                 try { if (typeof exportSmartReaderBackup === 'function') void exportSmartReaderBackup(); }
                 catch (error) { console.error('Backup export failed', error); }
             }),
@@ -266,18 +348,54 @@
         return block;
     }
 
+    function createStorageSummarySection() {
+        const block = section('ストレージ使用状況', '現在の端末内に保存されているデータ量を確認できます。');
+        const list = document.createElement('div');
+        list.className = 'settings-hub-about-list';
+        let articleCount = 0;
+        let wordCount = 0;
+        try {
+            const items = typeof libraryItems !== 'undefined' && Array.isArray(libraryItems) ? libraryItems : [];
+            const articles = items.filter(item => item && item.type === 'article');
+            articleCount = articles.length;
+            wordCount = articles.reduce((sum, a) => sum + (Array.isArray(a.words) ? a.words.length : 0), 0);
+        } catch (_) {}
+        list.appendChild(aboutInfoRow('現在のスペースの登録数', `${articleCount}記事 · ${wordCount}語`));
+
+        const quotaRow = aboutInfoRow('端末内の保存使用量', '確認中…');
+        const quotaValue = quotaRow.querySelector('.settings-hub-about-value');
+        list.appendChild(quotaRow);
+        block.appendChild(list);
+
+        if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+            navigator.storage.estimate().then(est => {
+                if (!quotaValue || !quotaValue.isConnected) return;
+                const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
+                const quotaMb = est.quota ? `${Math.round(est.quota / (1024 * 1024))} MB` : '';
+                quotaValue.textContent = quotaMb ? `${usedMb} MB / ${quotaMb}` : `${usedMb} MB`;
+            }).catch(() => {
+                if (quotaValue) quotaValue.textContent = '端末内保存（IndexedDB）';
+            });
+        } else if (quotaValue) {
+            quotaValue.textContent = '端末内保存（IndexedDB）';
+        }
+        return block;
+    }
+
     function createAccountSection() {
         const block = section('アカウント', '現在はこの端末・ブラウザ内に保存されています。');
-        const row = document.createElement('div');
-        row.className = 'settings-hub-account-row';
-        const status = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = '端末内モード';
-        const detail = document.createElement('span');
-        detail.textContent = 'アカウント・Cloud同期は今後追加予定';
-        status.append(title, detail);
-        row.appendChild(status);
-        block.appendChild(row);
+        const list = document.createElement('div');
+        list.className = 'settings-hub-about-list';
+        list.append(
+            aboutInfoRow('利用モード', 'ゲスト（端末内保存）'),
+            aboutInfoRow('現在のプラン', 'Free'),
+            aboutInfoRow('クラウド同期', '今後追加予定')
+        );
+        block.appendChild(list);
+        const note = document.createElement('p');
+        note.className = 'settings-hub-about-note';
+        note.textContent = 'アカウント機能と複数端末間のクラウド同期は今後のアップデートで提供予定です。端末を変更する際は「バックアップ」をご利用ください。';
+        block.appendChild(note);
         return block;
     }
 
@@ -316,18 +434,7 @@
     }
 
     function createExtensionSection() {
-        const block = section('ブラウザ拡張機能（PC / iPhone / iPad）', 'Webサイトを読みながら、コピペなしで単語登録・仮マーク・本体同期ができます。');
-        const features = document.createElement('ul');
-        features.className = 'settings-hub-feature-list';
-        [
-            '閲覧中のページ上でそのまま単語登録・ノート登録・仮マーク',
-            '元ページ上にハイライト表示＋ページ内一覧で編集・削除・場所ジャンプ',
-            'Smart Reader を開くだけで記事本文・単語・ノートを自動同期'
-        ].forEach(text => {
-            const li = document.createElement('li');
-            li.textContent = text;
-            features.appendChild(li);
-        });
+        const block = section('ブラウザ拡張機能', 'Web記事を読みながら単語・ノート・仮マークを保存し、Smart Reader へ自動同期できます。');
         const actions = document.createElement('div');
         actions.className = 'settings-hub-actions';
         actions.append(
@@ -335,10 +442,7 @@
             createExtensionDownloadLink(),
             button('導入手順・使い方を見る', 'btn-sub', renderExtensionGuide)
         );
-        const note = document.createElement('p');
-        note.className = 'settings-hub-device-note';
-        note.textContent = 'PC（Chrome / Edge）と iPhone / iPad（Safari）に対応しています。';
-        block.append(features, actions, note);
+        block.append(actions);
         return block;
     }
 
@@ -505,15 +609,35 @@
         const body = overlay.querySelector('[data-settings-hub-body]');
         if (!body) return;
         body.dataset.settingsHubView = 'main';
+        const state = workspaceState();
+        const activeWorkspace = (state?.workspaces || []).find(item => item.id === state?.activeWorkspaceId);
+        const explanationCode = String(state?.globalSettings?.explanationLanguage || 'ja');
+        const explanationLabel = LANGUAGE_OPTIONS.find(([code]) => code === explanationCode)?.[1] || explanationCode;
+        const displayValue = `${currentReaderSetting('fontSize', 18)}px / 行間 ${currentReaderSetting('lineHeight', 1.8)}`;
+
         body.replaceChildren(
-            createAccountSection(),
-            createBackupSection(),
-            createDisplaySection(),
-            createLanguageSection(),
-            createWorkspaceSection(),
-            createExtensionSection(),
-            createAboutSection()
+            createAccountCard(),
+            menuGroup('学習と表示', [
+                menuRow('画面設定', displayValue, () => renderSubView('doc', '画面設定', createDisplaySection())),
+                menuRow('言語', explanationLabel, () => renderSubView('doc', '言語', createLanguageSection())),
+                menuRow('学習スペース', activeWorkspace?.name || '標準', () => renderSubView('workspaces', '学習スペース', createWorkspaceSection()))
+            ]),
+            menuGroup('データと連携', [
+                menuRow('バックアップ', '保存・復元', () => renderSubView('backup', 'バックアップ', createBackupSection(), createStorageSummarySection())),
+                menuRow('ブラウザ拡張機能', 'PC / Safari', () => renderSubView('doc', 'ブラウザ拡張機能', createExtensionSection()))
+            ]),
+            menuGroup('サポート・アプリ情報', [
+                menuRow('キーボードショートカット', '', () => {
+                    closeSettings();
+                    window.SmartReaderLayout?.toggleShortcutHelp?.(true);
+                }),
+                menuRow(ABOUT_DOCS.help.title, '', () => renderAboutDoc('help')),
+                menuRow(ABOUT_DOCS.privacy.title, '', () => renderAboutDoc('privacy')),
+                menuRow(ABOUT_DOCS.terms.title, '', () => renderAboutDoc('terms')),
+                menuRow('このアプリについて', `v${APP_VERSION}`, () => renderSubView('doc', 'このアプリについて', createAboutSection()))
+            ])
         );
+        body.scrollTop = 0;
     }
 
     function openSettings() {
