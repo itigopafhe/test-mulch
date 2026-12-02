@@ -84,6 +84,30 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         font-size: 11.5px !important;
         text-align: center !important;
     }
+    /* スマホでは本棚カードを横2列にし、カード内のボタンを2x2に並べる */
+    .learning-ui #library-section .library-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .learning-ui #library-section .item-card {
+        padding: 12px 10px !important;
+    }
+    .learning-ui #library-section .card-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        width: 100% !important;
+    }
+    .learning-ui #library-section .card-actions .small-btn {
+        width: 100% !important;
+        min-height: 32px !important;
+        padding: 5px 4px !important;
+        font-size: 11.5px !important;
+    }
+    .learning-ui #library-section .card-actions .small-btn.move { order: 1; }
+    .learning-ui #library-section .card-actions .small-btn.folder-link-edit { order: 2; }
+    .learning-ui #library-section .card-actions .small-btn.copy { order: 3; }
+    .learning-ui #library-section .card-actions .small-btn.del { order: 4; }
     /* スマホでは下部バーに対訳・全画面を集約し、上部ヘッダーの重複をなくす */
     #bilingual-toggle-btn,
     #reader-fullscreen-toggle-btn {

@@ -430,8 +430,3 @@ body.learning-ui:not(.reader-mode-active) #bulk-add-btn {
         font-size: 11.5px;
     }
 }
-@media(max-width:480px) {
-    .learning-ui #library-section .library-grid {
-        grid-template-columns: 1fr;
-    }
-}

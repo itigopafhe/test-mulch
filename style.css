@@ -1900,3 +1900,24 @@ button {
 .question-card-reveal .question-card-hidden {
     margin-top: 6px;
 }
+
+.reader-sentence-controls .chinese-sentence-audio,
+#side-panel .reader-sentence-controls .chinese-sentence-audio {
+    width: auto !important;
+    min-width: 44px;
+    height: 32px;
+    min-height: 32px;
+    flex: 0 0 auto;
+    padding: 0 10px !important;
+    border: 1px solid var(--sr-border);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-surface);
+    color: var(--sr-text);
+    white-space: nowrap;
+    line-height: 1;
+}
+.reader-sentence-controls .chinese-sentence-audio::before {
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+}
