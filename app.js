@@ -3530,7 +3530,13 @@ function showUnifiedModal() {
     if (bulkBtn) {
         bulkBtn.hidden = !!editingId || !!globalVocabularyEditRef || !!globalProblemEditRef || !currentArticle;
     }
-    document.getElementById('unified-modal-overlay')?.classList.add('show');
+    const overlay = document.getElementById('unified-modal-overlay');
+    overlay?.classList.add('show');
+    const content = overlay?.querySelector('.unified-modal-content');
+    if (content) {
+        content.scrollTop = 0;
+        content.scrollLeft = 0;
+    }
 }
 
 function closeModal() {
