@@ -1921,3 +1921,38 @@ button {
     font-size: 12px;
     font-weight: 600;
 }
+
+button.word-audio-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--sr-text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+button.word-audio-btn:hover {
+    background: var(--sr-surface-soft);
+    color: var(--sr-primary);
+}
+.btn-icon-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    vertical-align: middle;
+}
+#file-label-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}

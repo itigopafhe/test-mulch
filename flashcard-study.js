@@ -1515,7 +1515,7 @@
                 <option value="2+">2回以上</option>
                 <option value="3+">3回以上</option>
             </select>
-            <button type="button" id="global-study-filtered" class="study-inline-primary">🎴 絞り込み結果を学習 <span id="global-study-filtered-count">0</span></button>
+            <button type="button" id="global-study-filtered" class="study-inline-primary">絞り込み結果を学習 <span id="global-study-filtered-count">0</span></button>
             <button type="button" id="global-study-today" class="study-inline-secondary">今日 <span id="global-study-due-badge">0</span></button>
         `;
         controls.appendChild(group);
@@ -1618,7 +1618,7 @@
         row.id = 'sidebar-study-controls';
         row.className = 'sidebar-study-controls';
         row.innerHTML = `
-            <button type="button" id="sidebar-study-range" class="study-inline-primary">🎴 <span id="sidebar-study-range-label">この章を学習</span> <span id="sidebar-study-range-count">0</span></button>
+            <button type="button" id="sidebar-study-range" class="study-inline-primary"><span id="sidebar-study-range-label">この章を学習</span> <span id="sidebar-study-range-count">0</span></button>
             <button type="button" id="sidebar-study-due" class="study-inline-secondary">◷ <span id="sidebar-study-due-count">0</span></button>
         `;
         controls.appendChild(row);

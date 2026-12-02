@@ -150,12 +150,12 @@
         const headerBtn = document.getElementById('bilingual-toggle-btn');
         if (headerBtn) {
             headerBtn.classList.toggle('is-active', !!active);
-            headerBtn.textContent = active ? '← 通常表示' : '🌐 対訳';
+            headerBtn.textContent = active ? '← 通常表示' : '対訳';
         }
         const mobileBtn = document.getElementById('mobile-bilingual-toggle-btn');
         if (mobileBtn) {
             mobileBtn.classList.toggle('is-active', !!active);
-            mobileBtn.textContent = active ? '← 通常' : '🌐 対訳';
+            mobileBtn.textContent = active ? '← 通常' : '対訳';
         }
     }
 
@@ -218,13 +218,13 @@
         const pasteBtn = document.createElement('button');
         pasteBtn.type = 'button';
         pasteBtn.className = 'bilingual-action-btn';
-        pasteBtn.textContent = '📋 訳文貼付';
+        pasteBtn.textContent = '訳文貼付';
         pasteBtn.onclick = () => openPasteAlignDialog();
 
         const tapBtn = document.createElement('button');
         tapBtn.type = 'button';
         tapBtn.className = `bilingual-action-btn ${tapRevealMode ? 'is-active' : ''}`.trim();
-        tapBtn.textContent = tapRevealMode ? '👁 隠すON' : '👁 訳を隠す';
+        tapBtn.textContent = tapRevealMode ? '隠す ON' : '訳を隠す';
         tapBtn.onclick = () => {
             tapRevealMode = !tapRevealMode;
             render();
@@ -237,7 +237,7 @@
             const builtInBtn = document.createElement('button');
             builtInBtn.type = 'button';
             builtInBtn.className = 'bilingual-action-btn';
-            builtInBtn.textContent = '✨ 自動訳';
+            builtInBtn.textContent = '自動訳';
             builtInBtn.onclick = async () => {
                 try {
                     const translated = await translateViaBuiltInApi(data.pairs.map(p => p.source), getLocaleForArticle(article), 'ja');

@@ -21,8 +21,8 @@
 
     function rangeLabel() {
         return window.SmartReaderChapterScope?.scope === 'article'
-            ? '🎴 この記事をカード出題'
-            : '🎴 この章をカード出題';
+            ? 'この記事をカード出題'
+            : 'この章をカード出題';
     }
 
     function removeFallback() {

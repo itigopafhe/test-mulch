@@ -365,8 +365,12 @@
     style.textContent = `
         .global-vocab-source-picker { position: relative; min-width: 180px; }
         .global-vocab-source-picker-button {
-            width: 100%; min-height: 38px; padding: 8px 12px; border: 1px solid #d8c9b8;
-            border-radius: 8px; background: #fff; color: inherit; text-align: left; cursor: pointer;
+            width: 100%; min-height: 38px; padding: 8px 12px; border: 1px solid var(--sr-border, #d8c9b8);
+            border-radius: 9px; background: #fffdfa; color: #6b594a; text-align: left; cursor: pointer;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .global-vocab-source-picker-button::after {
+            content: '▾'; font-size: 0.8em; color: #7a6858; flex: 0 0 auto;
         }
         .global-vocab-source-picker-menu {
             position: absolute; z-index: 80; top: calc(100% + 6px); left: 0; width: min(360px, 86vw);

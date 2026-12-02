@@ -233,3 +233,64 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         transition: padding-right 0.2s ease;
     }
 }
+
+/* Phase R4 polish: Vocabulary toolbar, Problems cards & filters */
+.learning-ui #vocabulary-section #global-vocab-search {
+    flex: 1 1 280px;
+    min-width: 240px;
+}
+.learning-ui #vocabulary-section .vocabulary-controls .vocabulary-check {
+    min-height: 38px;
+    padding: 0 6px;
+    gap: 6px;
+    accent-color: var(--sr-primary);
+}
+.learning-ui #vocabulary-section .vocabulary-controls #global-study-filtered {
+    background: var(--sr-primary);
+    border-color: var(--sr-primary);
+    color: #fff;
+}
+.learning-ui #vocabulary-section .vocabulary-controls #global-study-filtered:hover {
+    background: var(--sr-primary-dark);
+    border-color: var(--sr-primary-dark);
+}
+.learning-ui .global-vocabulary-card .meaning-right {
+    line-break: strict;
+    word-break: auto-phrase;
+}
+
+.global-problem-details .global-problem-reveal-group {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    vertical-align: top;
+    margin: 8px 6px 0 0;
+}
+.global-problem-details .global-problem-reveal-group:has(.global-problem-hidden-value:not([hidden])) {
+    display: flex;
+    width: 100%;
+    margin-right: 0;
+}
+.global-problem-details .global-problem-reveal-group .global-problem-hidden-value {
+    width: 100%;
+    box-sizing: border-box;
+}
+.global-problem-details > .small-btn {
+    margin-top: 8px;
+    vertical-align: top;
+}
+
+.learning-ui .learning-filters .problems-controls select {
+    height: 40px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.learning-ui .learning-filters > summary::after {
+    content: '▾';
+    font-size: 0.85em;
+    margin-left: 10px;
+}
+.learning-ui .learning-filters[open] > summary::after {
+    content: '▴';
+}

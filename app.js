@@ -2879,7 +2879,7 @@ function renderList(type, filter = '') {
                 <div class="word-row">
                     <div class="word-left">
                         <input type="checkbox" onchange="toggleMemorized(${itemIdArgument}, event, ${sourceIndex})" onclick="event.stopPropagation()" ${item.memorized ? 'checked' : ''}>
-                        <span onclick="event.stopPropagation(); speakWord('${String(item.word || '').replace(/'/g, "\\'")}')">🔊</span>
+                        <button type="button" class="word-audio-btn" onclick="event.stopPropagation(); speakWord('${String(item.word || '').replace(/'/g, "\\'")}')" aria-label="発音を聞く" title="発音"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
                         <span class="word-text">${highlight(item.word)}</span>
                         ${isPending ? '<span class="pending-badge">仮</span>' : ''}
                     </div>
@@ -5033,9 +5033,12 @@ function createGlobalVocabularyCard(entry, { forceExpanded = false } = {}) {
     check.title = '暗記済み';
     check.addEventListener('click', event => event.stopPropagation());
     check.addEventListener('change', event => toggleGlobalMemorized(entry.key, event));
-    const speaker = document.createElement('span');
-    speaker.textContent = '🔊';
+    const speaker = document.createElement('button');
+    speaker.type = 'button';
+    speaker.className = 'word-audio-btn';
+    speaker.setAttribute('aria-label', '発音を聞く');
     speaker.title = '発音';
+    speaker.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
     speaker.addEventListener('click', event => {
         event.stopPropagation();
         speakWord(entry.wordText);
@@ -5109,7 +5112,7 @@ function createGlobalVocabularyCard(entry, { forceExpanded = false } = {}) {
             event.stopPropagation();
             openGlobalVocabularyEntry(entry.key);
         });
-        actions.append(editButton, deleteButton, openButton);
+        actions.append(openButton, editButton, deleteButton);
         details.appendChild(actions);
         card.appendChild(details);
     } else if (globalVocabularyState.ankiMode) {
@@ -5719,7 +5722,7 @@ function renderGlobalProblemsControls() {
     tagSelect.value = state.tag;
 
     sourceSelect.innerHTML = '';
-    appendGlobalProblemOption(sourceSelect, 'all', 'すべての記事・書籍');
+    appendGlobalProblemOption(sourceSelect, 'all', 'すべての出典');
     const articles = allReaderArticles();
     articles.forEach(article => appendGlobalProblemOption(sourceSelect, article.id, getGlobalArticleTitle(article)));
     if (!articles.some(article => String(article.id) === String(state.sourceId))) state.sourceId = 'all';

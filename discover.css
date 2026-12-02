@@ -115,3 +115,25 @@
   padding:7px 14px!important;
  }
 }
+
+/* Phase R4 polish: scrollable chip strip fade & Desktop centered filter dialog */
+.discover-categories{
+ padding-right:24px;
+ -webkit-mask-image:linear-gradient(to right,#000 0%,#000 calc(100% - 24px),transparent 100%);
+ mask-image:linear-gradient(to right,#000 0%,#000 calc(100% - 24px),transparent 100%);
+}
+@media(min-width:720px){
+ .discover-overlay{
+  align-items:center;
+  padding:24px;
+ }
+ .discover-sheet{
+  width:min(520px,100%);
+  max-height:min(82dvh,720px);
+  border-radius:16px;
+  box-shadow:0 20px 56px rgba(36,29,23,.22);
+ }
+ .discover-sheet-handle{
+  display:none;
+ }
+}

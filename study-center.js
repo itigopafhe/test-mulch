@@ -613,7 +613,7 @@
                                     <div class="study-center-history-breakdown">
                                         <span>新規 ${Number(session.newCount) || 0}</span><span>復習 ${Number(session.reviewCount) || 0}</span>
                                         <span>✓ ${Number(session.stats?.known) || 0}</span><span>? ${Number(session.stats?.unsure) || 0}</span><span>✕ ${Number(session.stats?.wrong) || 0}</span>
-                                        <span>🔥 ${Number(session.stats?.bestStreak) || 0}</span><span>苦手克服 ${Number(session.stats?.weakCleared) || 0}</span>
+                                        <span>連続正解 ${Number(session.stats?.bestStreak) || 0}</span><span>苦手克服 ${Number(session.stats?.weakCleared) || 0}</span>
                                     </div>
                                     <div class="study-center-history-words">
                                         ${(Array.isArray(session.words) ? session.words : []).map(item => `<div><strong>${escapeHtml(item.word || '—')}</strong><span class="study-center-history-meaning-stack"><em>${escapeHtml(item.meaning || '')}</em>${Array.isArray(item.otherMeanings) && item.otherMeanings.length ? `<small>${item.otherMeanings.map(value => `・${escapeHtml(value)}`).join('<br>')}</small>` : ''}</span><b class="result-${escapeHtml(item.finalResult || '')}">${resultMark(item.finalResult)}</b></div>`).join('') || '<span>単語詳細はありません。</span>'}
@@ -806,7 +806,7 @@
                     <div><span>連続学習</span><strong>${streak}</strong><small>日</small></div>
                     <div><span>苦手</span><strong>${model.difficult.length}</strong><small>現在</small></div>
                     <div><span>保留</span><strong>${model.held.length}</strong><small>自動出題から除外</small></div>
-                    <div><span>最高streak</span><strong>🔥 ${bestAnswerStreak}</strong><small>直近30日</small></div>
+                    <div><span>最長連続正解</span><strong>${bestAnswerStreak}</strong><small>直近30日</small></div>
                     <div><span>苦手克服</span><strong>${weakCleared30}</strong><small>直近30日</small></div>
                 </div>
                 <div class="study-center-panel">

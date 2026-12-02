@@ -158,7 +158,7 @@
         studyBar.id = 'gv-mobile-study-bar';
         studyBar.innerHTML = `
             <button type="button" id="gv-mobile-study-button">
-                <span aria-hidden="true">🎴</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="16" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v14"/></svg>
                 <span><strong id="gv-mobile-study-count">0</strong>語を学習する</span>
             </button>
         `;
@@ -633,7 +633,7 @@
                 }
                 #gv-mobile-study-button {
                     pointer-events: auto; width: 100%; min-height: 50px; padding: 9px 14px;
-                    border: 0; border-radius: 14px; background: #91612f; color: #fff;
+                    border: 0; border-radius: 14px; background: var(--sr-primary, #6f533c); color: #fff;
                     display: flex; align-items: center; justify-content: center; gap: 8px;
                     box-shadow: 0 7px 24px rgba(61, 44, 27, .18); font: inherit; font-size: .94rem; font-weight: 800;
                 }
@@ -654,7 +654,9 @@
                     flex: 0 0 auto; min-height: 52px; display: grid; grid-template-columns: 42px 1fr 42px;
                     align-items: center; border-bottom: 1px solid #e4ddd4; background: #fbf9f6;
                 }
-                .gv-mobile-sheet-header h3 { margin: 0; text-align: center; font-size: 1rem; }
+                #gv-mobile-sheet-back { grid-column: 1; }
+                .gv-mobile-sheet-header h3 { grid-column: 2; margin: 0; text-align: center; font-size: 1rem; white-space: nowrap; }
+                #gv-mobile-sheet-close { grid-column: 3; }
                 .gv-mobile-sheet-icon {
                     width: 36px; height: 36px; margin: 0 auto; border: 0; border-radius: 50%;
                     background: transparent; color: #5e554c; font-size: 1.45rem;
