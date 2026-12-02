@@ -1786,7 +1786,7 @@ button {
         max-width: none !important;
     }
 }
-#side-panel button:not(.tab-btn):not(.close-btn):not(.panel-expand-btn):not(.study-inline-primary):not(.study-inline-secondary):not(.btn-save):not(.start-btn):not(.btn-danger):not(.del):not(.move) {
+#side-panel button:not(.tab-btn):not(.close-btn):not(.panel-expand-btn):not(.study-inline-primary):not(.study-inline-secondary):not(.btn-save):not(.start-btn):not(.btn-danger):not(.del):not(.move):not(.word-audio-btn) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1801,7 +1801,7 @@ button {
     font-weight: 600;
     cursor: pointer;
 }
-#side-panel button:not(.tab-btn):not(.close-btn):not(.panel-expand-btn):not(.study-inline-primary):not(.study-inline-secondary):not(.btn-save):not(.start-btn):not(.btn-danger):not(.del):not(.move):hover {
+#side-panel button:not(.tab-btn):not(.close-btn):not(.panel-expand-btn):not(.study-inline-primary):not(.study-inline-secondary):not(.btn-save):not(.start-btn):not(.btn-danger):not(.del):not(.move):not(.word-audio-btn):hover {
     background: var(--sr-surface-hover);
     border-color: var(--sr-border-strong);
 }
@@ -1873,9 +1873,11 @@ button {
 }
 #side-panel .word-left {
     min-width: 0;
+    overflow: visible;
 }
 #side-panel .word-text {
-    overflow-wrap: break-word;
+    min-width: 0;
+    overflow-wrap: anywhere;
     word-break: normal;
 }
 .type-radio input {

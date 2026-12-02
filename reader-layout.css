@@ -294,3 +294,36 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 .learning-ui .learning-filters[open] > summary::after {
     content: '▴';
 }
+
+#side-panel button.word-audio-btn,
+#side-panel .note-card button.word-audio-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--sr-text-muted);
+}
+#side-panel button.word-audio-btn:hover,
+#side-panel .note-card button.word-audio-btn:hover {
+    background: var(--sr-surface-soft);
+    color: var(--sr-primary);
+}
+#side-panel .word-row {
+    gap: 8px;
+}
+#side-panel .word-left {
+    min-width: 0;
+    overflow: visible;
+}
+#side-panel .word-left .word-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
