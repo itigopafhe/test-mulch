@@ -120,6 +120,7 @@ let globalSearchState = {
 };
 let globalVocabularyEditRef = null;
 let globalProblemEditRef = null;
+let pendingMarkerReviewActive = false;
 const QUESTION_TYPES = Object.freeze(['blank', 'choice', 'vocabulary', 'grammar', 'translation', 'reading', 'free', 'sorting', 'true/false', 'other']);
 const QUESTION_RESULTS = Object.freeze(['correct', 'incorrect', 'partial', 'ungraded']);
 let globalVocabularyState = {
@@ -3385,7 +3386,7 @@ function renderList(type, filter = '') {
                     <div class="meaning-right">${meaningDisplay}</div>
                 </div>
                 ${item.memo ? `<div class="memo-row">${highlight(item.memo)}</div>` : ''}
-                <div class="action-group"><button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button>${pdfJumpBtn}</div>`;
+                <div class="action-group"><button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button>${pdfJumpBtn}</div>`;
         } else if (type === 'notes') {
             card.id = `note-card-${item.id}`;
             card.className = 'note-block-card';
@@ -3393,7 +3394,7 @@ function renderList(type, filter = '') {
                 <div class="block-english">${highlight(item.originalText)}</div>
                 <hr class="note-divider"><div class="block-memo">${highlight(item.translation)}</div>
                 ${item.extra ? `<div class="block-extra">💡 ${highlight(item.extra)}</div>` : ''}
-                <div class="note-footer"><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button onclick="deleteListItem(${itemIdArgument}, 'notes', ${sourceIndex})">消</button><button type="button" class="jump-location-btn" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'note', ${sourceIndex})" aria-label="本文の該当箇所へ移動" title="場所へ移動"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button></div>`;
+                <div class="note-footer"><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button type="button" class="jump-location-btn" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'note', ${sourceIndex})" aria-label="本文の該当箇所へ移動" title="場所へ移動"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button></div>`;
         } else {
             renderQuestionCard(card, item, sourceIndex, filter);
         }
@@ -3499,6 +3500,7 @@ async function handleUnifiedSave(e) {
             }
         }
         await saveToDB();
+        const continuePendingReview = pendingMarkerReviewActive && currentModalType === 'word' && !savingGlobalProblem;
         closeModal();
         if (savingGlobalProblem) {
             globalProblemsState.entries = collectGlobalProblems();
@@ -3507,6 +3509,15 @@ async function handleUnifiedSave(e) {
         }
         rerenderReaderAtPosition(readingPosition);
         renderList(currentTab, document.getElementById('list-search').value);
+        if (continuePendingReview) {
+            const remaining = getPendingWordsForCurrentArticle();
+            if (remaining.length > 0) {
+                pendingMarkerReviewActive = true;
+                editItem(remaining[0].word.id, 'word', remaining[0].sourceIndex);
+            } else {
+                showSmartReaderToast('すべての仮マーカーを登録しました');
+            }
+        }
     } catch (err) { console.error(err); }
 }
 
@@ -3554,17 +3565,11 @@ function editItem(id, type, sourceIndex = null) {
         const meaningInput = document.getElementById('input-word-meaning');
         if (meaningInput) delete meaningInput.dataset.dictFilled;
         window.SmartReaderDictionary?.resetModalState?.(!!String(item.meaning || '').trim());
-        const nextBtn = document.getElementById('modal-save-next-pending-btn');
-        if (nextBtn) nextBtn.hidden = item.status !== 'pending';
     } else if (type === 'note') {
-        const nextBtn = document.getElementById('modal-save-next-pending-btn');
-        if (nextBtn) nextBtn.hidden = true;
         document.getElementById('input-note-eng').value = item.originalText;
         document.getElementById('input-note-trans').value = item.translation;
         document.getElementById('input-note-extra').value = item.extra || '';
     } else {
-        const nextBtn = document.getElementById('modal-save-next-pending-btn');
-        if (nextBtn) nextBtn.hidden = true;
         setQuestionFormValues(item);
     }
     showUnifiedModal();
@@ -3608,8 +3613,7 @@ function openUnifiedModal() {
     document.getElementById('input-question-tags').value = '';
     document.getElementById('input-question-difficulty').value = '';
     document.getElementById('input-question-needs-review').checked = false;
-    const nextBtn = document.getElementById('modal-save-next-pending-btn');
-    if (nextBtn) nextBtn.hidden = true;
+    pendingMarkerReviewActive = false;
     window.SmartReaderDictionary?.resetModalState?.(false);
 
     // デフォルトで「単語」タブを選択状態にする
@@ -3690,21 +3694,9 @@ function startPendingMarkerReview() {
         showSmartReaderToast('未登録の仮マーカーはありません');
         return;
     }
+    pendingMarkerReviewActive = true;
     const first = pending[0];
     editItem(first.word.id, 'word', first.sourceIndex);
-}
-
-async function saveAndNextPendingMarker() {
-    const form = document.querySelector('#unified-modal-overlay form');
-    if (form && typeof form.reportValidity === 'function' && !form.reportValidity()) return;
-    await handleUnifiedSave({ preventDefault() {} });
-    const remaining = getPendingWordsForCurrentArticle();
-    if (remaining.length > 0) {
-        const next = remaining[0];
-        editItem(next.word.id, 'word', next.sourceIndex);
-    } else {
-        showSmartReaderToast('すべての仮マーカーを登録しました');
-    }
 }
 
 
@@ -4033,9 +4025,17 @@ function unlockReaderScrollForModal() {
 
 function showUnifiedModal() {
     lockReaderScrollForModal();
+    const isEditing = (editingId !== null && editingId !== undefined)
+        || (editingSourceIndex !== null && editingSourceIndex !== undefined)
+        || !!globalVocabularyEditRef
+        || !!globalProblemEditRef;
     const bulkBtn = document.getElementById('open-bulk-import-from-modal-btn');
     if (bulkBtn) {
-        bulkBtn.hidden = !!editingId || !!globalVocabularyEditRef || !!globalProblemEditRef || !currentArticle;
+        bulkBtn.hidden = isEditing || !currentArticle;
+    }
+    const deleteBtn = document.getElementById('modal-delete-btn');
+    if (deleteBtn) {
+        deleteBtn.hidden = !isEditing;
     }
     const overlay = document.getElementById('unified-modal-overlay');
     overlay?.classList.add('show');
@@ -4053,6 +4053,7 @@ function closeModal() {
     editingSourceIndex = null;
     globalVocabularyEditRef = null;
     globalProblemEditRef = null;
+    pendingMarkerReviewActive = false;
     selectedReaderCapture = null;
 }
 function togglePanel() {
@@ -4289,11 +4290,11 @@ async function deleteLibraryItem(id) {
     showLibrary();
 }
 async function deleteListItem(id, type, sourceIndex = null) {
-    if (!confirm("消去しますか？")) return;
+    if (!confirm("消去しますか？")) return false;
     const readingPosition = rememberReadingPosition();
     const collection = type === 'words' ? currentArticle.words : type === 'notes' ? currentArticle.notes : currentArticle.questions;
     const itemIndex = resolveArticleCollectionIndex(collection, id, sourceIndex);
-    if (itemIndex < 0) return;
+    if (itemIndex < 0) return false;
     if (type === 'questions') {
         const question = collection[itemIndex];
         const stateKey = question?.id === undefined ? `index-${itemIndex}` : question.id;
@@ -4303,6 +4304,77 @@ async function deleteListItem(id, type, sourceIndex = null) {
     await saveToDB();
     renderList(type);
     rerenderReaderAtPosition(readingPosition);
+    return true;
+}
+
+async function deleteCurrentModalItem() {
+    if (globalVocabularyEditRef) {
+        const reference = globalVocabularyEditRef;
+        const article = allReaderArticles().find(item => globalIdsEqual(item.id, reference.articleId));
+        if (!article) {
+            closeModal();
+            return;
+        }
+        ensureArticleCollections(article);
+        const wordIndex = resolveGlobalWordSourceIndex(article.words, reference.wordId, reference.sourceIndex);
+        if (wordIndex < 0) {
+            closeModal();
+            return;
+        }
+        if (!confirm('この単語を削除しますか？')) return;
+        article.words.splice(wordIndex, 1);
+        await saveToDB();
+        closeModal();
+        globalVocabularyState.expandedKey = null;
+        globalVocabularyState.entries = collectGlobalVocabulary();
+        renderGlobalVocabulary();
+        if (currentArticle && globalIdsEqual(currentArticle.id, article.id)) {
+            rerenderReaderAtPosition(rememberReadingPosition());
+            renderList(currentTab, document.getElementById('list-search')?.value || '');
+        }
+        return;
+    }
+
+    if (globalProblemEditRef) {
+        const reference = globalProblemEditRef;
+        const article = allReaderArticles().find(item => globalIdsEqual(item.id, reference.articleId));
+        if (!article) {
+            closeModal();
+            return;
+        }
+        ensureArticleCollections(article);
+        const questionIndex = resolveArticleCollectionIndex(article.questions, reference.questionId, reference.sourceIndex);
+        if (questionIndex < 0) {
+            closeModal();
+            return;
+        }
+        if (!confirm('この問題を削除しますか？本文は削除されません。')) return;
+        article.questions.splice(questionIndex, 1);
+        await saveToDB();
+        closeModal();
+        globalProblemsState.expandedKey = null;
+        globalProblemsState.entries = collectGlobalProblems();
+        renderGlobalProblems();
+        if (currentArticle && globalIdsEqual(currentArticle.id, article.id)) {
+            rerenderReaderAtPosition(rememberReadingPosition());
+            renderList(currentTab, document.getElementById('list-search')?.value || '');
+        }
+        return;
+    }
+
+    if (!currentArticle) return;
+    const collectionType = currentModalType === 'word' ? 'words' : currentModalType === 'note' ? 'notes' : 'questions';
+    const continuePendingReview = pendingMarkerReviewActive && currentModalType === 'word';
+    const deleted = await deleteListItem(editingId, collectionType, editingSourceIndex);
+    if (!deleted) return;
+    closeModal();
+    if (continuePendingReview) {
+        const remaining = getPendingWordsForCurrentArticle();
+        if (remaining.length > 0) {
+            pendingMarkerReviewActive = true;
+            editItem(remaining[0].word.id, 'word', remaining[0].sourceIndex);
+        }
+    }
 }
 function switchTab(t) {
     currentTab = t;

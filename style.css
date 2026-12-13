@@ -1511,7 +1511,7 @@ button {
 .btn-cancel,
 .btn-export,
 .sr-btn-secondary,
-.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn) {
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn):not(.btn-danger) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1530,7 +1530,7 @@ button {
     white-space: nowrap;
 }
 .btn-cancel,
-.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn) {
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn):not(.btn-danger) {
     background: var(--sr-surface-subtle);
     color: var(--sr-text-muted);
 }
@@ -1538,7 +1538,7 @@ button {
 .btn-cancel:hover,
 .btn-export:hover,
 .sr-btn-secondary:hover,
-.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn):hover {
+.modal-actions button:not(.btn-save):not(.start-btn):not(.small-btn):not(.btn-danger):hover {
     background: var(--sr-surface-hover);
     border-color: var(--sr-border-strong);
 }
@@ -1554,6 +1554,29 @@ button {
 .small-btn.del:hover {
     background: #feeae8;
     border-color: #e4a9a4;
+}
+.modal-actions .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid var(--sr-danger, #b83b32);
+    border-radius: var(--sr-radius-sm);
+    background: var(--sr-danger, #b83b32);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.modal-actions .btn-danger:hover {
+    background: #9f2f27;
+    border-color: #9f2f27;
+}
+.modal-actions button[hidden] {
+    display: none;
 }
 
 /* Compact / Small Buttons */

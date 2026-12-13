@@ -367,7 +367,9 @@
                     min-height: 36px; padding: 7px 14px; border-radius: 8px; border: 1px solid #ded5ca;
                     background: #fff; color: #2f261f; cursor: pointer; font-size: 13px; font-weight: 600;
                 }
-                .sr-actions .save-next { background: #f6f1ea; color: #6f533c; border-color: #d7c9b8; }
+                .sr-actions .del { background: #b83b32; color: #fff; border-color: #b83b32; }
+                .sr-actions .del:hover { background: #9f2f27; border-color: #9f2f27; }
+                .sr-actions button[hidden] { display: none; }
                 .sr-actions .save { background: #6f533c; color: #fff; border-color: #6f533c; }
                 .sr-drawer-header { display: flex; align-items: center; justify-content: space-between; }
                 .sr-drawer-close {
@@ -529,7 +531,7 @@
                     </div>
                     <div class="sr-actions">
                         <button type="button" id="sr-cancel">中止</button>
-                        <button type="button" id="sr-save-next" class="save-next" hidden>保存して次へ</button>
+                        <button type="button" id="sr-delete" class="del" hidden>削除</button>
                         <button type="submit" class="save">保存</button>
                     </div>
                 </form>
@@ -610,12 +612,32 @@
             pendingReviewActive = false;
             overlay.classList.remove('show');
         };
-        shadow.getElementById('sr-save-next').onclick = () => {
-            void submitModalForm(true);
+        shadow.getElementById('sr-delete').onclick = async () => {
+            if (!editingTarget) return;
+            if (typeof confirm === 'function' && !confirm('消去しますか？')) return;
+            const deletedType = editingTarget.type;
+            const deletedUuid = editingTarget.uuid;
+            const wasPendingReview = pendingReviewActive && deletedType === 'word';
+            const res = await chrome.runtime.sendMessage({
+                type: deletedType === 'note' ? 'DELETE_NOTE' : 'DELETE_WORD',
+                url: location.href,
+                uuid: deletedUuid
+            });
+            if (res?.ok && res.page) refreshPageUi(res.page);
+            if (wasPendingReview) {
+                const nextPending = findNextPendingWord(res?.page?.words || cachedPage?.words, deletedUuid);
+                if (nextPending) {
+                    pendingReviewActive = true;
+                    openModal('word', nextPending, { pendingReview: true });
+                    return;
+                }
+            }
+            pendingReviewActive = false;
+            overlay.classList.remove('show');
         };
         form.onsubmit = async (e) => {
             e.preventDefault();
-            await submitModalForm(false);
+            await submitModalForm(pendingReviewActive && currentModalMode === 'word');
         };
         return shadow;
     }
@@ -683,9 +705,6 @@
         const shadow = ensureShadowUi();
         shadow.getElementById('sr-word-fields').hidden = currentModalMode !== 'word';
         shadow.getElementById('sr-note-fields').hidden = currentModalMode !== 'note';
-        if (currentModalMode !== 'word') {
-            shadow.getElementById('sr-save-next').hidden = true;
-        }
         shadow.querySelectorAll('#sr-mode-switch button').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.mode === currentModalMode);
         });
@@ -698,24 +717,20 @@
         shadow.getElementById('sr-modal-title').textContent = editItem ? '登録内容を編集' : 'Smart Reader に追加';
         switchModalMode(mode);
 
-        const nextBtn = shadow.getElementById('sr-save-next');
+        const delBtn = shadow.getElementById('sr-delete');
+        delBtn.hidden = !editItem;
         if (mode === 'note') {
             pendingReviewActive = false;
-            nextBtn.hidden = true;
             shadow.getElementById('sr-note-orig').value = editItem ? (editItem.originalText || '') : (seed.originalText || '');
             shadow.getElementById('sr-note-trans').value = editItem ? (editItem.translation || '') : '';
             shadow.getElementById('sr-note-extra').value = editItem ? (editItem.extra || '') : '';
             shadow.getElementById('sr-overlay').classList.add('show');
             shadow.getElementById('sr-note-trans').focus();
         } else {
+            pendingReviewActive = Boolean(seed.pendingReview);
             const wordText = editItem ? (editItem.word || '') : (seed.word || '');
             const surfaceText = editItem ? (editItem.surfaceText || editItem.word || '') : (seed.surfaceText || wordText);
             const tags = editItem && Array.isArray(editItem.tags) ? editItem.tags.join(', ') : '';
-            const isPending = Boolean(editItem && (editItem.status === 'pending' || seed.pendingReview || pendingReviewActive));
-            const remainingOtherPending = editItem
-                ? Boolean(findNextPendingWord(cachedPage?.words, editItem.uuid))
-                : false;
-            nextBtn.hidden = !(isPending && (remainingOtherPending || seed.pendingReview || pendingReviewActive));
 
             shadow.getElementById('sr-word').value = wordText;
             shadow.getElementById('sr-meaning').value = editItem ? (editItem.meaning || '') : '';
@@ -818,21 +833,6 @@
             openModal('word', item);
         };
 
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'del';
-        delBtn.textContent = '消';
-        delBtn.setAttribute('aria-label', '削除');
-        delBtn.onclick = async ev => {
-            ev.stopPropagation();
-            const res = await chrome.runtime.sendMessage({
-                type: 'DELETE_WORD',
-                url: location.href,
-                uuid: item.uuid
-            });
-            if (res?.ok && res.page) refreshPageUi(res.page);
-        };
-
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'sr-jump-btn';
@@ -844,7 +844,7 @@
             jumpToHighlight(item.uuid);
         };
 
-        actions.append(editBtn, delBtn, jumpBtn);
+        actions.append(editBtn, jumpBtn);
         card.appendChild(actions);
 
         if (item.memo) {
@@ -890,20 +890,6 @@
         editBtn.setAttribute('aria-label', '編集');
         editBtn.onclick = () => openModal('note', item);
 
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'del';
-        delBtn.textContent = '消';
-        delBtn.setAttribute('aria-label', '削除');
-        delBtn.onclick = async () => {
-            const res = await chrome.runtime.sendMessage({
-                type: 'DELETE_NOTE',
-                url: location.href,
-                uuid: item.uuid
-            });
-            if (res?.ok && res.page) refreshPageUi(res.page);
-        };
-
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'sr-jump-btn';
@@ -912,7 +898,7 @@
         jumpBtn.appendChild(createJumpArrowSvg());
         jumpBtn.onclick = () => jumpToHighlight(item.uuid);
 
-        footer.append(editBtn, delBtn, jumpBtn);
+        footer.append(editBtn, jumpBtn);
         card.appendChild(footer);
         return card;
     }
