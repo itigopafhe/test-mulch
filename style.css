@@ -1958,3 +1958,36 @@ button.word-audio-btn:hover {
     justify-content: center;
     gap: 6px;
 }
+
+.pdf-attachment-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 11px 14px;
+    border: 1px solid #d8c8b6;
+    border-radius: 10px;
+    background: #faf5ee;
+}
+.pdf-attachment-banner[hidden],
+#text-body-section[hidden] {
+    display: none;
+}
+.pdf-attachment-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.pdf-attachment-info strong {
+    color: var(--sr-text, #3f352d);
+    font-size: 0.92rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pdf-attachment-info small {
+    color: #7c6a5a;
+    font-size: 0.78rem;
+}

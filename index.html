@@ -10,7 +10,7 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=1.19">
+    <link rel="stylesheet" href="style.css?v=1.20">
     <link rel="stylesheet" href="discover.css?v=2">
     <link rel="stylesheet" href="study-center.css?v=11">
     <link rel="stylesheet" href="workspace-ui.css?v=2">
@@ -213,6 +213,13 @@
                 </label>
             </div>
             <div id="file-import-message" class="file-import-message" role="status" aria-live="polite"></div>
+            <div id="pdf-attachment-banner" class="pdf-attachment-banner" hidden>
+                <div class="pdf-attachment-info">
+                    <strong id="pdf-attachment-name"></strong>
+                    <small id="pdf-attachment-meta"></small>
+                </div>
+                <button type="button" id="pdf-attachment-clear-btn" class="small-btn" onclick="clearPendingPdfAttachment()">解除</button>
+            </div>
             <div class="full-width-form">
                 <input type="text" id="text-title" placeholder="タイトルの名前">
                 <div class="input-label-row">
@@ -227,15 +234,17 @@
                     <span>Web記事を読みながら直接単語登録する場合は</span>
                     <button type="button" class="input-extension-link" onclick="window.SmartReaderSettingsHub?.openExtensionGuide?.()">ブラウザ拡張機能</button>
                 </div>
-                <div class="input-label-row">
-                    <label for="text-input">本文</label>
-                    <span class="input-label-actions">
-                        <span id="text-input-count" class="input-char-count">0文字</span>
-                        <button type="button" class="input-paste-btn" onclick="openBodyEditor()">拡大</button>
-                        <button type="button" class="input-paste-btn" onclick="pasteIntoField('text-input')">貼り付け</button>
-                    </span>
+                <div id="text-body-section">
+                    <div class="input-label-row">
+                        <label for="text-input">本文</label>
+                        <span class="input-label-actions">
+                            <span id="text-input-count" class="input-char-count">0文字</span>
+                            <button type="button" class="input-paste-btn" onclick="openBodyEditor()">拡大</button>
+                            <button type="button" class="input-paste-btn" onclick="pasteIntoField('text-input')">貼り付け</button>
+                        </span>
+                    </div>
+                    <textarea id="text-input" placeholder="本文を入力..." oninput="updateBodyCharCount()"></textarea>
                 </div>
-                <textarea id="text-input" placeholder="本文を入力..." oninput="updateBodyCharCount()"></textarea>
                 <label class="chapter-mode-option" for="manual-chapter-mode">
                     <input type="checkbox" id="manual-chapter-mode">
                     章モードで作成
@@ -661,9 +670,9 @@
 
     <script src="https://unpkg.com/localforage@1.10.0/dist/localforage.min.js"></script>
     <script src="https://unpkg.com/dexie@4.0.11/dist/dexie.min.js"></script>
-    <script src="storage.js?v=1"></script>
+    <script src="storage.js?v=2"></script>
     <script src="dictionary.js?v=1"></script>
-    <script src="pdf-viewer.js?v=1"></script>
+    <script src="pdf-viewer.js?v=2"></script>
     <script src="bilingual-reader.js?v=3"></script>
     <script src="reader-layout.js?v=3"></script>
     <script src="importers.js?v=1.2"></script>
@@ -679,7 +688,7 @@
     <script src="reader-header.js?v=3"></script>
     <script src="learning-ui.js?v=2"></script>
     <script src="reader-vocabulary-highlights.js?v=1"></script>
-    <script src="app.js?v=4.27"></script>
+    <script src="app.js?v=4.28"></script>
     <script src="workspace-ui.js?v=4"></script>
     <script src="speech-language-adapter.js?v=2"></script>
     <script src="global-vocab-multiselect.js?v=1.2"></script>

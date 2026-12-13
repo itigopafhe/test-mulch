@@ -78,6 +78,7 @@ window.SmartReaderReaderArticles = Object.freeze({ all: allReaderArticles, find:
 let currentChapterId = null;
 let readerWordCounts = { articleId: null, chapterId: null, chapter: 0, book: 0, chapterChars: 0, bookChars: 0 };
 let pendingImportedDocument = null;
+let pendingPdfImport = null;
 let importReviewState = null;
 let importReviewActiveIndex = 0;
 let importReviewTempSequence = 0;
@@ -1194,6 +1195,91 @@ function normalizeImportReviewParagraphSpacing() {
     showImportReviewActionFeedback(message);
 }
 
+function setFileUploadLabelText(text) {
+    const label = document.getElementById('file-label-text');
+    if (!label) return;
+    const textSpan = label.querySelector('span');
+    if (textSpan) textSpan.textContent = text;
+    else label.textContent = text;
+}
+
+function syncInputAreaPdfMode(existingArticle = null) {
+    const pdfData = pendingPdfImport || (existingArticle?.renderMode === 'pdf' ? existingArticle.pdfMeta : null);
+    const banner = document.getElementById('pdf-attachment-banner');
+    const nameEl = document.getElementById('pdf-attachment-name');
+    const metaEl = document.getElementById('pdf-attachment-meta');
+    const clearBtn = document.getElementById('pdf-attachment-clear-btn');
+    const bodySection = document.getElementById('text-body-section');
+    const chapterModeLabel = document.querySelector('.chapter-mode-option');
+    const urlFetchBtn = document.getElementById('url-fetch-btn');
+    const convertBtn = document.getElementById('convert-to-chapter-btn');
+    const pdfModeBox = document.querySelector('.pdf-import-mode-box');
+
+    if (banner) banner.hidden = !pdfData;
+    if (pdfData) {
+        if (nameEl) nameEl.textContent = pdfData.fileName || existingArticle?.name || 'PDF';
+        if (metaEl) {
+            const pages = Number(pdfData.pageCount || 1);
+            const modeText = pdfData.hasTextLayer === false ? 'スキャンPDF（見た目のまま表示）' : 'PDFの見た目のまま表示';
+            metaEl.textContent = `${pages}ページ · ${modeText}`;
+        }
+        if (clearBtn) clearBtn.hidden = !pendingPdfImport;
+        if (bodySection) bodySection.hidden = true;
+        if (chapterModeLabel) chapterModeLabel.style.display = 'none';
+        if (urlFetchBtn) urlFetchBtn.style.display = 'none';
+        if (convertBtn) convertBtn.style.display = 'none';
+        if (pdfModeBox) pdfModeBox.style.display = existingArticle?.renderMode === 'pdf' && !pendingPdfImport ? 'none' : '';
+    } else {
+        if (clearBtn) clearBtn.hidden = true;
+        if (bodySection) bodySection.hidden = false;
+        if (chapterModeLabel) chapterModeLabel.style.display = '';
+        if (urlFetchBtn) urlFetchBtn.style.display = '';
+        if (pdfModeBox) pdfModeBox.style.display = '';
+        if (convertBtn) {
+            convertBtn.style.display = (existingArticle && !hasStoredChapters(existingArticle)) ? 'inline-block' : 'none';
+        }
+    }
+}
+
+function clearPendingPdfAttachment() {
+    pendingPdfImport = null;
+    const fileInput = document.getElementById('file-input');
+    if (fileInput) fileInput.value = '';
+    setFileImportStatus('');
+    setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
+    const existingArticle = editingId ? libraryItems.find(i => i.id === editingId) : null;
+    syncInputAreaPdfMode(existingArticle || null);
+}
+
+async function stagePdfForViewer(file, fallbackMessage = '') {
+    const buffer = await file.arrayBuffer();
+    const storageApi = window.SmartReaderStorage;
+    const pdfApi = window.SmartReaderPdfViewer;
+    const sha256 = storageApi ? await storageApi.computeSha256(buffer) : '';
+    const info = pdfApi?.inspectPdfBuffer
+        ? await pdfApi.inspectPdfBuffer(buffer.slice(0))
+        : { pageCount: 1, hasTextLayer: false };
+
+    pendingImportedDocument = null;
+    pendingPdfImport = {
+        buffer,
+        sha256,
+        fileName: file.name,
+        fileSize: file.size,
+        pageCount: info.pageCount,
+        hasTextLayer: info.hasTextLayer
+    };
+
+    const titleInput = document.getElementById('text-title');
+    if (titleInput && !titleInput.value.trim()) {
+        titleInput.value = file.name.replace(/\.[^/.]+$/, '') || 'PDF';
+    }
+    const existingArticle = editingId ? libraryItems.find(i => i.id === editingId) : null;
+    syncInputAreaPdfMode(existingArticle || null);
+    setFileImportStatus(fallbackMessage || `PDFを読み込みました（${info.pageCount}ページ）。タイトルを確認して「保存して読む」を押してください。`);
+    return pendingPdfImport;
+}
+
 async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
     const buffer = await file.arrayBuffer();
     const storageApi = window.SmartReaderStorage;
@@ -1204,20 +1290,14 @@ async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
         : { pageCount: 1, hasTextLayer: false };
     const assetsStore = storageApi?.getDefaultAssetsStore?.();
     if (assetsStore && sha256) {
-        await assetsStore.putPdfBlob(sha256, file, {
+        const pdfBlob = typeof Blob !== 'undefined'
+            ? new Blob([buffer], { type: 'application/pdf' })
+            : buffer;
+        await assetsStore.putPdfBlob(sha256, pdfBlob, {
             fileName: file.name,
             fileSize: file.size,
             pageCount: info.pageCount
         });
-    }
-
-    const existing = sha256
-        ? libraryItems.find(item => item?.type === 'article' && item.renderMode === 'pdf' && item.pdfMeta?.sha256 === sha256)
-        : null;
-    if (existing) {
-        await saveToDB();
-        openArticle(existing.id);
-        return existing;
     }
 
     const now = Date.now();
@@ -1258,41 +1338,45 @@ async function handleFileUpload(event) {
     if (!file) return;
     const titleInput = document.getElementById('text-title');
     const bodyInput = document.getElementById('text-input');
-    const label = document.getElementById('file-label-text');
     const isPdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
     const pdfMode = document.querySelector('input[name="pdf-import-mode"]:checked')?.value || 'viewer';
 
-    if (label) label.innerText = "⏳ 読み込み中...";
+    setFileUploadLabelText('読み込み中...');
     setFileImportStatus('');
 
     if (isPdf && pdfMode === 'viewer' && window.SmartReaderPdfViewer) {
         try {
-            await importPdfAsViewerArticle(file, titleInput?.value || '', document.getElementById('text-url')?.value || '');
-            if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+            await stagePdfForViewer(file);
+            setFileUploadLabelText('PDFを選択済み（別のファイルに変更可）');
+            event.target.value = '';
             return;
         } catch (err) {
             console.error(err);
             const msg = err?.message || 'PDFの読み込みに失敗しました。';
             alert(msg);
-            if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+            setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
             setFileImportStatus(msg, true);
             return;
         }
     }
 
     try {
+        pendingPdfImport = null;
         const documentData = await SmartReaderImporters.parseImportedFile(file);
         pendingImportedDocument = documentData;
         if (!titleInput.value) titleInput.value = documentData.title || file.name.replace(/\.[^/.]+$/, "");
         bodyInput.value = getImportedDocumentText(documentData);
         bodyInput.readOnly = true;
-        if (label) label.innerText = "✅ 読み込み完了！";
+        setFileUploadLabelText('読み込み完了');
         openImportReview(documentData);
     } catch (e) {
         if (isPdf && e?.code === 'PDF_NO_TEXT' && window.SmartReaderPdfViewer) {
             try {
-                await importPdfAsViewerArticle(file, titleInput?.value || '', document.getElementById('text-url')?.value || '');
-                if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+                const viewerRadio = document.querySelector('input[name="pdf-import-mode"][value="viewer"]');
+                if (viewerRadio) viewerRadio.checked = true;
+                await stagePdfForViewer(file, 'テキスト層のないPDFのため「PDFの見た目のまま読む」に切り替えました。「保存して読む」で保存できます。');
+                setFileUploadLabelText('PDFを選択済み（別のファイルに変更可）');
+                event.target.value = '';
                 return;
             } catch (_) {}
         }
@@ -1301,7 +1385,7 @@ async function handleFileUpload(event) {
         const message = e?.message || 'ファイルの読み込みに失敗しました。';
         alert(message);
         bodyInput.readOnly = false;
-        if (label) label.innerText = "📄 EPUB / PDF / HTML / TXT ファイルを読み込む";
+        setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
         setFileImportStatus(message, true);
     }
 }
@@ -1329,6 +1413,7 @@ function showLibrary() {
     document.getElementById('side-panel')?.classList.remove('is-open');
     editingId = null; // 本棚に戻る際は編集IDをリセット
     pendingImportedDocument = null;
+    pendingPdfImport = null;
     importReviewState = null;
     resetImportReviewSearch();
     document.getElementById('library-section').style.display = 'block';
@@ -1543,6 +1628,7 @@ function showInputArea() {
     hideAllSections();
     editingId = null;
     pendingImportedDocument = null;
+    pendingPdfImport = null;
     importReviewState = null;
     resetImportReviewSearch();
     closeBodyEditor(false);
@@ -1556,7 +1642,9 @@ function showInputArea() {
     document.getElementById('convert-to-chapter-btn').style.display = 'none';
     document.getElementById('input-area').style.display = 'block';
     document.getElementById('file-input').value = ""; 
+    setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
     setFileImportStatus('');
+    syncInputAreaPdfMode(null);
     updateBodyCharCount();
 }
 
@@ -1568,9 +1656,11 @@ function editCurrentArticle() {
     }
     flushReadingPositionSave();
     editingId = currentArticle.id; 
+    pendingImportedDocument = null;
+    pendingPdfImport = null;
     hideAllSections(); 
     updateInputDestination(currentArticle.parentId ?? null);
-    document.getElementById('input-title-label').innerText = "記事を編集";
+    document.getElementById('input-title-label').innerText = currentArticle.renderMode === 'pdf' ? "PDF記事を編集" : "記事を編集";
     document.getElementById('text-title').value = currentArticle.name; 
     document.getElementById('text-url').value = currentArticle.url || ""; 
     document.getElementById('text-input').value = typeof currentArticle.content === 'string' && currentArticle.content
@@ -1578,19 +1668,100 @@ function editCurrentArticle() {
         : getArticleFullText(currentArticle);
     document.getElementById('text-input').readOnly = false;
     document.getElementById('manual-chapter-mode').checked = false;
-    document.getElementById('convert-to-chapter-btn').style.display = 'inline-block';
+    document.getElementById('convert-to-chapter-btn').style.display = currentArticle.renderMode === 'pdf' ? 'none' : 'inline-block';
     document.getElementById('input-area').style.display = 'block'; 
+    setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
+    setFileImportStatus('');
+    syncInputAreaPdfMode(currentArticle);
     updateBodyCharCount();
 }
 
 async function saveNewArticle() {
-    const name = document.getElementById('text-title').value || "無題";
-    const content = document.getElementById('text-input').value;
-    const url = document.getElementById('text-url').value;
+    const rawTitle = document.getElementById('text-title')?.value || '';
+    const trimmedTitle = String(rawTitle).trim();
+    const name = trimmedTitle || "無題";
+    const content = document.getElementById('text-input')?.value || '';
+    const url = document.getElementById('text-url')?.value || '';
     const imported = pendingImportedDocument;
     const chapterMode = !!document.getElementById('manual-chapter-mode')?.checked && !imported;
     const importedContent = getImportedDocumentText(imported);
-    if (!imported && !content) return alert("本文を入力してください");
+    const editingArticle = editingId ? libraryItems.find(i => i.id === editingId) : null;
+    const isPdfSave = !!pendingPdfImport || editingArticle?.renderMode === 'pdf';
+    if (!isPdfSave && !imported && !content) return alert("本文を入力してください");
+
+    if (isPdfSave) {
+        const storageApi = window.SmartReaderStorage;
+        if (pendingPdfImport) {
+            const assetsStore = storageApi?.getDefaultAssetsStore?.();
+            if (assetsStore && pendingPdfImport.sha256) {
+                const pdfBlob = typeof Blob !== 'undefined'
+                    ? new Blob([pendingPdfImport.buffer], { type: 'application/pdf' })
+                    : pendingPdfImport.buffer;
+                await assetsStore.putPdfBlob(pendingPdfImport.sha256, pdfBlob, {
+                    fileName: pendingPdfImport.fileName,
+                    fileSize: pendingPdfImport.fileSize,
+                    pageCount: pendingPdfImport.pageCount
+                });
+            }
+        }
+
+        const now = Date.now();
+        if (editingArticle) {
+            editingArticle.name = name;
+            editingArticle.url = url;
+            editingArticle.renderMode = 'pdf';
+            editingArticle.sourceType = 'pdf';
+            editingArticle.updatedAt = now;
+            if (pendingPdfImport) {
+                const sameHash = editingArticle.pdfMeta?.sha256 === pendingPdfImport.sha256;
+                const preservedLastPage = sameHash ? Math.max(1, Number(editingArticle.pdfMeta?.lastPage || 1)) : 1;
+                editingArticle.sourceName = pendingPdfImport.fileName;
+                editingArticle.pdfMeta = {
+                    sha256: pendingPdfImport.sha256,
+                    fileName: pendingPdfImport.fileName,
+                    fileSize: pendingPdfImport.fileSize,
+                    pageCount: pendingPdfImport.pageCount,
+                    hasTextLayer: pendingPdfImport.hasTextLayer,
+                    lastPage: preservedLastPage
+                };
+            }
+        } else {
+            const pdfName = trimmedTitle || pendingPdfImport.fileName.replace(/\.[^/.]+$/, '') || 'PDF';
+            const newArt = {
+                id: now,
+                uuid: storageApi?.generateUuid?.() || undefined,
+                type: 'article',
+                name: pdfName,
+                parentId: currentFolderId,
+                renderMode: 'pdf',
+                sourceType: 'pdf',
+                sourceName: pendingPdfImport.fileName,
+                content: '',
+                url,
+                pdfMeta: {
+                    sha256: pendingPdfImport.sha256,
+                    fileName: pendingPdfImport.fileName,
+                    fileSize: pendingPdfImport.fileSize,
+                    pageCount: pendingPdfImport.pageCount,
+                    hasTextLayer: pendingPdfImport.hasTextLayer,
+                    lastPage: 1
+                },
+                words: [],
+                notes: [],
+                bookmarks: [],
+                questions: [],
+                createdAt: now,
+                updatedAt: now
+            };
+            libraryItems.push(newArt);
+            editingId = newArt.id;
+        }
+        pendingPdfImport = null;
+        pendingImportedDocument = null;
+        await saveToDB();
+        openArticle(editingId);
+        return;
+    }
 
     if (editingId) {
         const art = libraryItems.find(i => i.id === editingId);
@@ -3458,6 +3629,14 @@ function rerenderReaderAtPosition(position) {
 }
 
 async function saveCurrentReadingPosition() {
+    if (currentArticle?.renderMode === 'pdf') {
+        const page = window.SmartReaderPdfViewer?.getState?.()?.currentPage;
+        if (currentArticle.pdfMeta && Number.isFinite(page)) {
+            currentArticle.pdfMeta.lastPage = page;
+        }
+        await saveToDB();
+        return;
+    }
     if (!currentArticle || !document.getElementById('text-display')) return;
     const position = captureReadingPosition();
     if (!position) return;
@@ -3757,7 +3936,21 @@ function addFolderLinkControls(card, item) {
 }
 
 function createNewFolder() { const n = prompt("フォルダ名"); if(n){ libraryItems.push({id:Date.now(), type:'folder', name:n, parentId:currentFolderId}); saveToDB(); showLibrary(); } }
-async function deleteLibraryItem(id) { if(confirm("削除しますか？")){ libraryItems = libraryItems.filter(i=>i.id!==id); await saveToDB(); showLibrary(); } }
+async function deleteLibraryItem(id) {
+    if (!confirm("削除しますか？")) return;
+    const deleted = libraryItems.find(i => i.id === id);
+    libraryItems = libraryItems.filter(i => i.id !== id);
+    await saveToDB();
+    if (deleted?.renderMode === 'pdf' && deleted?.pdfMeta?.sha256) {
+        const stillReferenced = libraryItems.some(item => item?.type === 'article' && item.renderMode === 'pdf' && item.pdfMeta?.sha256 === deleted.pdfMeta.sha256);
+        if (!stillReferenced) {
+            try {
+                await window.SmartReaderStorage?.getDefaultAssetsStore?.()?.deletePdfBlob?.(deleted.pdfMeta.sha256);
+            } catch (_) {}
+        }
+    }
+    showLibrary();
+}
 async function deleteListItem(id, type, sourceIndex = null) {
     if (!confirm("消去しますか？")) return;
     const readingPosition = rememberReadingPosition();

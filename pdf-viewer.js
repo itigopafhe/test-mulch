@@ -181,19 +181,23 @@
 
     async function inspectPdfBuffer(arrayBuffer) {
         const pdfDoc = await loadPdfDocumentFromArrayBuffer(arrayBuffer);
-        let hasTextLayer = false;
-        const checkPages = Math.min(3, pdfDoc.numPages || 0);
-        for (let p = 1; p <= checkPages; p += 1) {
-            try {
-                const page = await pdfDoc.getPage(p);
-                const tc = await page.getTextContent();
-                if (tc && Array.isArray(tc.items) && tc.items.some(it => String(it.str || '').trim())) {
-                    hasTextLayer = true;
-                    break;
-                }
-            } catch (_) {}
+        try {
+            let hasTextLayer = false;
+            const checkPages = Math.min(3, pdfDoc.numPages || 0);
+            for (let p = 1; p <= checkPages; p += 1) {
+                try {
+                    const page = await pdfDoc.getPage(p);
+                    const tc = await page.getTextContent();
+                    if (tc && Array.isArray(tc.items) && tc.items.some(it => String(it.str || '').trim())) {
+                        hasTextLayer = true;
+                        break;
+                    }
+                } catch (_) {}
+            }
+            return { pageCount: pdfDoc.numPages || 0, hasTextLayer };
+        } finally {
+            try { await pdfDoc?.destroy?.(); } catch (_) {}
         }
-        return { pageCount: pdfDoc.numPages || 0, hasTextLayer };
     }
 
     function clearToolbarAndStage(container) {
@@ -503,7 +507,38 @@
 
         if (state.article?.pdfMeta) {
             state.article.pdfMeta.lastPage = state.currentPage;
+            scheduleLastPageSave();
         }
+    }
+
+    let lastPageSaveTimer = null;
+
+    function scheduleLastPageSave() {
+        if (typeof setTimeout !== 'function') return;
+        clearTimeout(lastPageSaveTimer);
+        lastPageSaveTimer = setTimeout(() => {
+            lastPageSaveTimer = null;
+            if (typeof globalThis.saveToDB === 'function') {
+                void globalThis.saveToDB();
+            }
+        }, 400);
+    }
+
+    async function extractPdfArrayBuffer(record) {
+        const blob = record?.blob;
+        if (blob instanceof ArrayBuffer) return blob.slice(0);
+        if (ArrayBuffer.isView(blob)) {
+            return blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength);
+        }
+        if (blob && typeof blob.arrayBuffer === 'function') {
+            return await blob.arrayBuffer();
+        }
+        const bytes = record?.bytes;
+        if (bytes instanceof ArrayBuffer) return bytes.slice(0);
+        if (ArrayBuffer.isView(bytes)) {
+            return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        }
+        return null;
     }
 
     function renderMissingPdfPrompt(container, article) {
@@ -577,14 +612,12 @@
         const sha256 = article?.pdfMeta?.sha256;
         const store = getAssetsStore();
         const record = sha256 && store ? await store.getPdfBlob(sha256) : null;
-        if (!record || !record.blob) {
+        const buffer = await extractPdfArrayBuffer(record);
+        if (!buffer) {
             state.pdfDoc = null;
             renderMissingPdfPrompt(container, article);
             return;
         }
-        const buffer = record.blob instanceof ArrayBuffer
-            ? record.blob
-            : await record.blob.arrayBuffer();
         state.pdfDoc = await loadPdfDocumentFromArrayBuffer(buffer);
         state.numPages = state.pdfDoc.numPages || 1;
         state.currentPage = Math.max(1, Math.min(state.numPages, Number(article?.pdfMeta?.lastPage || 1)));

@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const pdfViewer = require('../pdf-viewer.js');
+const storage = require('../storage.js');
 
 test('normalizeRect and denormalizeRect convert and clamp coordinates cleanly across viewport sizes', () => {
     const container = { left: 100, top: 200, width: 500, height: 800 };
@@ -78,4 +82,176 @@ test('relinkPdfMetadata updates SHA-256 and file metadata without discarding ann
     assert.equal(article.pdfMeta.lastPage, 4);
     assert.equal(article.words.length, 1);
     assert.equal(article.notes.length, 1);
+});
+
+function createSaveArticleHarness(initialItems = []) {
+    const appPath = path.join(__dirname, '..', 'app.js');
+    const source = fs.readFileSync(appPath, 'utf8');
+    const start = source.indexOf('async function saveNewArticle()');
+    const end = source.indexOf('// --- 検索システム', start);
+    assert.ok(start >= 0 && end > start, 'saveNewArticle block exists in app.js');
+
+    const fields = {
+        'text-title': { value: '' },
+        'text-input': { value: '' },
+        'text-url': { value: '' },
+        'manual-chapter-mode': { checked: false }
+    };
+    const alerts = [];
+    const opened = [];
+    const savedSnapshots = [];
+    const storedBlobs = [];
+    const assetsStore = {
+        async putPdfBlob(sha256, blob, meta) {
+            storedBlobs.push({ sha256, blob, meta });
+            return { sha256, blob, ...meta };
+        }
+    };
+    const libraryItems = initialItems;
+    const context = vm.createContext({
+        libraryItems,
+        currentFolderId: 42,
+        editingId: null,
+        pendingImportedDocument: null,
+        pendingPdfImport: null,
+        getImportedDocumentText: () => '',
+        hasStoredChapters: art => Array.isArray(art?.chapters) && art.chapters.length > 0,
+        convertArticleToChapterMode: () => false,
+        openArticle: id => opened.push(id),
+        saveToDB: async () => {
+            savedSnapshots.push(JSON.parse(JSON.stringify(libraryItems)));
+        },
+        alert: msg => alerts.push(msg),
+        Blob: globalThis.Blob,
+        window: {
+            SmartReaderStorage: {
+                generateUuid: () => 'uuid-test-pdf-1',
+                getDefaultAssetsStore: () => assetsStore
+            }
+        },
+        document: {
+            getElementById: id => fields[id] || null
+        }
+    });
+    vm.runInContext(source.slice(start, end), context);
+    return { context, fields, alerts, opened, savedSnapshots, storedBlobs, libraryItems };
+}
+
+test('saveNewArticle saves staged PDF viewer articles with empty text body and stores blob', async () => {
+    const h = createSaveArticleHarness([]);
+    h.fields['text-title'].value = '  Reading Sample PDF  ';
+    h.fields['text-url'].value = 'https://example.com/paper.pdf';
+    h.fields['text-input'].value = '';
+    h.context.pendingPdfImport = {
+        buffer: new Uint8Array([37, 80, 68, 70]).buffer,
+        sha256: 'deadbeef1234',
+        fileName: 'paper.pdf',
+        fileSize: 4,
+        pageCount: 12,
+        hasTextLayer: true
+    };
+
+    await h.context.saveNewArticle();
+
+    assert.deepEqual(h.alerts, []);
+    assert.equal(h.storedBlobs.length, 1);
+    assert.equal(h.storedBlobs[0].sha256, 'deadbeef1234');
+    assert.equal(h.libraryItems.length, 1);
+    assert.equal(h.libraryItems[0].name, 'Reading Sample PDF');
+    assert.equal(h.libraryItems[0].parentId, 42);
+    assert.equal(h.libraryItems[0].renderMode, 'pdf');
+    assert.equal(h.libraryItems[0].sourceType, 'pdf');
+    assert.equal(h.libraryItems[0].content, '');
+    assert.equal(h.libraryItems[0].pdfMeta.pageCount, 12);
+    assert.equal(h.opened.length, 1);
+    assert.equal(h.opened[0], h.libraryItems[0].id);
+    assert.equal(h.context.pendingPdfImport, null);
+});
+
+test('saveNewArticle edits existing PDF article title and URL without requiring text body', async () => {
+    const existing = {
+        id: 777,
+        type: 'article',
+        name: 'Old PDF Name',
+        url: '',
+        parentId: 10,
+        renderMode: 'pdf',
+        sourceType: 'pdf',
+        content: '',
+        pdfMeta: { sha256: 'abc999', fileName: 'orig.pdf', fileSize: 100, pageCount: 8, hasTextLayer: false, lastPage: 5 },
+        words: [{ id: 1, word: 'resilient', meaning: '回復力のある' }],
+        notes: [{ id: 2, originalText: 'Page 5 note' }],
+        bookmarks: [],
+        questions: [{ id: 3, question: 'Q1' }]
+    };
+    const h = createSaveArticleHarness([existing]);
+    h.context.editingId = 777;
+    h.fields['text-title'].value = 'Renamed PDF';
+    h.fields['text-url'].value = 'https://example.com/updated';
+    h.fields['text-input'].value = '';
+
+    await h.context.saveNewArticle();
+
+    assert.deepEqual(h.alerts, []);
+    assert.equal(existing.name, 'Renamed PDF');
+    assert.equal(existing.url, 'https://example.com/updated');
+    assert.equal(existing.renderMode, 'pdf');
+    assert.equal(existing.pdfMeta.lastPage, 5);
+    assert.equal(existing.words.length, 1);
+    assert.equal(existing.notes.length, 1);
+    assert.equal(existing.questions.length, 1);
+    assert.deepEqual(h.opened, [777]);
+});
+
+test('saveNewArticle still requires body text for non-PDF manual articles', async () => {
+    const h = createSaveArticleHarness([]);
+    h.fields['text-title'].value = 'Empty Text Article';
+    h.fields['text-input'].value = '';
+
+    await h.context.saveNewArticle();
+
+    assert.deepEqual(h.alerts, ['本文を入力してください']);
+    assert.equal(h.libraryItems.length, 0);
+    assert.equal(h.opened.length, 0);
+});
+
+test('storage sha256Fallback matches RFC 6234 and localAssetsStore falls back to byte array if Blob put rejects', async () => {
+    const abc = new TextEncoder().encode('abc');
+    assert.equal(
+        storage.sha256Fallback(abc),
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+
+    const stored = new Map();
+    class RejectBlobMockDexie {
+        version() { return { stores() {} }; }
+        open() { return Promise.resolve(this); }
+        table() {
+            return {
+                get: async k => stored.get(k) || null,
+                put: async rec => {
+                    if (rec.blob !== null && typeof rec.blob?.arrayBuffer === 'function') {
+                        throw new Error('DataCloneError: Blob not supported');
+                    }
+                    stored.set(rec.sha256, rec);
+                },
+                update: async (k, patch) => {
+                    const prev = stored.get(k);
+                    if (prev) stored.set(k, { ...prev, ...patch });
+                },
+                delete: async k => { stored.delete(k); },
+                toArray: async () => Array.from(stored.values())
+            };
+        }
+    }
+
+    const store = storage.createLocalAssetsStore({ DexieCtor: RejectBlobMockDexie, dbName: 'FallbackTest' });
+    const blob = new Blob([new Uint8Array([37, 80, 68, 70])], { type: 'application/pdf' });
+    await store.putPdfBlob('hash_fallback', blob, { fileName: 'ios.pdf', pageCount: 2 });
+    const loaded = await store.getPdfBlob('hash_fallback');
+    assert.ok(loaded);
+    assert.equal(loaded.fileName, 'ios.pdf');
+    assert.ok(loaded.blob);
+    const bytes = new Uint8Array(await loaded.blob.arrayBuffer());
+    assert.deepEqual(Array.from(bytes), [37, 80, 68, 70]);
 });
