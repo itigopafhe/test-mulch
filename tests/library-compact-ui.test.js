@@ -101,3 +101,12 @@ test('touchFolderAncestors propagates lastOpenedAt to nested parent folders so r
   assert.equal(cycA.lastOpenedAt, 9000);
   assert.equal(cycB.lastOpenedAt, 9000);
 });
+
+test('Library list view collapses card actions behind a right-edge ... menu trigger', () => {
+  const readerLayout = fs.readFileSync(path.join(root, 'reader-layout.css'), 'utf8');
+  assert.match(app, /function attachLibraryRowMenu\(card\)/);
+  assert.match(app, /library-row-more-btn/);
+  assert.match(app, /is-menu-open/);
+  assert.match(readerLayout, /#library-list\.is-list-view \.card-actions\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(readerLayout, /#library-list\.is-list-view \.item-card\.is-menu-open \.card-actions\s*\{/);
+});

@@ -321,11 +321,15 @@
         const list = document.getElementById('library-list');
         if (!list) return;
         const cards = Array.from(list.children).filter(node => node.classList?.contains('item-card'));
+        const allItems = allLibraryItems();
         const items = visibleLibraryItems();
-        if (!cards.length || cards.length !== items.length) return;
+        if (!cards.length) return;
 
         cards.forEach((card, index) => {
-            const item = items[index];
+            const explicitId = card.dataset?.libraryItemId;
+            const item = explicitId
+                ? allItems.find(entry => sameId(entry?.id, explicitId))
+                : (cards.length === items.length ? items[index] : null);
             const actions = card.querySelector('.card-actions');
             if (!actions || !item) return;
 

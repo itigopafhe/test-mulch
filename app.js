@@ -1521,7 +1521,7 @@ window.SmartReaderLibrarySort = Object.freeze({
     getItemTimestamp: getLibraryItemTimestamp
 });
 
-function closeLibraryPopovers() {
+function closeLibraryPopovers(exceptCard = null) {
     const sortPopover = document.getElementById('library-sort-popover');
     const sortTrigger = document.getElementById('library-sort-trigger');
     const addMenu = document.getElementById('library-add-menu');
@@ -1530,6 +1530,46 @@ function closeLibraryPopovers() {
     if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
     if (addMenu) addMenu.hidden = true;
     if (addFab) addFab.setAttribute('aria-expanded', 'false');
+    document.querySelectorAll('#library-list .item-card.is-menu-open').forEach(card => {
+        if (exceptCard && card === exceptCard) return;
+        card.classList.remove('is-menu-open', 'is-menu-up');
+        const btn = card.querySelector('.library-row-more-btn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function attachLibraryRowMenu(card) {
+    if (!card || card.querySelector('.library-row-more-btn')) return;
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'library-row-more-btn';
+    moreBtn.setAttribute('aria-label', '操作メニュー');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
+    moreBtn.addEventListener('click', event => {
+        event.stopPropagation();
+        const willOpen = !card.classList.contains('is-menu-open');
+        closeLibraryPopovers(willOpen ? card : null);
+        if (willOpen) {
+            const rect = card.getBoundingClientRect?.();
+            const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
+            card.classList.toggle('is-menu-up', Boolean(rect && rect.bottom + 185 > viewportHeight));
+            card.classList.add('is-menu-open');
+            moreBtn.setAttribute('aria-expanded', 'true');
+        } else {
+            card.classList.remove('is-menu-open', 'is-menu-up');
+            moreBtn.setAttribute('aria-expanded', 'false');
+        }
+    });
+    const actions = card.querySelector('.card-actions');
+    actions?.addEventListener('click', () => {
+        closeLibraryPopovers();
+    });
+    if (actions) {
+        card.insertBefore(moreBtn, actions);
+    } else {
+        card.appendChild(moreBtn);
+    }
 }
 
 function syncLibraryViewBar() {
@@ -1632,7 +1672,7 @@ function toggleLibraryViewMode() {
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', event => {
-        if (!event.target?.closest?.('.library-sort-control, #library-mobile-fab-wrap')) {
+        if (!event.target?.closest?.('.library-sort-control, #library-mobile-fab-wrap, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
             closeLibraryPopovers();
         }
     });
@@ -1664,6 +1704,7 @@ function showLibrary() {
     sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState).forEach(item => {
         const card = document.createElement('div');
         card.className = `item-card ${item.type === 'folder' ? 'folder-icon' : 'article-icon'}`;
+        card.dataset.libraryItemId = String(item.id);
         card.onclick = () => item.type === 'folder' ? goToFolder(item.id) : openArticle(item.id);
         card.innerHTML = `
             <h3>${escapeHtml(item.name || "無題")}</h3>
@@ -1687,6 +1728,7 @@ function showLibrary() {
             }
         }
         if (item.type === 'folder') addFolderLinkControls(card, item);
+        attachLibraryRowMenu(card);
         list.appendChild(card);
     });
 }
@@ -2171,6 +2213,7 @@ function performGlobalSearch() {
         const info = getGlobalSearchMatchInfo(item, options);
         const card = document.createElement('div');
         card.className = `item-card ${item.type === 'folder' ? 'folder-icon' : 'article-icon'}`;
+        card.dataset.libraryItemId = String(item.id);
         card.onclick = () => item.type === 'folder'
             ? goToFolder(item.id)
             : openArticleFromGlobalSearch(item.id, options);
@@ -2240,6 +2283,7 @@ function performGlobalSearch() {
         actions.append(moveButton, deleteButton);
         card.appendChild(actions);
         if (item.type === 'folder') addFolderLinkControls(card, item);
+        attachLibraryRowMenu(card);
         list.appendChild(card);
     });
 }
