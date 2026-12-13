@@ -67,6 +67,30 @@
         return svg;
     }
 
+    function createJumpArrowSvg() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '14');
+        svg.setAttribute('height', '14');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', '7');
+        line.setAttribute('y1', '17');
+        line.setAttribute('x2', '17');
+        line.setAttribute('y2', '7');
+        const poly = document.createElementNS(ns, 'polyline');
+        poly.setAttribute('points', '7 7 17 7 17 17');
+        svg.append(line, poly);
+        return svg;
+    }
+
     function ensureHighlightStyle() {
         if (document.getElementById(HIGHLIGHT_STYLE_ID)) return;
         const style = document.createElement('style');
@@ -438,6 +462,10 @@
                 .sr-card-actions button.del, .sr-note-footer button.del {
                     color: #b43b31; border-color: #e8c4c0; background: #fdf5f4;
                 }
+                .sr-card-actions button.sr-jump-btn, .sr-note-footer button.sr-jump-btn {
+                    display: inline-flex; align-items: center; justify-content: center;
+                    min-width: 28px; padding: 3px 5px;
+                }
                 .sr-card.note {
                     display: flex; flex-direction: column; align-items: stretch; gap: 6px;
                     border: 1px solid #e4dcd2; border-left: 4px solid #d9822b;
@@ -781,14 +809,6 @@
         const actions = document.createElement('div');
         actions.className = 'sr-card-actions';
 
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.textContent = '場所';
-        jumpBtn.onclick = ev => {
-            ev.stopPropagation();
-            jumpToHighlight(item.uuid);
-        };
-
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.textContent = '編';
@@ -813,7 +833,18 @@
             if (res?.ok && res.page) refreshPageUi(res.page);
         };
 
-        actions.append(jumpBtn, editBtn, delBtn);
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'sr-jump-btn';
+        jumpBtn.setAttribute('aria-label', 'ページ内の該当箇所へ移動');
+        jumpBtn.title = '場所へ移動';
+        jumpBtn.appendChild(createJumpArrowSvg());
+        jumpBtn.onclick = ev => {
+            ev.stopPropagation();
+            jumpToHighlight(item.uuid);
+        };
+
+        actions.append(editBtn, delBtn, jumpBtn);
         card.appendChild(actions);
 
         if (item.memo) {
@@ -853,11 +884,6 @@
         const footer = document.createElement('div');
         footer.className = 'sr-note-footer';
 
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.textContent = '場所';
-        jumpBtn.onclick = () => jumpToHighlight(item.uuid);
-
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.textContent = '編';
@@ -878,7 +904,15 @@
             if (res?.ok && res.page) refreshPageUi(res.page);
         };
 
-        footer.append(jumpBtn, editBtn, delBtn);
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'sr-jump-btn';
+        jumpBtn.setAttribute('aria-label', 'ページ内の該当箇所へ移動');
+        jumpBtn.title = '場所へ移動';
+        jumpBtn.appendChild(createJumpArrowSvg());
+        jumpBtn.onclick = () => jumpToHighlight(item.uuid);
+
+        footer.append(editBtn, delBtn, jumpBtn);
         card.appendChild(footer);
         return card;
     }

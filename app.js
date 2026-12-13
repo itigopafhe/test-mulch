@@ -3373,7 +3373,7 @@ function renderList(type, filter = '') {
                 : highlight(item.meaning);
             const pdfJumpBtn = currentArticle.renderMode === 'pdf' && item.anchor?.page
                 ? `<button onclick="event.stopPropagation(); window.SmartReaderPdfViewer?.jumpToAnchor?.(${Number(item.anchor.page)}, ${itemIdArgument}, 'word')">p.${Number(item.anchor.page)}</button>`
-                : `<button type="button" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'word', ${sourceIndex})">場所</button>`;
+                : `<button type="button" class="jump-location-btn" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'word', ${sourceIndex})" aria-label="本文の該当箇所へ移動" title="場所へ移動"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button>`;
             card.innerHTML = `
                 <div class="word-row">
                     <div class="word-left">
@@ -3385,7 +3385,7 @@ function renderList(type, filter = '') {
                     <div class="meaning-right">${meaningDisplay}</div>
                 </div>
                 ${item.memo ? `<div class="memo-row">${highlight(item.memo)}</div>` : ''}
-                <div class="action-group">${pdfJumpBtn}<button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button></div>`;
+                <div class="action-group"><button onclick="event.stopPropagation(); editItem(${itemIdArgument}, 'word', ${sourceIndex})">編</button><button onclick="event.stopPropagation(); deleteListItem(${itemIdArgument}, 'words', ${sourceIndex})">消</button>${pdfJumpBtn}</div>`;
         } else if (type === 'notes') {
             card.id = `note-card-${item.id}`;
             card.className = 'note-block-card';
@@ -3393,7 +3393,7 @@ function renderList(type, filter = '') {
                 <div class="block-english">${highlight(item.originalText)}</div>
                 <hr class="note-divider"><div class="block-memo">${highlight(item.translation)}</div>
                 ${item.extra ? `<div class="block-extra">💡 ${highlight(item.extra)}</div>` : ''}
-                <div class="note-footer"><button type="button" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'note', ${sourceIndex})">場所</button><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button onclick="deleteListItem(${itemIdArgument}, 'notes', ${sourceIndex})">消</button></div>`;
+                <div class="note-footer"><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button onclick="deleteListItem(${itemIdArgument}, 'notes', ${sourceIndex})">消</button><button type="button" class="jump-location-btn" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'note', ${sourceIndex})" aria-label="本文の該当箇所へ移動" title="場所へ移動"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button></div>`;
         } else {
             renderQuestionCard(card, item, sourceIndex, filter);
         }

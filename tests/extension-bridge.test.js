@@ -156,10 +156,12 @@ test('extension and companion userscript include compact card features and site 
         assert.match(source, /conjunction/);
         assert.match(source, /other/);
         assert.match(source, /type = 'checkbox'|check\.type = 'checkbox'/);
+        assert.match(source, /sr-jump-btn/);
     });
 
     assert.match(extContent, /TOGGLE_MEMORIZED/);
     assert.match(appJs, /function jumpToItemInReader/);
+    assert.match(appJs, /jump-location-btn/);
     assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'word'/);
     assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'note'/);
 });

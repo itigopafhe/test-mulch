@@ -304,6 +304,10 @@
                     font-size: .76rem;
                     white-space: nowrap;
                 }
+                #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .action-group button.jump-location-btn {
+                    min-width: 30px;
+                    padding: 3px 5px;
+                }
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .memo-row,
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .article-vocabulary-memo,
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .chinese-study-controls {
