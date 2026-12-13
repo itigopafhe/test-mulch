@@ -561,3 +561,270 @@ body.learning-ui #study-center-section .study-center-tabs {
         font-size: 0.73rem;
     }
 }
+
+/* Library Sort Bar, Image-1 Popover, List View & Mobile FAB */
+body.learning-ui #library-section .library-view-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 4px 0 8px;
+    min-height: 30px;
+}
+body.learning-ui #library-section .library-sort-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+body.learning-ui #library-section .library-sort-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    padding: 4px 3px;
+    color: var(--sr-text, #3f352d);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+body.learning-ui #library-section .library-sort-trigger:hover {
+    background: #efe7dd;
+}
+body.learning-ui #library-section .library-sort-dir-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border: 1px solid #dfd3c6;
+    border-radius: 999px;
+    background: #f2ebe2;
+    color: var(--sr-primary, #6f533c);
+    cursor: pointer;
+}
+body.learning-ui #library-section .library-sort-dir-btn:hover {
+    background: #e8ddd0;
+}
+body.learning-ui #library-section .library-sort-dir-btn svg {
+    transition: transform 0.16s ease;
+}
+body.learning-ui #library-section .library-sort-dir-btn.is-asc svg {
+    transform: rotate(180deg);
+}
+body.learning-ui #library-section .library-view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #6e5c4c;
+    cursor: pointer;
+}
+body.learning-ui #library-section .library-view-toggle-btn:hover {
+    background: #efe7dd;
+    border-color: #e4d8ca;
+}
+
+body.learning-ui #library-section .library-sort-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 140;
+    min-width: 180px;
+    padding: 6px;
+    border: 1px solid #e2d8cc;
+    border-radius: 13px;
+    background: #fffdfa;
+    box-shadow: 0 12px 32px rgba(45, 34, 24, 0.15);
+}
+body.learning-ui #library-section .library-sort-popover[hidden] {
+    display: none !important;
+}
+body.learning-ui #library-section .library-popover-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+body.learning-ui #library-section .library-popover-divider {
+    height: 1px;
+    margin: 5px 6px;
+    background: #ece3d8;
+}
+body.learning-ui #library-section .library-popover-item {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 16px 18px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sr-text, #3f352d);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+body.learning-ui #library-section .library-popover-item:hover {
+    background: #f4ede4;
+}
+body.learning-ui #library-section .library-popover-item.is-active {
+    background: #f7f1e9;
+    color: var(--sr-primary, #6f533c);
+    font-weight: 700;
+}
+body.learning-ui #library-section .library-popover-check,
+body.learning-ui #library-section .library-popover-dir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85em;
+    line-height: 1;
+}
+body.learning-ui #library-section .library-popover-icon {
+    color: inherit;
+    justify-self: center;
+}
+
+/* List view mode */
+body.learning-ui #library-section #library-list.is-list-view {
+    grid-template-columns: 1fr !important;
+    gap: 6px;
+}
+body.learning-ui #library-section #library-list.is-list-view .item-card {
+    min-height: 0;
+    padding: 9px 11px;
+    border-top-width: 1px;
+    border-top-color: #e4dcd2;
+    border-left: 4px solid #8fa7b4;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+}
+body.learning-ui #library-section #library-list.is-list-view .item-card.folder-icon {
+    border-left-color: #d2a064;
+}
+body.learning-ui #library-section #library-list.is-list-view .item-card h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 750;
+    text-align: left;
+    flex: 1 1 160px;
+    min-width: 0;
+}
+body.learning-ui #library-section #library-list.is-list-view .card-actions {
+    display: flex !important;
+    flex-wrap: wrap;
+    width: auto;
+    flex: 0 0 auto;
+    gap: 4px;
+    margin-top: 0;
+}
+body.learning-ui #library-section #library-list.is-list-view .card-actions .small-btn {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+    border-radius: 7px;
+}
+
+/* Desktop keeps top Add buttons and hides the mobile FAB */
+@media (min-width: 701px) {
+    body.learning-ui #library-section .library-mobile-fab-wrap {
+        display: none !important;
+    }
+}
+
+/* Mobile uses the bottom-right + FAB to free a full header row */
+@media (max-width: 700px) {
+    body.learning-ui #library-section {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    body.learning-ui #library-section .library-actions > button.btn-sub,
+    body.learning-ui #library-section .library-actions > button.start-btn {
+        display: none !important;
+    }
+    body.learning-ui #library-section .library-view-bar {
+        margin: 0 0 6px;
+    }
+    body.learning-ui #library-section .library-mobile-fab-wrap {
+        position: fixed;
+        right: 16px;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        z-index: 95;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+    }
+    body.learning-ui #library-section .library-add-fab {
+        width: 50px;
+        height: 50px;
+        padding: 0;
+        border: 0;
+        border-radius: 16px;
+        background: var(--sr-primary, #6f533c);
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(58, 43, 30, 0.25);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    body.learning-ui #library-section .library-add-fab:active {
+        transform: translateY(1px) scale(0.97);
+    }
+    body.learning-ui #library-section .library-add-menu {
+        min-width: 152px;
+        padding: 6px;
+        border: 1px solid #e2d8cc;
+        border-radius: 13px;
+        background: #fffdfa;
+        box-shadow: 0 10px 28px rgba(45, 34, 24, 0.16);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    body.learning-ui #library-section .library-add-menu[hidden] {
+        display: none !important;
+    }
+    body.learning-ui #library-section .library-add-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 9px 11px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--sr-text, #3f352d);
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+    }
+    body.learning-ui #library-section .library-add-menu-item:hover,
+    body.learning-ui #library-section .library-add-menu-item:active {
+        background: #f4ede4;
+        color: var(--sr-primary, #6f533c);
+    }
+}

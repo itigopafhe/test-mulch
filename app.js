@@ -503,11 +503,14 @@ async function saveSavedBookEditor() {
     }
 
     applySavedReadingPositionResets(article, importReviewState.readingPositionRedirects);
+    const now = Date.now();
     article.name = finalized.title;
     article.content = finalized.content;
     article.chapters = finalized.chapters;
+    article.updatedAt = now;
     if (finalized.sourceType) article.sourceType = finalized.sourceType;
     if (finalized.sourceName) article.sourceName = finalized.sourceName;
+    touchFolderAncestors(libraryItems, article.parentId, ['updatedAt'], now);
 
     await saveToDB();
     importReviewState = null;
@@ -1328,6 +1331,7 @@ async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
         updatedAt: now
     };
     libraryItems.push(article);
+    touchFolderAncestors(libraryItems, currentFolderId, ['updatedAt'], now);
     await saveToDB();
     openArticle(article.id);
     return article;
@@ -1405,8 +1409,240 @@ async function readPDF(file) {
 }
 
 
+const LIBRARY_VIEW_STORAGE_KEY = 'smart_reader_library_view_v1';
+const LIBRARY_SORT_LABELS = Object.freeze({
+    viewed: '閲覧順',
+    updated: '編集順',
+    created: '作成順',
+    name: '名前順'
+});
+const LIBRARY_GRID_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+const LIBRARY_LIST_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
+const libraryNameCollator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+
+function loadLibraryViewState() {
+    const fallback = { sortBy: 'viewed', sortDir: 'desc', viewMode: 'grid' };
+    try {
+        const raw = window.localStorage?.getItem(LIBRARY_VIEW_STORAGE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return {
+            sortBy: LIBRARY_SORT_LABELS[parsed?.sortBy] ? parsed.sortBy : 'viewed',
+            sortDir: parsed?.sortDir === 'asc' ? 'asc' : 'desc',
+            viewMode: parsed?.viewMode === 'list' ? 'list' : 'grid'
+        };
+    } catch (_) {
+        return fallback;
+    }
+}
+
+let libraryViewState = loadLibraryViewState();
+
+function persistLibraryViewState() {
+    try {
+        window.localStorage?.setItem(LIBRARY_VIEW_STORAGE_KEY, JSON.stringify(libraryViewState));
+    } catch (_) {}
+}
+
+function getLibraryFallbackCreatedAt(item) {
+    if (typeof item?.createdAt === 'number' && Number.isFinite(item.createdAt) && item.createdAt > 0) {
+        return item.createdAt;
+    }
+    if (typeof item?.id === 'number' && Number.isFinite(item.id) && item.id >= 1000000000000) {
+        return item.id;
+    }
+    return 0;
+}
+
+function getLibraryItemTimestamp(item, sortBy) {
+    if (!item || typeof item !== 'object') return 0;
+    if (sortBy === 'viewed') {
+        const opened = Number(item.lastOpenedAt) || 0;
+        if (opened > 0) return opened;
+        return Number(item.readingPosition?.updatedAt) || 0;
+    }
+    if (sortBy === 'updated') {
+        return Number(item.updatedAt) || getLibraryFallbackCreatedAt(item);
+    }
+    return getLibraryFallbackCreatedAt(item);
+}
+
+function sortLibraryItems(items, state = libraryViewState) {
+    const list = Array.isArray(items) ? items.slice() : [];
+    const sortBy = LIBRARY_SORT_LABELS[state?.sortBy] ? state.sortBy : 'viewed';
+    const dir = state?.sortDir === 'asc' ? 1 : -1;
+
+    return list.sort((a, b) => {
+        const aFolder = a?.type === 'folder';
+        const bFolder = b?.type === 'folder';
+        if (aFolder !== bFolder) return aFolder ? -1 : 1;
+
+        if (sortBy === 'name') {
+            return libraryNameCollator.compare(String(a?.name || ''), String(b?.name || '')) * dir;
+        }
+
+        const ta = getLibraryItemTimestamp(a, sortBy);
+        const tb = getLibraryItemTimestamp(b, sortBy);
+        if (sortBy === 'viewed') {
+            if ((ta > 0) !== (tb > 0)) return ta > 0 ? -1 : 1;
+            if (ta !== tb) return (ta - tb) * dir;
+        } else if (ta !== tb) {
+            return (ta - tb) * dir;
+        }
+
+        const ca = getLibraryFallbackCreatedAt(a);
+        const cb = getLibraryFallbackCreatedAt(b);
+        if (ca !== cb) return cb - ca;
+        return libraryNameCollator.compare(String(a?.name || ''), String(b?.name || ''));
+    });
+}
+
+function touchFolderAncestors(items, startParentId, fields = ['lastOpenedAt'], now = Date.now()) {
+    if (!Array.isArray(items) || startParentId === null || startParentId === undefined) return;
+    const seen = new Set();
+    let currentId = startParentId;
+    while (currentId !== null && currentId !== undefined) {
+        const key = String(currentId);
+        if (seen.has(key)) break;
+        seen.add(key);
+        const folder = items.find(item => item?.type === 'folder' && String(item.id) === key);
+        if (!folder) break;
+        fields.forEach(field => {
+            folder[field] = Math.max(Number(folder[field]) || 0, now);
+        });
+        currentId = folder.parentId ?? null;
+    }
+}
+
+window.SmartReaderLibrarySort = Object.freeze({
+    sortItems: sortLibraryItems,
+    touchFolderAncestors,
+    getItemTimestamp: getLibraryItemTimestamp
+});
+
+function closeLibraryPopovers() {
+    const sortPopover = document.getElementById('library-sort-popover');
+    const sortTrigger = document.getElementById('library-sort-trigger');
+    const addMenu = document.getElementById('library-add-menu');
+    const addFab = document.getElementById('library-add-fab');
+    if (sortPopover) sortPopover.hidden = true;
+    if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
+    if (addMenu) addMenu.hidden = true;
+    if (addFab) addFab.setAttribute('aria-expanded', 'false');
+}
+
+function syncLibraryViewBar() {
+    const label = document.getElementById('library-sort-label');
+    if (label) label.textContent = LIBRARY_SORT_LABELS[libraryViewState.sortBy] || '閲覧順';
+
+    const dirBtn = document.getElementById('library-sort-dir-btn');
+    if (dirBtn) {
+        const isAsc = libraryViewState.sortDir === 'asc';
+        dirBtn.classList.toggle('is-asc', isAsc);
+        dirBtn.setAttribute('aria-label', isAsc ? '並び順：昇順（タップで降順）' : '並び順：降順（タップで昇順）');
+    }
+
+    document.querySelectorAll('[data-library-view]').forEach(btn => {
+        const active = btn.dataset.libraryView === libraryViewState.viewMode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+        const check = btn.querySelector('.library-popover-check');
+        if (check) check.textContent = active ? '✓' : '';
+    });
+
+    document.querySelectorAll('[data-library-sort]').forEach(btn => {
+        const active = btn.dataset.librarySort === libraryViewState.sortBy;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+        const check = btn.querySelector('.library-popover-check');
+        if (check) check.textContent = active ? '✓' : '';
+        const dirEl = btn.querySelector('.library-popover-dir');
+        if (dirEl) dirEl.textContent = active ? (libraryViewState.sortDir === 'asc' ? '⌃' : '⌄') : '';
+    });
+
+    const toggleBtn = document.getElementById('library-view-toggle-btn');
+    if (toggleBtn) {
+        const isList = libraryViewState.viewMode === 'list';
+        toggleBtn.innerHTML = isList ? LIBRARY_GRID_ICON_SVG : LIBRARY_LIST_ICON_SVG;
+        toggleBtn.setAttribute('aria-label', isList ? 'グリッド表示に切り替え' : 'リスト表示に切り替え');
+    }
+
+    const listEl = document.getElementById('library-list');
+    if (listEl) listEl.classList.toggle('is-list-view', libraryViewState.viewMode === 'list');
+}
+
+function toggleLibrarySortPopover(event) {
+    event?.stopPropagation?.();
+    const popover = document.getElementById('library-sort-popover');
+    const trigger = document.getElementById('library-sort-trigger');
+    if (!popover) return;
+    const willOpen = popover.hidden;
+    closeLibraryPopovers();
+    if (willOpen) {
+        syncLibraryViewBar();
+        popover.hidden = false;
+        if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    }
+}
+
+function toggleLibraryAddMenu(event) {
+    event?.stopPropagation?.();
+    const menu = document.getElementById('library-add-menu');
+    const fab = document.getElementById('library-add-fab');
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    closeLibraryPopovers();
+    if (willOpen) {
+        menu.hidden = false;
+        if (fab) fab.setAttribute('aria-expanded', 'true');
+    }
+}
+
+function toggleLibrarySortDirection(event) {
+    event?.stopPropagation?.();
+    libraryViewState.sortDir = libraryViewState.sortDir === 'asc' ? 'desc' : 'asc';
+    persistLibraryViewState();
+    showLibrary();
+}
+
+function selectLibrarySort(sortBy) {
+    if (!LIBRARY_SORT_LABELS[sortBy]) return;
+    if (libraryViewState.sortBy === sortBy) {
+        libraryViewState.sortDir = libraryViewState.sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        libraryViewState.sortBy = sortBy;
+        libraryViewState.sortDir = sortBy === 'name' ? 'asc' : 'desc';
+    }
+    persistLibraryViewState();
+    closeLibraryPopovers();
+    showLibrary();
+}
+
+function setLibraryViewMode(mode) {
+    libraryViewState.viewMode = mode === 'list' ? 'list' : 'grid';
+    persistLibraryViewState();
+    closeLibraryPopovers();
+    syncLibraryViewBar();
+}
+
+function toggleLibraryViewMode() {
+    setLibraryViewMode(libraryViewState.viewMode === 'list' ? 'grid' : 'list');
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('click', event => {
+        if (!event.target?.closest?.('.library-sort-control, #library-mobile-fab-wrap')) {
+            closeLibraryPopovers();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeLibraryPopovers();
+    });
+}
+
 // --- 本棚・ライブラリ管理 (参考サイトのカードデザイン再現) ---
 function showLibrary() {
+    closeLibraryPopovers();
     window.SmartReaderChinese?.stopSentenceAudio();
     flushReadingPositionSave();
     hideAllSections();
@@ -1421,9 +1657,10 @@ function showLibrary() {
     const bc = document.getElementById('breadcrumbs');
     list.innerHTML = '';
 
+    syncLibraryViewBar();
     window.SmartReaderLearningUI?.renderLibrary(document, libraryItems, currentFolderId, goToFolder, openArticle, window.localStorage, window.SmartReaderWorkspaceState);
 
-    libraryItems.filter(i => i.parentId === currentFolderId).forEach(item => {
+    sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState).forEach(item => {
         const card = document.createElement('div');
         card.className = `item-card ${item.type === 'folder' ? 'folder-icon' : 'article-icon'}`;
         card.onclick = () => item.type === 'folder' ? goToFolder(item.id) : openArticle(item.id);
@@ -1453,7 +1690,19 @@ function showLibrary() {
     });
 }
 
-function goToFolder(id) { currentFolderId = id; showLibrary(); }
+function goToFolder(id) {
+    currentFolderId = id;
+    if (id !== null && id !== undefined) {
+        const now = Date.now();
+        const folder = libraryItems.find(item => item?.type === 'folder' && String(item.id) === String(id));
+        if (folder) {
+            folder.lastOpenedAt = Math.max(Number(folder.lastOpenedAt) || 0, now);
+            touchFolderAncestors(libraryItems, folder.parentId, ['lastOpenedAt'], now);
+            void saveToDB();
+        }
+    }
+    showLibrary();
+}
 
 function createManualChapterId(article) {
     const base = `chapter-${article?.id ?? 'article'}-main`;
@@ -1725,6 +1974,7 @@ async function saveNewArticle() {
                     lastPage: preservedLastPage
                 };
             }
+            if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, editingArticle.parentId, ['updatedAt'], now);
         } else {
             const pdfName = trimmedTitle || pendingPdfImport.fileName.replace(/\.[^/.]+$/, '') || 'PDF';
             const newArt = {
@@ -1755,6 +2005,7 @@ async function saveNewArticle() {
             };
             libraryItems.push(newArt);
             editingId = newArt.id;
+            if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, currentFolderId, ['updatedAt'], now);
         }
         pendingPdfImport = null;
         pendingImportedDocument = null;
@@ -1763,6 +2014,7 @@ async function saveNewArticle() {
         return;
     }
 
+    const now = Date.now();
     if (editingId) {
         const art = libraryItems.find(i => i.id === editingId);
         if (art) {
@@ -1773,21 +2025,25 @@ async function saveNewArticle() {
             art.name = name;
             art.content = imported ? importedContent : content;
             art.url = url;
+            art.updatedAt = now;
             if (chapterMode && !hasStoredChapters(art)) convertArticleToChapterMode(art, content);
             if (imported) {
                 art.chapters = imported.chapters;
                 art.sourceType = imported.sourceType;
                 art.sourceName = imported.sourceName;
             }
+            if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, art.parentId, ['updatedAt'], now);
         }
     } else {
         const newArt = { 
-            id: Date.now(),
+            id: now,
             type: 'article',
             name: imported?.title && name === "無題" ? imported.title : name,
             parentId: currentFolderId,
             content: imported ? importedContent : content,
             url,
+            createdAt: now,
+            updatedAt: now,
             words: [], notes: [], bookmarks: [], questions: []
         };
         if (chapterMode) {
@@ -1801,6 +2057,7 @@ async function saveNewArticle() {
         }
         libraryItems.push(newArt);
         editingId = newArt.id;
+        if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, currentFolderId, ['updatedAt'], now);
     }
     pendingImportedDocument = null;
     await saveToDB(); 
@@ -2350,6 +2607,13 @@ function openArticle(id, origin = null) {
 
     // 記事を切り替える前に、現在の記事の自動読書位置を確定する。
     if (currentArticle && currentArticle.id !== nextArticle.id) flushReadingPositionSave();
+
+    if (!nextArticle.isDiscoverArticle) {
+        const viewedAt = Date.now();
+        nextArticle.lastOpenedAt = Math.max(Number(nextArticle.lastOpenedAt) || 0, viewedAt);
+        touchFolderAncestors(libraryItems, nextArticle.parentId, ['lastOpenedAt'], viewedAt);
+        void saveToDB();
+    }
 
     currentArticle = nextArticle;
     readerOrigin = origin || (nextArticle.isDiscoverArticle ? 'discover' : 'library');
@@ -3935,7 +4199,16 @@ function addFolderLinkControls(card, item) {
     }
 }
 
-function createNewFolder() { const n = prompt("フォルダ名"); if(n){ libraryItems.push({id:Date.now(), type:'folder', name:n, parentId:currentFolderId}); saveToDB(); showLibrary(); } }
+function createNewFolder() {
+    const n = prompt("フォルダ名");
+    if (n) {
+        const now = Date.now();
+        libraryItems.push({ id: now, type: 'folder', name: n, parentId: currentFolderId, createdAt: now, updatedAt: now });
+        touchFolderAncestors(libraryItems, currentFolderId, ['updatedAt'], now);
+        saveToDB();
+        showLibrary();
+    }
+}
 async function deleteLibraryItem(id) {
     if (!confirm("削除しますか？")) return;
     const deleted = libraryItems.find(i => i.id === id);
