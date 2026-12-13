@@ -1,11 +1,17 @@
+body.pdf-reader-active #main-reader,
+body.pdf-reader-active #reader-wrapper {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
 .pdf-reader-container {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
     background: #ece8e1;
-    border-radius: 10px;
+    border-radius: 0;
     overflow: hidden;
+    overscroll-behavior: none;
 }
 .pdf-reader-container.is-fullscreen {
     position: fixed;
@@ -15,54 +21,112 @@
 }
 .pdf-toolbar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 8px;
     background: #f9f6f0;
     border-bottom: 1px solid #ddd5c9;
+    flex-shrink: 0;
+}
+.pdf-toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+.pdf-toolbar-row--primary {
+    justify-content: space-between;
+}
+.pdf-toolbar-row--tools {
+    justify-content: flex-start;
 }
 .pdf-toolbar-group {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    min-width: 0;
+    flex-shrink: 0;
 }
 .pdf-toolbar button {
     border: 1px solid #d0c7ba;
     background: #fff;
     color: #2f2a24;
-    border-radius: 6px;
-    padding: 5px 9px;
-    font-size: 0.84em;
+    border-radius: 7px;
+    min-height: 30px;
+    padding: 4px 8px;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
 }
 .pdf-toolbar button.is-active {
-    background: #8b572a;
+    background: var(--sr-primary, #6f533c);
     color: #fff;
-    border-color: #8b572a;
+    border-color: var(--sr-primary, #6f533c);
 }
 .pdf-page-input {
-    width: 52px;
-    padding: 4px 6px;
+    width: 40px;
+    height: 30px;
+    padding: 2px 4px;
+    font-size: 0.82rem;
     text-align: center;
     border: 1px solid #d0c7ba;
     border-radius: 6px;
+    box-sizing: border-box;
 }
 .pdf-page-total,
 .pdf-zoom-label {
-    font-size: 0.84em;
+    font-size: 0.78rem;
     color: #5c5349;
+    white-space: nowrap;
 }
 .pdf-stage {
     flex: 1;
-    overflow: auto;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    box-sizing: border-box;
+}
+.pdf-stage.is-zoomed {
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
     align-items: flex-start;
-    gap: 16px;
-    padding: 16px;
+    justify-content: safe center;
+}
+@media (max-width: 480px) {
+    .pdf-toolbar {
+        padding: 6px;
+        gap: 5px;
+    }
+    .pdf-toolbar-row {
+        gap: 4px;
+    }
+    .pdf-toolbar-group {
+        gap: 3px;
+    }
+    .pdf-toolbar button {
+        min-height: 29px;
+        padding: 3px 6px;
+        font-size: 0.76rem;
+    }
+    .pdf-page-input {
+        width: 36px;
+        height: 29px;
+        font-size: 0.78rem;
+    }
+    .pdf-spread-suffix {
+        display: none;
+    }
 }
 .pdf-page-slot {
     position: relative;

@@ -200,6 +200,18 @@
         }
     }
 
+    function computeFitScale(stageWidth, stageHeight, pageWidth, pageHeight, spreadMode = 1) {
+        const cols = spreadMode === 2 ? 2 : 1;
+        const padX = cols === 2 ? 28 : 16;
+        const padY = 16;
+        const availW = Math.max(160, (Number(stageWidth) || 0) - padX);
+        const availH = Math.max(160, (Number(stageHeight) || 0) - padY);
+        const targetW = cols === 2 ? Math.floor(availW / 2) : availW;
+        const widthScale = targetW / Math.max(1, Number(pageWidth) || 1);
+        const heightScale = availH / Math.max(1, Number(pageHeight) || 1);
+        return Math.min(2.0, widthScale, heightScale);
+    }
+
     function clearToolbarAndStage(container) {
         if (!container) return;
         container.replaceChildren();
@@ -208,6 +220,9 @@
     function buildToolbar(container) {
         const bar = document.createElement('div');
         bar.className = 'pdf-toolbar';
+
+        const row1 = document.createElement('div');
+        row1.className = 'pdf-toolbar-row pdf-toolbar-row--primary';
 
         const navGroup = document.createElement('div');
         navGroup.className = 'pdf-toolbar-group';
@@ -241,7 +256,13 @@
         viewGroup.className = 'pdf-toolbar-group';
         const spreadBtn = document.createElement('button');
         spreadBtn.type = 'button';
-        spreadBtn.textContent = state.spreadMode === 2 ? '2枚表示' : '1枚表示';
+        const spreadCount = document.createElement('span');
+        spreadCount.className = 'pdf-spread-count';
+        spreadCount.textContent = state.spreadMode === 2 ? '2枚' : '1枚';
+        const spreadSuffix = document.createElement('span');
+        spreadSuffix.className = 'pdf-spread-suffix';
+        spreadSuffix.textContent = '表示';
+        spreadBtn.append(spreadCount, spreadSuffix);
         spreadBtn.classList.toggle('is-active', state.spreadMode === 2);
         spreadBtn.onclick = () => setSpreadMode(state.spreadMode === 2 ? 1 : 2);
 
@@ -265,23 +286,28 @@
         fsBtn.classList.toggle('is-active', state.isFullscreen);
         fsBtn.onclick = () => toggleFullscreen();
         viewGroup.append(spreadBtn, zoomOut, zoomLabel, zoomIn, fsBtn);
+        row1.append(navGroup, viewGroup);
 
+        const row2 = document.createElement('div');
+        row2.className = 'pdf-toolbar-row pdf-toolbar-row--tools';
         const toolGroup = document.createElement('div');
         toolGroup.className = 'pdf-toolbar-group';
         [
             ['select', '選択'],
-            ['draw-modal', '🖍 矩形登録'],
-            ['draw-pending', '🖍 仮マーク']
+            ['draw-modal', '単語登録'],
+            ['draw-pending', '仮マーク']
         ].forEach(([mode, label]) => {
             const btn = document.createElement('button');
             btn.type = 'button';
+            btn.dataset.pdfTool = mode;
             btn.textContent = label;
             btn.classList.toggle('is-active', state.toolMode === mode);
             btn.onclick = () => setToolMode(mode);
             toolGroup.appendChild(btn);
         });
+        row2.appendChild(toolGroup);
 
-        bar.append(navGroup, viewGroup, toolGroup);
+        bar.append(row1, row2);
         container.appendChild(bar);
     }
 
@@ -415,10 +441,11 @@
         const page = await state.pdfDoc.getPage(pageNumber);
         if (token !== state.renderToken) return;
 
-        const stageWidth = Math.max(280, stageEl.clientWidth - (state.spreadMode === 2 ? 48 : 24));
-        const targetWidth = state.spreadMode === 2 ? Math.floor(stageWidth / 2) : stageWidth;
         const baseViewport = page.getViewport({ scale: 1 });
-        const fitScale = Math.min(2.0, targetWidth / Math.max(1, baseViewport.width));
+        const containerEl = getContainer();
+        const rawW = stageEl.clientWidth || containerEl?.clientWidth || 360;
+        const rawH = stageEl.clientHeight || Math.max(260, (containerEl?.clientHeight || 560) - 96);
+        const fitScale = computeFitScale(rawW, rawH, baseViewport.width, baseViewport.height, state.spreadMode);
         const scale = fitScale * state.zoom;
         const viewport = page.getViewport({ scale });
         const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -478,17 +505,17 @@
         buildToolbar(container);
 
         const stage = document.createElement('div');
-        stage.className = `pdf-stage ${state.spreadMode === 2 ? 'is-spread' : 'is-single'}`;
+        stage.className = `pdf-stage ${state.spreadMode === 2 ? 'is-spread' : 'is-single'}${state.zoom > 1 ? ' is-zoomed' : ''}`;
         container.appendChild(stage);
 
-        // Touch horizontal swipe for page navigation
+        // Touch horizontal swipe for page navigation (disabled when drawing or zoomed/panning)
         let swipeStart = null;
         stage.addEventListener('touchstart', e => {
-            if (state.toolMode !== 'select' || e.touches.length !== 1) return;
+            if (state.toolMode !== 'select' || state.zoom > 1 || e.touches.length !== 1) return;
             swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }, { passive: true });
         stage.addEventListener('touchend', e => {
-            if (!swipeStart || state.toolMode !== 'select' || !e.changedTouches.length) return;
+            if (!swipeStart || state.toolMode !== 'select' || state.zoom > 1 || !e.changedTouches.length) return;
             const dx = e.changedTouches[0].clientX - swipeStart.x;
             const dy = e.changedTouches[0].clientY - swipeStart.y;
             swipeStart = null;
@@ -602,12 +629,28 @@
         container.appendChild(box);
     }
 
+    let resizeTimer = null;
+    let resizeBound = false;
+
+    function handleViewportResize() {
+        if (!state.pdfDoc) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            resizeTimer = null;
+            if (state.pdfDoc) void renderPages();
+        }, 180);
+    }
+
     async function open(article) {
         state.article = article;
         const container = getContainer();
         if (!container) return;
         container.hidden = false;
         container.style.display = 'flex';
+        if (!resizeBound && typeof globalThis.addEventListener === 'function') {
+            globalThis.addEventListener('resize', handleViewportResize);
+            resizeBound = true;
+        }
 
         const sha256 = article?.pdfMeta?.sha256;
         const store = getAssetsStore();
@@ -625,6 +668,12 @@
     }
 
     function close() {
+        clearTimeout(resizeTimer);
+        resizeTimer = null;
+        if (resizeBound && typeof globalThis.removeEventListener === 'function') {
+            globalThis.removeEventListener('resize', handleViewportResize);
+            resizeBound = false;
+        }
         state.renderToken += 1;
         state.article = null;
         state.pdfDoc = null;
@@ -671,13 +720,8 @@
         container.querySelectorAll('.pdf-annotation-layer').forEach(layer => {
             layer.classList.toggle('is-draw-active', state.toolMode !== 'select');
         });
-        container.querySelectorAll('.pdf-toolbar button').forEach(btn => {
-            const isSel = btn.textContent === '選択' && state.toolMode === 'select';
-            const isModal = btn.textContent.includes('矩形登録') && state.toolMode === 'draw-modal';
-            const isPend = btn.textContent.includes('仮マーク') && state.toolMode === 'draw-pending';
-            if (btn.textContent === '選択' || btn.textContent.includes('矩形登録') || btn.textContent.includes('仮マーク')) {
-                btn.classList.toggle('is-active', isSel || isModal || isPend);
-            }
+        container.querySelectorAll('.pdf-toolbar button[data-pdf-tool]').forEach(btn => {
+            btn.classList.toggle('is-active', btn.dataset.pdfTool === state.toolMode);
         });
     }
 
@@ -718,6 +762,7 @@
         resolvePdfPageAnnotations,
         classifyPointerInteraction,
         relinkPdfMetadata,
+        computeFitScale,
         inspectPdfBuffer,
         open,
         close,

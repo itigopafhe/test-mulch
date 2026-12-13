@@ -255,3 +255,29 @@ test('storage sha256Fallback matches RFC 6234 and localAssetsStore falls back to
     const bytes = new Uint8Array(await loaded.blob.arrayBuffer());
     assert.deepEqual(Array.from(bytes), [37, 80, 68, 70]);
 });
+
+test('computeFitScale fits PDF page inside both stage width and height for 1-page and 2-page spread', () => {
+    // Tall portrait PDF (600x900) inside wide/short stage (800x416 -> availW=784, availH=400):
+    // heightScale = 400 / 900 = 0.4444..., widthScale = 784 / 600 = 1.306...
+    const heightLimited = pdfViewer.computeFitScale(800, 416, 600, 900, 1);
+    assert.ok(Math.abs(heightLimited - (400 / 900)) < 1e-6);
+
+    // Wide page inside narrow mobile portrait stage (376x600 -> availW=360, availH=584):
+    // widthScale = 360 / 600 = 0.6, heightScale = 584 / 400 = 1.46
+    const widthLimited = pdfViewer.computeFitScale(376, 600, 600, 400, 1);
+    assert.ok(Math.abs(widthLimited - 0.6) < 1e-6);
+
+    // 2-page spread splits horizontal width across 2 pages (availW=828 -> targetW=400, pageWidth=500 -> 0.8)
+    const spreadScale = pdfViewer.computeFitScale(828, 900, 500, 700, 2);
+    assert.ok(Math.abs(spreadScale - 0.8) < 1e-6);
+});
+
+test('pdf-viewer toolbar uses two explicit rows, Japanese label 単語登録, and zero crayon emojis', () => {
+    const js = fs.readFileSync(path.join(__dirname, '..', 'pdf-viewer.js'), 'utf8');
+    assert.match(js, /pdf-toolbar-row--primary/);
+    assert.match(js, /pdf-toolbar-row--tools/);
+    assert.match(js, /\['draw-modal',\s*'単語登録'\]/);
+    assert.match(js, /\['draw-pending',\s*'仮マーク'\]/);
+    assert.doesNotMatch(js, /矩形登録/);
+    assert.doesNotMatch(js, /🖍/);
+});
