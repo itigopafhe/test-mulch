@@ -20,6 +20,19 @@ function generateUuid() {
     return `ext-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function normalizeTags(raw) {
+    const parts = Array.isArray(raw) ? raw : String(raw || '').split(/[,、]/);
+    const seen = new Set();
+    const out = [];
+    parts.forEach(part => {
+        const tag = String(part || '').trim();
+        if (!tag || seen.has(tag)) return;
+        seen.add(tag);
+        out.push(tag);
+    });
+    return out;
+}
+
 async function readPages() {
     const res = await chrome.storage.local.get([PAGES_KEY]);
     return (res && res[PAGES_KEY] && typeof res[PAGES_KEY] === 'object') ? res[PAGES_KEY] : {};
@@ -62,16 +75,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             const { urlKey, page } = ensurePageRecord(pages, payload, now);
             if (!urlKey || !page) return { ok: false, error: 'Invalid URL' };
             const meaning = String(payload.meaning || '').trim();
+            const wordText = String(payload.word || '').trim();
             const word = {
                 uuid: generateUuid(),
-                word: String(payload.word || '').trim(),
-                surfaceText: String(payload.surfaceText || payload.word || '').trim(),
+                word: wordText,
+                surfaceText: String(payload.surfaceText || wordText).trim(),
                 meaning,
                 partOfSpeech: String(payload.partOfSpeech || ''),
-                tags: Array.isArray(payload.tags) ? payload.tags : [],
+                tags: normalizeTags(payload.tags),
                 memo: String(payload.memo || ''),
                 context: String(payload.context || ''),
                 status: payload.status === 'pending' && !meaning ? 'pending' : (meaning ? 'registered' : 'pending'),
+                memorized: Boolean(payload.memorized),
                 createdAt: now,
                 updatedAt: now
             };
@@ -96,12 +111,35 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             const now = Date.now();
             const meaning = String(payload.meaning || '').trim();
             target.word = String(payload.word || target.word).trim();
-            target.surfaceText = target.word;
+            target.surfaceText = String(payload.surfaceText || target.surfaceText || target.word).trim();
             target.meaning = meaning;
             target.partOfSpeech = String(payload.partOfSpeech || '');
+            target.tags = normalizeTags(payload.tags);
             target.memo = String(payload.memo || '');
             target.context = String(payload.context || '');
             target.status = meaning ? 'registered' : 'pending';
+            if (typeof payload.memorized === 'boolean') {
+                target.memorized = payload.memorized;
+            }
+            target.updatedAt = now;
+            page.synced = false;
+            page.updatedAt = now;
+            await writePages(pages);
+            return { ok: true, word: target, page };
+        })().then(sendResponse);
+        return true;
+    }
+
+    if (message.type === 'TOGGLE_MEMORIZED') {
+        (async () => {
+            const urlKey = normalizeUrl(message.url);
+            const pages = await readPages();
+            const page = urlKey ? pages[urlKey] : null;
+            if (!page || !Array.isArray(page.words)) return { ok: false };
+            const target = page.words.find(w => w.uuid === message.uuid);
+            if (!target) return { ok: false };
+            const now = Date.now();
+            target.memorized = Boolean(message.memorized);
             target.updatedAt = now;
             page.synced = false;
             page.updatedAt = now;

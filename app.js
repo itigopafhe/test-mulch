@@ -2930,6 +2930,70 @@ function handleReaderKeydown(event) {
     jumpToResult(target.dataset.questionId, 'question', Number.isInteger(sourceIndex) ? sourceIndex : null);
 }
 
+function flashTemporaryReaderElement(element, className = 'temporary-reader-highlight') {
+    if (!element) return false;
+    element.classList.add(className);
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => element.classList.remove(className), 2500);
+    return true;
+}
+
+async function jumpToItemInReader(id, type = 'word', sourceIndex = null) {
+    if (!currentArticle) return;
+    const isNote = type === 'note';
+    const collection = isNote ? (currentArticle.notes || []) : (currentArticle.words || []);
+    const resolvedIndex = resolveArticleCollectionIndex(collection, id, sourceIndex);
+    const item = resolvedIndex >= 0 ? collection[resolvedIndex] : null;
+    if (!item) return;
+
+    const sidePanel = document.getElementById('side-panel');
+    if (window.innerWidth < 768) {
+        sidePanel?.classList.remove('is-open');
+    }
+
+    if (currentArticle.renderMode === 'pdf' && item.anchor?.page && window.SmartReaderPdfViewer?.jumpToAnchor) {
+        await window.SmartReaderPdfViewer.jumpToAnchor(Number(item.anchor.page), item.id, isNote ? 'note' : 'word');
+        return;
+    }
+
+    if (item.chapterId !== undefined && item.chapterId !== null && hasStoredChapters(currentArticle)
+        && typeof switchToChapter === 'function' && String(item.chapterId) !== String(getCurrentChapterId())) {
+        await switchToChapter(item.chapterId);
+    }
+
+    const display = document.getElementById('text-display');
+    if (!isNote) {
+        const paragraphs = getReaderParagraphs(getCurrentChapterContent());
+        const anchor = item.anchor && typeof item.anchor === 'object'
+            ? { ...item.anchor, selectedText: item.anchor.selectedText || item.surfaceText || item.word }
+            : { selectedText: item.surfaceText || item.word };
+        const resolution = findAnchorInParagraphs(paragraphs, anchor, item.context);
+        if (resolution && flashReaderAnchor(resolution, item)) return;
+
+        const target = display
+            ? Array.from(display.querySelectorAll('.word-highlight')).find(element =>
+                (hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id)) ||
+                Number.parseInt(element.dataset.wordIndex, 10) === resolvedIndex)
+            : null;
+        if (flashTemporaryReaderElement(target)) return;
+    } else {
+        const target = display
+            ? Array.from(display.querySelectorAll('.note-highlight')).find(element =>
+                hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id))
+            : null;
+        if (flashTemporaryReaderElement(target)) return;
+
+        const paragraphs = getReaderParagraphs(getCurrentChapterContent());
+        const resolution = findAnchorInParagraphs(paragraphs, { selectedText: item.originalText }, item.originalText);
+        const paragraph = resolution && display
+            ? display.querySelector(`p[data-paragraph-index="${resolution.paragraphIndex}"]`)
+            : null;
+        if (flashTemporaryReaderElement(paragraph, 'temporary-reader-anchor')) return;
+    }
+
+    showSmartReaderToast('本文中で該当箇所が見つかりませんでした');
+}
+
 function jumpToResult(id, type, sourceIndex = null) {
     const tab = type === 'word' ? 'words' : type === 'note' ? 'notes' : type === 'question' ? 'questions' : null;
     if (!tab) return;
@@ -3309,7 +3373,7 @@ function renderList(type, filter = '') {
                 : highlight(item.meaning);
             const pdfJumpBtn = currentArticle.renderMode === 'pdf' && item.anchor?.page
                 ? `<button onclick="event.stopPropagation(); window.SmartReaderPdfViewer?.jumpToAnchor?.(${Number(item.anchor.page)}, ${itemIdArgument}, 'word')">p.${Number(item.anchor.page)}</button>`
-                : '';
+                : `<button type="button" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'word', ${sourceIndex})">場所</button>`;
             card.innerHTML = `
                 <div class="word-row">
                     <div class="word-left">
@@ -3329,7 +3393,7 @@ function renderList(type, filter = '') {
                 <div class="block-english">${highlight(item.originalText)}</div>
                 <hr class="note-divider"><div class="block-memo">${highlight(item.translation)}</div>
                 ${item.extra ? `<div class="block-extra">💡 ${highlight(item.extra)}</div>` : ''}
-                <div class="note-footer"><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button onclick="deleteListItem(${itemIdArgument}, 'notes', ${sourceIndex})">消</button></div>`;
+                <div class="note-footer"><button type="button" onclick="event.stopPropagation(); void jumpToItemInReader(${itemIdArgument}, 'note', ${sourceIndex})">場所</button><button onclick="editItem(${itemIdArgument}, 'note', ${sourceIndex})">編</button><button onclick="deleteListItem(${itemIdArgument}, 'notes', ${sourceIndex})">消</button></div>`;
         } else {
             renderQuestionCard(card, item, sourceIndex, filter);
         }

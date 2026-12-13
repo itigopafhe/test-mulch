@@ -506,6 +506,9 @@
                     existingWord.memo = String(rawWord.memo || '');
                     existingWord.context = String(rawWord.context || '');
                     existingWord.status = rawWord.status === 'pending' ? 'pending' : 'registered';
+                    if (typeof rawWord.memorized === 'boolean') {
+                        existingWord.memorized = rawWord.memorized;
+                    }
                     existingWord.updatedAt = incomingUpdatedAt;
                     mergedWords += 1;
                 }
@@ -524,7 +527,7 @@
                 memo: String(rawWord.memo || ''),
                 context: String(rawWord.context || ''),
                 status,
-                memorized: false,
+                memorized: Boolean(rawWord.memorized),
                 createdAt: Number.isFinite(Number(rawWord.createdAt)) ? Number(rawWord.createdAt) : now,
                 updatedAt: incomingUpdatedAt
             };

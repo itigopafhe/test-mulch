@@ -298,10 +298,11 @@
                     margin: 0;
                 }
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .action-group button {
-                    min-width: 38px;
+                    min-width: 34px;
                     min-height: 40px;
                     padding: 3px 6px;
                     font-size: .76rem;
+                    white-space: nowrap;
                 }
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .memo-row,
                 #side-panel:not(.folder-panel-mode) #panel-content .note-card.compact-card > .article-vocabulary-memo,

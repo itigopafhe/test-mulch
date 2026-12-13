@@ -108,3 +108,58 @@ test('site offers Chrome extension ZIP download, setup guide in settings hub, an
     const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     assert.match(indexHtml, /openExtensionGuide/);
 });
+
+test('mergeExternalArticlePayload preserves and updates memorized safely', () => {
+    const library = [];
+    storage.mergeExternalArticlePayload(library, {
+        url: 'https://example.com/news/memorized',
+        title: 'Memorized Sync',
+        words: [
+            { uuid: 'w-mem-1', word: 'candid', meaning: '率直な', memorized: true, updatedAt: 1000 },
+            { uuid: 'w-mem-2', word: 'lucid', meaning: '明快な', updatedAt: 1000 }
+        ]
+    }, 1000);
+
+    assert.equal(library[0].words[0].memorized, true);
+    assert.equal(library[0].words[1].memorized, false);
+
+    // Updating a word without memorized field preserves existing memorized: true
+    storage.mergeExternalArticlePayload(library, {
+        url: 'https://example.com/news/memorized',
+        words: [
+            { uuid: 'w-mem-1', word: 'candid', meaning: '素直な', updatedAt: 2000 },
+            { uuid: 'w-mem-2', word: 'lucid', meaning: '明快な', memorized: true, updatedAt: 2000 }
+        ]
+    }, 2000);
+
+    assert.equal(library[0].words[0].meaning, '素直な');
+    assert.equal(library[0].words[0].memorized, true);
+    assert.equal(library[0].words[1].memorized, true);
+});
+
+test('extension and companion userscript include compact card features and site includes 場所 button', () => {
+    const root = path.join(__dirname, '..');
+    const bgJs = fs.readFileSync(path.join(root, 'extension', 'background.js'), 'utf8');
+    const extContent = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
+    const userscript = fs.readFileSync(path.join(root, 'downloads', 'smart-reader-companion.user.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(bgJs, /TOGGLE_MEMORIZED/);
+
+    [extContent, userscript].forEach(source => {
+        assert.match(source, /speechSynthesis/);
+        assert.match(source, /sr-hide-memorized/);
+        assert.match(source, /sr-save-next/);
+        assert.match(source, /sr-surface/);
+        assert.match(source, /sr-tags/);
+        assert.match(source, /preposition/);
+        assert.match(source, /conjunction/);
+        assert.match(source, /other/);
+        assert.match(source, /type = 'checkbox'|check\.type = 'checkbox'/);
+    });
+
+    assert.match(extContent, /TOGGLE_MEMORIZED/);
+    assert.match(appJs, /function jumpToItemInReader/);
+    assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'word'/);
+    assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'note'/);
+});
