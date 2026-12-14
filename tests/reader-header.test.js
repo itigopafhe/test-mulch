@@ -15,7 +15,8 @@ test('breadcrumb uses the article location, preserves IDs and handles broken/cyc
 test('breadcrumb renders safe text and working folder navigation, and hides outside Reader', () => {
     const classes = new Set(); const calls = [];
     const nav = { hidden:true, replaceChildren(list) { this.list = list; } };
-    const doc = { getElementById:() => nav,
+    const mobileTitle = { textContent:'', title:'' };
+    const doc = { getElementById: id => (id === 'reader-mobile-title' ? mobileTitle : id === 'reader-breadcrumbs' ? nav : null),
         querySelector:() => ({ classList:{ add:c => classes.add(c), remove:c => classes.delete(c) } }),
         createElement:tag => ({ tag, children:[], attrs:{}, appendChild(child) { this.children.push(child); },
             setAttribute(k,v) { this.attrs[k] = v; }, addEventListener(event,fn) { this[event] = fn; } }) };
@@ -23,6 +24,7 @@ test('breadcrumb renders safe text and working folder navigation, and hides outs
         [{ id:'folder', name:'Folder', type:'folder' }], id => calls.push(id));
     assert.equal(nav.hidden, false);
     assert.ok(classes.has('reader-header'));
+    assert.equal(mobileTitle.textContent, '<img onerror=alert(1)>');
     const labels = nav.list.children.map(li => li.children[0]);
     labels[0].click(); labels[1].click();
     assert.deepEqual(calls, [null,'folder']);

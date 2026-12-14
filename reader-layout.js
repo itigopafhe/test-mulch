@@ -49,7 +49,9 @@
         if (mobileBtn) {
             mobileBtn.classList.toggle('is-active', next);
             mobileBtn.setAttribute('aria-pressed', String(next));
-            mobileBtn.textContent = next ? '通常表示' : '全画面';
+            const labelEl = mobileBtn.querySelector?.('.quickbar-label');
+            if (labelEl) labelEl.textContent = next ? '解除' : '全画面';
+            else mobileBtn.textContent = next ? '通常表示' : '全画面';
         }
         const desktopBtn = document.getElementById('reader-fullscreen-toggle-btn');
         if (desktopBtn) {

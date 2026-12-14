@@ -203,30 +203,92 @@ test('Phase 6 supports sentence-level pause/resume, prev/next navigation, and pl
         spoken.at(-1).onend();
         assert.equal(chinese.getPlaybackState().status, 'idle');
         assert.equal(chinese.getPlaybackState().currentIndex, -1);
+
+        // Mid-sentence continuous playback speaks from selected offset first, then full subsequent sentences
+        const midSelection = {
+            rangeCount: 1,
+            isCollapsed: false,
+            getRangeAt: () => ({ startContainer: textNode, startOffset: 23 }),
+            toString: () => 'sentence'
+        };
+        const target = chinese.findSelectionSpeechTarget(display, midSelection);
+        assert.equal(target.sentenceIndex, 1);
+        assert.ok(target.offsetInSentence > 0);
+        assert.equal(chinese.playFromSelection(display, target), true);
+        assert.equal(spoken.at(-1).text, 'sentence.');
+        spoken.at(-1).onend();
+        assert.equal(spoken.at(-1).text, 'Third sentence.');
+        spoken.at(-1).onend();
+        assert.equal(chinese.getPlaybackState().status, 'idle');
+
+        // Seekbar navigation when idle and while playing
+        assert.equal(chinese.seekToSentence(display, 3), true);
+        assert.equal(chinese.getPlaybackState().currentIndex, 2);
+        assert.equal(chinese.getPlaybackState().status, 'idle');
+
+        assert.equal(chinese.playAllSentences(display, 0), true);
+        assert.equal(chinese.seekToSentence(display, 2), true);
+        assert.equal(chinese.getPlaybackState().currentIndex, 1);
+        assert.equal(spoken.at(-1).text, 'Second sentence.');
     });
 });
 
-test('Phase 6 collapsible audio bar, seekbar slot, selection popover, and CSS tokens are wired cleanly', () => {
+test('Phase 6 collapsible audio bar, seekbar slot, selection popover, mobile header, and quickbar are wired cleanly', () => {
     const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
     const app = fs.readFileSync(require.resolve('../app.js'), 'utf8');
     const css = fs.readFileSync(require.resolve('../reader-layout.css'), 'utf8');
 
+    // Collapsible audio bar & range seekbar
     assert.match(html, /class="reader-audio-progress-slot"/);
+    assert.match(html, /<input type="range" id="reader-audio-seekbar"/);
     assert.match(html, /id="reader-audio-play-btn"/);
     assert.match(html, /id="reader-audio-prev-btn"/);
     assert.match(html, /id="reader-audio-next-btn"/);
     assert.match(html, /id="reader-audio-collapse-btn"/);
+    assert.match(html, /polyline points="18 15 12 9 6 15"/);
     assert.match(html, /id="reader-audio-settings-popover"/);
-    assert.match(html, /id="reader-selection-popover"/);
-    assert.match(html, /id="reader-selection-play-btn"/);
+    assert.doesNotMatch(html, /class="reader-audio-rate-label"/);
     assert.doesNotMatch(html, /■ 停止/);
     assert.doesNotMatch(html, /id="chinese-selection-audio"/);
 
+    // 4-item selection pill ("再生 | 連続 | 追加 | 仮")
+    assert.match(html, /id="reader-selection-popover"/);
+    assert.match(html, /id="reader-selection-speak-btn"[\s\S]*?>再生</);
+    assert.match(html, /id="reader-selection-play-btn"[\s\S]*?>連続</);
+    assert.match(html, /id="reader-selection-add-btn"[\s\S]*?>追加</);
+    assert.match(html, /id="reader-selection-mark-btn"[\s\S]*?>仮</);
+
+    // Mobile 1-row topbar with 3 right buttons & 2-item overflow menu
+    assert.match(html, /id="reader-mobile-back-btn"/);
+    assert.match(html, /id="reader-mobile-title"/);
+    assert.match(html, /id="reader-mobile-search-toggle"/);
+    assert.match(html, /id="reader-mobile-audio-toggle"/);
+    assert.match(html, /id="reader-mobile-more-btn"/);
+    const moreMenuMatch = html.match(/id="reader-mobile-more-menu"[\s\S]*?<\/div>\s*<\/div>/);
+    assert.ok(moreMenuMatch);
+    assert.match(moreMenuMatch[0], /記事を編集/);
+    assert.match(moreMenuMatch[0], /元記事を開く/);
+    assert.doesNotMatch(moreMenuMatch[0], /問題/);
+
+    // Bottom quickbar: 4 nav buttons + divider + brown Add button + bookmark popover, no standalone 仮 button
+    const quickbarMatch = html.match(/id="mobile-reader-quickbar"[\s\S]*?<\/nav>/);
+    assert.ok(quickbarMatch);
+    assert.match(html, /id="mobile-bookmark-popover"/);
+    assert.match(quickbarMatch[0], /class="quickbar-nav-group"/);
+    assert.match(quickbarMatch[0], /class="quickbar-divider"/);
+    assert.match(quickbarMatch[0], /id="mobile-quick-add-btn"/);
+    assert.doesNotMatch(quickbarMatch[0], /quickAddPendingMarker/);
+
     assert.match(app, /audioBarCollapsed:\s*false/);
     assert.match(app, /function toggleReaderAudioBarCollapsed\(\)/);
+    assert.match(app, /function toggleReaderSearchBar\(/);
+    assert.match(app, /function toggleReaderAudioPanel\(/);
+    assert.match(app, /function toggleMobileBookmarkPopover\(/);
+    assert.match(app, /function playReaderSelectionOnce\(\)/);
     assert.match(app, /function playReaderFromSelection\(\)/);
 
     assert.match(css, /#reader-wrapper #chinese-reader-options\.reader-audio-bar[\s\S]*var\(--sr-surface-subtle,\s*#faf7f2\)/);
     assert.match(css, /\.reader-audio-bar\.is-collapsed \.reader-audio-progress-slot/);
     assert.match(css, /\.reader-selection-popover\s*\{[\s\S]*var\(--sr-surface,\s*#ffffff\)/);
+    assert.match(css, /\.reader-audio-seekbar/);
 });

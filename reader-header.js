@@ -49,6 +49,12 @@
         });
         nav.replaceChildren(list);
         nav.hidden = false;
+        const mobileTitle = doc.getElementById('reader-mobile-title');
+        if (mobileTitle) {
+            const titleText = String(article?.name || '無題');
+            mobileTitle.textContent = titleText;
+            mobileTitle.title = titleText;
+        }
         doc.querySelector('.app-header')?.classList.add('reader-header');
     }
 

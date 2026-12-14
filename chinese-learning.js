@@ -40,6 +40,7 @@
 
     let sequenceToken = 0;
     let speechRate = 0.85;
+    let isSeeking = false;
     const sentenceRecords = new WeakMap();
     const buttonRecords = new WeakMap();
     const playbackState = {
@@ -50,8 +51,8 @@
         paused: false
     };
 
-    const PLAY_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
-    const PAUSE_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+    const PLAY_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    const PAUSE_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 
     function formatSpeechRate(rate) {
         const num = Number(rate);
@@ -63,13 +64,36 @@
         return { ...playbackState };
     }
 
+    function computeSeekPercent(currentNum, total) {
+        if (total <= 0) return 0;
+        if (total === 1) return playbackState.currentIndex >= 0 ? 100 : 0;
+        const clamped = Math.max(1, Math.min(total, currentNum));
+        return Math.round(((clamped - 1) / (total - 1)) * 100);
+    }
+
+    function syncBodyAudioState() {
+        if (typeof document === 'undefined' || !document.body?.classList) return;
+        const isPlaying = playbackState.status === 'playing';
+        document.body.classList.toggle('reader-audio-playing', isPlaying);
+        if (isPlaying) {
+            document.body.classList.add('reader-audio-open');
+        }
+        const mobileAudioBtn = document.getElementById('reader-mobile-audio-toggle');
+        if (mobileAudioBtn) {
+            const openOrPlaying = document.body.classList.contains('reader-audio-open') || isPlaying;
+            mobileAudioBtn.classList.toggle('is-active', openOrPlaying);
+            mobileAudioBtn.setAttribute('aria-expanded', openOrPlaying ? 'true' : 'false');
+        }
+    }
+
     function syncAudioBarUi() {
         if (typeof document === 'undefined') return;
         const total = Math.max(0, Number(playbackState.totalSentences) || 0);
-        const current = playbackState.currentIndex >= 0 && total > 0
+        const activeSentenceNum = playbackState.currentIndex >= 0 && total > 0
             ? Math.min(total, playbackState.currentIndex + 1)
             : 0;
-        const pct = total > 0 && current > 0 ? Math.round((current / total) * 100) : 0;
+        const seekDisplayNum = activeSentenceNum > 0 ? activeSentenceNum : (total > 0 ? 1 : 0);
+        const pct = playbackState.currentIndex >= 0 ? computeSeekPercent(seekDisplayNum, total) : 0;
         const isPlaying = playbackState.status === 'playing';
         const isPaused = playbackState.status === 'paused';
 
@@ -84,16 +108,23 @@
             if (icon) icon.innerHTML = isPlaying ? PAUSE_ICON_SVG : PLAY_ICON_SVG;
         }
 
-        const slot = document.querySelector('#chinese-reader-options .reader-audio-progress-slot');
-        if (slot) {
-            slot.setAttribute('aria-valuemax', String(total));
-            slot.setAttribute('aria-valuenow', String(current));
+        if (!isSeeking) {
+            const seekbar = document.getElementById('reader-audio-seekbar');
+            if (seekbar) {
+                seekbar.min = '1';
+                seekbar.max = String(Math.max(1, total));
+                seekbar.value = String(Math.max(1, seekDisplayNum));
+                seekbar.disabled = total === 0;
+                seekbar.style?.setProperty?.('--seek-pct', `${pct}%`);
+            }
+            const progressText = document.getElementById('reader-audio-progress-text');
+            if (progressText) progressText.textContent = `${total > 0 ? Math.max(1, activeSentenceNum) : 0} / ${total} 文`;
         }
-        const fill = document.getElementById('reader-audio-progress-fill');
-        if (fill) fill.style.width = `${pct}%`;
 
-        const progressText = document.getElementById('reader-audio-progress-text');
-        if (progressText) progressText.textContent = `${current} / ${total} 文`;
+        const footerSentences = document.getElementById('reader-footer-sentence-count');
+        if (footerSentences) {
+            footerSentences.textContent = total > 0 ? `${total}文` : '';
+        }
 
         const rateBadge = document.getElementById('reader-audio-rate-badge');
         if (rateBadge) rateBadge.textContent = formatSpeechRate(speechRate);
@@ -103,6 +134,42 @@
         if (prevBtn) prevBtn.disabled = total === 0;
         if (nextBtn) nextBtn.disabled = total === 0;
         if (playBtn) playBtn.disabled = total === 0 || !hasReaderSpeech();
+        syncBodyAudioState();
+    }
+
+    function previewSeekSentence(value) {
+        isSeeking = true;
+        if (typeof document === 'undefined') return;
+        const total = Math.max(0, Number(playbackState.totalSentences) || 0);
+        const num = total > 0 ? Math.max(1, Math.min(total, Number.parseInt(value, 10) || 1)) : 0;
+        const progressText = document.getElementById('reader-audio-progress-text');
+        if (progressText) progressText.textContent = `${num} / ${total} 文`;
+        const seekbar = document.getElementById('reader-audio-seekbar');
+        if (seekbar) {
+            const pct = total > 1 ? Math.round(((num - 1) / (total - 1)) * 100) : (total === 1 ? 100 : 0);
+            seekbar.style?.setProperty?.('--seek-pct', `${pct}%`);
+        }
+    }
+
+    function seekToSentence(display, value) {
+        isSeeking = false;
+        const targetDisplay = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        const records = targetDisplay ? (sentenceRecords.get(targetDisplay) || []) : [];
+        if (!records.length) {
+            syncAudioBarUi();
+            return false;
+        }
+        const targetIdx = Math.max(0, Math.min(records.length - 1, (Number.parseInt(value, 10) || 1) - 1));
+        const record = records[targetIdx];
+        (record.parts[0] || record.paragraph)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        if (playbackState.status === 'playing') {
+            return playAllSentences(targetDisplay, targetIdx, 0);
+        }
+        playbackState.display = targetDisplay;
+        playbackState.totalSentences = records.length;
+        playbackState.currentIndex = targetIdx;
+        syncAudioBarUi();
+        return true;
     }
 
     function setSpeechRate(value) {
@@ -118,6 +185,7 @@
     }
     function stopSentenceAudio() {
         sequenceToken++;
+        isSeeking = false;
         if (activeSpeech) {
             const previous = activeSpeech;
             activeSpeech = null;
@@ -168,7 +236,7 @@
         if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
         audioStatus(''); return speakSentence(text,button);
     }
-    function playAllSentences(display, startIndex = 0) {
+    function playAllSentences(display, startIndex = 0, firstSentenceOffset = 0) {
         const targetDisplay = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
         const records = targetDisplay ? (sentenceRecords.get(targetDisplay) || []) : [];
         stopSentenceAudio();
@@ -180,6 +248,7 @@
         }
         const rawStart = Number.parseInt(startIndex, 10);
         const start = Number.isFinite(rawStart) ? Math.max(0, Math.min(records.length - 1, rawStart)) : 0;
+        const safeOffset = Math.max(0, Number.parseInt(firstSentenceOffset, 10) || 0);
         const token = sequenceToken;
         let index = start;
         playbackState.status = 'playing';
@@ -200,7 +269,12 @@
             playbackState.currentIndex = recordIndex;
             syncAudioBarUi();
             (record.parts[0] || record.paragraph)?.scrollIntoView?.({ block:'nearest', behavior:'smooth' });
-            const started = speakSentence(record.text, record.button, next);
+            let textToSpeak = String(record.text || '');
+            if (recordIndex === start && safeOffset > 0 && safeOffset < textToSpeak.length) {
+                const sliced = textToSpeak.slice(safeOffset).trim();
+                if (sliced) textToSpeak = sliced;
+            }
+            const started = speakSentence(textToSpeak, record.button, next);
             if (!started) {
                 playbackState.status = 'idle';
                 playbackState.paused = false;
@@ -237,50 +311,50 @@
             return true;
         }
         if (playbackState.status === 'paused' && playbackState.currentIndex >= 0) {
-            return playAllSentences(target, playbackState.currentIndex);
+            return playAllSentences(target, playbackState.currentIndex, 0);
         }
-        return playAllSentences(target, Math.max(0, playbackState.currentIndex));
+        return playAllSentences(target, Math.max(0, playbackState.currentIndex), 0);
     }
     function playPrevSentence(display) {
         const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
         const records = target ? (sentenceRecords.get(target) || []) : [];
         if (!records.length) return false;
         const idx = playbackState.currentIndex <= 0 ? 0 : playbackState.currentIndex - 1;
-        return playAllSentences(target, idx);
+        return playAllSentences(target, idx, 0);
     }
     function playNextSentence(display) {
         const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
         const records = target ? (sentenceRecords.get(target) || []) : [];
         if (!records.length) return false;
         const idx = playbackState.currentIndex < 0 ? 0 : Math.min(records.length - 1, playbackState.currentIndex + 1);
-        return playAllSentences(target, idx);
+        return playAllSentences(target, idx, 0);
     }
-    function findSentenceIndexFromSelection(display, selectionOverride = null) {
-        if (!display) return -1;
+    function findSelectionSpeechTarget(display, selectionOverride = null) {
+        const empty = { sentenceIndex: -1, offsetInSentence: 0, selectedText: '' };
+        if (!display) return empty;
         const records = sentenceRecords.get(display) || [];
-        if (!records.length) return -1;
+        if (!records.length) return empty;
         const doc = display.ownerDocument;
         const selection = selectionOverride
             || doc?.defaultView?.getSelection?.()
             || (typeof window !== 'undefined' ? window.getSelection?.() : null);
-        if (!selection) return -1;
+        if (!selection) return empty;
         const range = selection.rangeCount ? selection.getRangeAt(0) : null;
         const startNode = range?.startContainer || selection.anchorNode;
         const startOffset = range ? (Number(range.startOffset) || 0) : (Number(selection.anchorOffset) || 0);
-        if (!startNode) return -1;
+        const selectedStr = String(selection.toString?.() || '').trim();
+        if (!startNode) return empty;
 
         const hasContains = typeof display.contains === 'function';
-        if (hasContains && !display.contains(startNode)) return -1;
+        if (hasContains && !display.contains(startNode)) return empty;
 
-        // 1. Direct match inside decorated Chinese ruby character spans
+        // 1. Find enclosing paragraph record group
+        const startEl = startNode.nodeType === 1 ? startNode : startNode.parentElement;
         const partOwner = records.find(rec => Array.isArray(rec.parts) && rec.parts.some(part =>
             part === startNode || part?.contains?.(startNode) || startNode?.parentElement === part
         ));
-        if (partOwner && Number.isInteger(partOwner.sentenceIndex)) return partOwner.sentenceIndex;
-
-        // 2. Find enclosing paragraph record group
-        const startEl = startNode.nodeType === 1 ? startNode : startNode.parentElement;
         const matchedParagraph = startEl?.closest?.('p[data-paragraph-index]')
+            || partOwner?.paragraph
             || records.find(rec => rec.paragraph && (
                 rec.paragraph === startNode
                 || rec.paragraph?.contains?.(startNode)
@@ -289,9 +363,6 @@
         const paraSentences = matchedParagraph ? (sentenceRecords.get(matchedParagraph) || []) : [];
 
         if (matchedParagraph && paraSentences.length > 0) {
-            if (paraSentences.length === 1 && Number.isInteger(paraSentences[0].sentenceIndex)) {
-                return paraSentences[0].sentenceIndex;
-            }
             let charOffset = -1;
             if (doc && typeof doc.createTreeWalker === 'function') {
                 const walker = doc.createTreeWalker(matchedParagraph, 4);
@@ -300,7 +371,7 @@
                     const node = walker.currentNode;
                     if (node?.parentElement?.closest?.('button, .reader-sentence-controls')) continue;
                     const len = String(node?.nodeValue ?? '').length;
-                    if (node === startNode) {
+                    if (node === startNode || node === startEl) {
                         charOffset = running + Math.min(startOffset, len);
                         break;
                     }
@@ -311,28 +382,78 @@
                 const hit = paraSentences.find(s => charOffset >= Number(s.start || 0) && charOffset < Number(s.end || 0))
                     || paraSentences.find(s => charOffset <= Number(s.end || 0))
                     || paraSentences[paraSentences.length - 1];
-                if (hit && Number.isInteger(hit.sentenceIndex)) return hit.sentenceIndex;
+                if (hit && Number.isInteger(hit.sentenceIndex)) {
+                    return {
+                        sentenceIndex: hit.sentenceIndex,
+                        offsetInSentence: Math.max(0, charOffset - Number(hit.start || 0)),
+                        selectedText: selectedStr
+                    };
+                }
             }
-            const selectedStr = String(selection.toString?.() || '').trim();
+            if (partOwner && Number.isInteger(partOwner.sentenceIndex)) {
+                const subIdx = selectedStr ? String(partOwner.text || '').indexOf(selectedStr) : -1;
+                return {
+                    sentenceIndex: partOwner.sentenceIndex,
+                    offsetInSentence: subIdx >= 0 ? subIdx : 0,
+                    selectedText: selectedStr
+                };
+            }
             if (selectedStr) {
                 const textHit = paraSentences.find(s => String(s.text || '').includes(selectedStr));
-                if (textHit && Number.isInteger(textHit.sentenceIndex)) return textHit.sentenceIndex;
+                if (textHit && Number.isInteger(textHit.sentenceIndex)) {
+                    const subIdx = String(textHit.text || '').indexOf(selectedStr);
+                    return {
+                        sentenceIndex: textHit.sentenceIndex,
+                        offsetInSentence: subIdx >= 0 ? subIdx : 0,
+                        selectedText: selectedStr
+                    };
+                }
             }
-            if (Number.isInteger(paraSentences[0].sentenceIndex)) return paraSentences[0].sentenceIndex;
+            if (Number.isInteger(paraSentences[0].sentenceIndex)) {
+                return { sentenceIndex: paraSentences[0].sentenceIndex, offsetInSentence: 0, selectedText: selectedStr };
+            }
         }
 
-        const selectedStr = String(selection.toString?.() || '').trim();
+        if (partOwner && Number.isInteger(partOwner.sentenceIndex)) {
+            const subIdx = selectedStr ? String(partOwner.text || '').indexOf(selectedStr) : -1;
+            return {
+                sentenceIndex: partOwner.sentenceIndex,
+                offsetInSentence: subIdx >= 0 ? subIdx : 0,
+                selectedText: selectedStr
+            };
+        }
+
         if (selectedStr) {
             const globalHit = records.find(r => String(r.text || '').includes(selectedStr));
-            if (globalHit && Number.isInteger(globalHit.sentenceIndex)) return globalHit.sentenceIndex;
+            if (globalHit && Number.isInteger(globalHit.sentenceIndex)) {
+                const subIdx = String(globalHit.text || '').indexOf(selectedStr);
+                return {
+                    sentenceIndex: globalHit.sentenceIndex,
+                    offsetInSentence: subIdx >= 0 ? subIdx : 0,
+                    selectedText: selectedStr
+                };
+            }
         }
-        return -1;
+        return empty;
     }
-    function playFromSelection(display, fallbackIndex = -1) {
+    function findSentenceIndexFromSelection(display, selectionOverride = null) {
+        return findSelectionSpeechTarget(display, selectionOverride).sentenceIndex;
+    }
+    function playFromSelection(display, fallbackTarget = -1) {
         const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
-        const detected = findSentenceIndexFromSelection(target);
-        const idx = detected >= 0 ? detected : (Number.isInteger(fallbackIndex) && fallbackIndex >= 0 ? fallbackIndex : -1);
-        if (idx >= 0) return playAllSentences(target, idx);
+        const live = findSelectionSpeechTarget(target);
+        let idx = live.sentenceIndex;
+        let offset = live.offsetInSentence;
+        if (idx < 0) {
+            if (fallbackTarget && typeof fallbackTarget === 'object' && Number.isInteger(fallbackTarget.sentenceIndex)) {
+                idx = fallbackTarget.sentenceIndex;
+                offset = Math.max(0, Number.parseInt(fallbackTarget.offsetInSentence, 10) || 0);
+            } else if (Number.isInteger(fallbackTarget) && fallbackTarget >= 0) {
+                idx = fallbackTarget;
+                offset = 0;
+            }
+        }
+        if (idx >= 0) return playAllSentences(target, idx, offset);
         audioStatus('再生を開始したい本文の位置を選択してください。');
         return false;
     }
@@ -736,7 +857,8 @@
         syncEditor, wordTextChanged, readingEdited, regenerate, syncReaderControls,
         decorateReader, decorateNote, selectedSourceText, attachStudyControls, syncMaskOptions, splitSentences, characterReadings,
         playSentence, stopSentenceAudio, pauseSentenceAudio, togglePlayPause, playPrevSentence, playNextSentence,
-        playAllSentences, findSentenceIndexFromSelection, playFromSelection, getPlaybackState, syncAudioBarUi,
+        playAllSentences, findSelectionSpeechTarget, findSentenceIndexFromSelection, playFromSelection,
+        previewSeekSentence, seekToSentence, getPlaybackState, syncAudioBarUi,
         setSpeechRate, beforeSpeech
     });
 });

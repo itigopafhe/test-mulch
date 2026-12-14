@@ -261,6 +261,8 @@ function setupEventListeners() {
         const navigation = document.getElementById('chapter-navigation');
         if (navigation && !navigation.contains(event.target)) closeChapterDropdown();
         if (!event.target?.closest?.('.reader-audio-settings-wrap')) closeReaderAudioSettings();
+        if (!event.target?.closest?.('.reader-more-wrap')) closeReaderMoreMenu();
+        if (!event.target?.closest?.('#mobile-bookmark-popover, #mobile-bookmark-toggle-btn')) closeMobileBookmarkPopover();
         if (!event.target?.closest?.('#reader-selection-popover') && !hasActiveReaderTextSelection()) {
             hideReaderSelectionPopover();
         }
@@ -268,6 +270,8 @@ function setupEventListeners() {
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             closeReaderAudioSettings();
+            closeReaderMoreMenu();
+            closeMobileBookmarkPopover();
             hideReaderSelectionPopover();
         }
     });
@@ -286,7 +290,7 @@ function toggleAnkiMode() {
 
 // 選択テキスト保持
 let readerSelectionPopoverTimer = null;
-let pendingReaderSelectionSentenceIndex = -1;
+let pendingReaderSelectionTarget = { sentenceIndex: -1, offsetInSentence: 0, selectedText: '' };
 
 document.addEventListener('selectionchange', () => {
     const selection = window.getSelection();
@@ -3277,6 +3281,7 @@ function openArticle(id, origin = null) {
     const isPdfArticle = currentArticle.renderMode === 'pdf';
     document.body.classList.toggle('pdf-reader-active', isPdfArticle);
     syncRenderModeSwitchUi(currentArticle);
+    if (typeof syncReaderMobileHeader === 'function') syncReaderMobileHeader(currentArticle);
     const bilingualBtn = document.getElementById('bilingual-toggle-btn');
     if (bilingualBtn) bilingualBtn.style.display = isPdfArticle ? 'none' : '';
     window.SmartReaderBilingual?.toggle?.(false);
@@ -3560,10 +3565,128 @@ function toggleReaderAudioBarCollapsed() {
     void db.setItem('reader_settings', readerSettings);
 }
 
+function toggleReaderSearchBar(force) {
+    const body = document.body;
+    if (!body?.classList) return false;
+    const next = force !== undefined ? !!force : !body.classList.contains('reader-search-open');
+    body.classList.toggle('reader-search-open', next);
+    const btn = document.getElementById('reader-mobile-search-toggle');
+    if (btn) {
+        btn.classList.toggle('is-active', next);
+        btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+    }
+    closeReaderMoreMenu();
+    if (next) {
+        document.getElementById('reader-search-input')?.focus?.({ preventScroll: true });
+    } else if (typeof clearReaderSearch === 'function') {
+        clearReaderSearch({ blur: true });
+    }
+    return next;
+}
+
+function toggleReaderAudioPanel(force) {
+    const body = document.body;
+    if (!body?.classList) return false;
+    const next = force !== undefined ? !!force : !body.classList.contains('reader-audio-open');
+    body.classList.toggle('reader-audio-open', next);
+    const btn = document.getElementById('reader-mobile-audio-toggle');
+    if (btn) {
+        const active = next || body.classList.contains('reader-audio-playing');
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-expanded', active ? 'true' : 'false');
+    }
+    closeReaderMoreMenu();
+    if (!next) closeReaderAudioSettings();
+    return next;
+}
+
+function closeReaderMoreMenu() {
+    const menu = document.getElementById('reader-mobile-more-menu');
+    const btn = document.getElementById('reader-mobile-more-btn');
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function toggleReaderMoreMenu(event) {
+    event?.stopPropagation?.();
+    const menu = document.getElementById('reader-mobile-more-menu');
+    const btn = document.getElementById('reader-mobile-more-btn');
+    if (!menu) return;
+    const willOpen = !!menu.hidden;
+    closeMobileBookmarkPopover();
+    closeReaderAudioSettings();
+    menu.hidden = !willOpen;
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+function syncReaderMobileHeader(article) {
+    const body = document.body;
+    if (body?.classList) {
+        body.classList.remove('reader-search-open', 'reader-audio-open', 'reader-audio-playing');
+    }
+    closeReaderMoreMenu();
+    closeMobileBookmarkPopover();
+    const mobileTitle = document.getElementById('reader-mobile-title');
+    if (mobileTitle) {
+        const text = String(article?.name || '無題');
+        mobileTitle.textContent = text;
+        mobileTitle.title = text;
+    }
+    const isPdf = article?.renderMode === 'pdf';
+    const hasText = !isPdf || article?.pdfMeta?.hasTextLayer !== false;
+    const searchToggle = document.getElementById('reader-mobile-search-toggle');
+    if (searchToggle) {
+        searchToggle.hidden = !hasText;
+        searchToggle.classList.remove('is-active');
+        searchToggle.setAttribute('aria-expanded', 'false');
+    }
+    const audioToggle = document.getElementById('reader-mobile-audio-toggle');
+    if (audioToggle) {
+        const canSpeak = !isPdf && !!window.SmartReaderChinese?.hasReaderSpeech?.();
+        audioToggle.hidden = !canSpeak;
+        audioToggle.classList.remove('is-active');
+        audioToggle.setAttribute('aria-expanded', 'false');
+    }
+    const moreEdit = document.getElementById('reader-more-edit-btn');
+    if (moreEdit) moreEdit.hidden = !!article?.isDiscoverArticle;
+    const moreSource = document.getElementById('reader-more-source-link');
+    if (moreSource) {
+        const url = String(article?.url || '').trim();
+        moreSource.href = url || '#';
+        moreSource.hidden = !url;
+    }
+}
+
+function closeMobileBookmarkPopover() {
+    const pop = document.getElementById('mobile-bookmark-popover');
+    const btn = document.getElementById('mobile-bookmark-toggle-btn');
+    if (pop) pop.hidden = true;
+    if (btn) {
+        btn.classList.remove('is-active');
+        btn.setAttribute('aria-expanded', 'false');
+    }
+}
+
+function toggleMobileBookmarkPopover(event) {
+    event?.stopPropagation?.();
+    const pop = document.getElementById('mobile-bookmark-popover');
+    const btn = document.getElementById('mobile-bookmark-toggle-btn');
+    if (!pop) return;
+    const willOpen = !!pop.hidden;
+    closeReaderMoreMenu();
+    closeReaderAudioSettings();
+    if (willOpen) renderBookmarks();
+    pop.hidden = !willOpen;
+    if (btn) {
+        btn.classList.toggle('is-active', willOpen);
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }
+}
+
 function hideReaderSelectionPopover() {
     const pop = document.getElementById('reader-selection-popover');
     if (pop) pop.hidden = true;
-    pendingReaderSelectionSentenceIndex = -1;
+    pendingReaderSelectionTarget = { sentenceIndex: -1, offsetInSentence: 0, selectedText: '' };
 }
 
 function updateReaderSelectionPopover() {
@@ -3575,7 +3698,8 @@ function updateReaderSelectionPopover() {
         return;
     }
     const selection = window.getSelection?.();
-    if (!selection || selection.isCollapsed || !selection.rangeCount || !selection.toString().trim()) {
+    const rawSelected = selection ? selection.toString().trim() : '';
+    if (!selection || selection.isCollapsed || !selection.rangeCount || !rawSelected) {
         hideReaderSelectionPopover();
         return;
     }
@@ -3585,13 +3709,22 @@ function updateReaderSelectionPopover() {
         return;
     }
 
-    const idx = window.SmartReaderChinese?.findSentenceIndexFromSelection?.(display, selection);
-    pendingReaderSelectionSentenceIndex = Number.isInteger(idx) ? idx : -1;
+    const speechTarget = window.SmartReaderChinese?.findSelectionSpeechTarget?.(display, selection)
+        || { sentenceIndex: -1, offsetInSentence: 0, selectedText: rawSelected };
+    if (!speechTarget.selectedText) speechTarget.selectedText = rawSelected;
+    pendingReaderSelectionTarget = speechTarget;
+
+    const canSpeak = !!window.SmartReaderChinese?.hasReaderSpeech?.();
+    const speakBtn = document.getElementById('reader-selection-speak-btn');
+    const speakDivider = pop.querySelector('[data-selection-divider="speak"]');
+    if (speakBtn) speakBtn.hidden = !canSpeak || !speechTarget.selectedText;
+    if (speakDivider) speakDivider.hidden = !canSpeak || !speechTarget.selectedText;
+
     const playBtn = document.getElementById('reader-selection-play-btn');
-    if (playBtn) {
-        const canSpeak = !!window.SmartReaderChinese?.hasReaderSpeech?.();
-        playBtn.hidden = !canSpeak || pendingReaderSelectionSentenceIndex < 0;
-    }
+    const playDivider = pop.querySelector('[data-selection-divider="play"]');
+    const showContinuous = canSpeak && speechTarget.sentenceIndex >= 0;
+    if (playBtn) playBtn.hidden = !showContinuous;
+    if (playDivider) playDivider.hidden = !showContinuous;
 
     const rect = range.getBoundingClientRect?.();
     if (!rect || (!rect.width && !rect.height)) {
@@ -3601,7 +3734,7 @@ function updateReaderSelectionPopover() {
 
     pop.hidden = false;
     const vw = window.innerWidth || 360;
-    const popW = pop.offsetWidth || 210;
+    const popW = pop.offsetWidth || 236;
     const popH = pop.offsetHeight || 38;
     const centerLeft = rect.left + (rect.width / 2) - (popW / 2);
     const left = Math.max(10, Math.min(vw - popW - 10, centerLeft));
@@ -3617,18 +3750,30 @@ function handleReaderSelectionActionPointerDown(event) {
     event?.preventDefault?.();
 }
 
+function handleReaderSelectionSpeakPointerDown(event) {
+    const sel = window.getSelection?.()?.toString().trim();
+    if (sel) pendingReaderSelectionTarget = { ...pendingReaderSelectionTarget, selectedText: sel };
+    event?.preventDefault?.();
+}
+
+function playReaderSelectionOnce() {
+    const text = String(pendingReaderSelectionTarget?.selectedText || window.getSelection?.()?.toString().trim() || selectedText || '').trim();
+    hideReaderSelectionPopover();
+    if (text) window.SmartReaderChinese?.playSentence?.(text, null);
+}
+
 function handleReaderSelectionPlayPointerDown(event) {
     const display = document.getElementById('text-display');
-    const idx = window.SmartReaderChinese?.findSentenceIndexFromSelection?.(display);
-    if (Number.isInteger(idx) && idx >= 0) {
-        pendingReaderSelectionSentenceIndex = idx;
+    const target = window.SmartReaderChinese?.findSelectionSpeechTarget?.(display);
+    if (target && target.sentenceIndex >= 0) {
+        pendingReaderSelectionTarget = target;
     }
     event?.preventDefault?.();
 }
 
 function playReaderFromSelection() {
     const display = document.getElementById('text-display');
-    const fallback = pendingReaderSelectionSentenceIndex;
+    const fallback = pendingReaderSelectionTarget;
     hideReaderSelectionPopover();
     window.SmartReaderChinese?.playFromSelection?.(display, fallback);
 }
@@ -3794,25 +3939,65 @@ async function addBookmark() {
 // 既存しおりはchapterIdがないため、現在章のしおりとして従来通り扱う。
 function renderBookmarks() {
     const container = document.getElementById('bookmark-list');
-    if (!container || !currentArticle) return;
-    container.innerHTML = '';
-    (currentArticle.bookmarks || []).forEach(bk => {
-        const item = document.createElement('div');
-        item.style = "background: white; border: 1px solid #ddd; padding: 6px 12px; border-radius: 20px; font-size: 0.75em; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);";
-        const jump = document.createElement('span');
-        jump.textContent = `\u{1F4CD} ${bk.label || ''}`;
-        jump.onclick = () => void jumpToBookmark(bk.pIndex, bk.chapterId);
-        const remove = document.createElement('span');
-        remove.textContent = '\u00D7';
-        remove.style = 'color:#ccc; border-left:1px solid #eee; padding-left:4px;';
-        remove.onclick = event => {
-            event.stopPropagation();
-            void deleteBookmark(bk.id);
-        };
-        item.appendChild(jump);
-        item.appendChild(remove);
-        container.appendChild(item);
-    });
+    const popoverList = document.getElementById('mobile-bookmark-popover-list');
+    if (!currentArticle) return;
+    const bookmarks = Array.isArray(currentArticle.bookmarks) ? currentArticle.bookmarks : [];
+
+    if (container) {
+        container.innerHTML = '';
+        bookmarks.forEach(bk => {
+            const item = document.createElement('div');
+            item.style = "background: white; border: 1px solid #ddd; padding: 6px 12px; border-radius: 20px; font-size: 0.75em; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);";
+            const jump = document.createElement('span');
+            jump.textContent = `\u{1F4CD} ${bk.label || ''}`;
+            jump.onclick = () => void jumpToBookmark(bk.pIndex, bk.chapterId);
+            const remove = document.createElement('span');
+            remove.textContent = '\u00D7';
+            remove.style = 'color:#ccc; border-left:1px solid #eee; padding-left:4px;';
+            remove.onclick = event => {
+                event.stopPropagation();
+                void deleteBookmark(bk.id);
+            };
+            item.appendChild(jump);
+            item.appendChild(remove);
+            container.appendChild(item);
+        });
+    }
+
+    if (popoverList) {
+        popoverList.innerHTML = '';
+        if (!bookmarks.length) {
+            const empty = document.createElement('p');
+            empty.className = 'bookmark-popover-empty';
+            empty.textContent = 'しおりはまだありません';
+            popoverList.appendChild(empty);
+            return;
+        }
+        bookmarks.forEach(bk => {
+            const row = document.createElement('div');
+            row.className = 'bookmark-popover-item';
+            const jumpBtn = document.createElement('button');
+            jumpBtn.type = 'button';
+            jumpBtn.className = 'bookmark-popover-jump';
+            jumpBtn.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span></span>`;
+            jumpBtn.querySelector('span').textContent = bk.label || 'しおり';
+            jumpBtn.onclick = () => {
+                closeMobileBookmarkPopover();
+                void jumpToBookmark(bk.pIndex, bk.chapterId);
+            };
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'bookmark-popover-delete';
+            removeBtn.setAttribute('aria-label', 'しおりを削除');
+            removeBtn.textContent = '×';
+            removeBtn.onclick = event => {
+                event.stopPropagation();
+                void deleteBookmark(bk.id);
+            };
+            row.append(jumpBtn, removeBtn);
+            popoverList.appendChild(row);
+        });
+    }
 }
 
 async function jumpToBookmark(pIdx, chapterId) {
@@ -4758,7 +4943,7 @@ async function addChineseSampleToActiveWorkspace() {
     return true;
 }
 window.addChineseSampleToActiveWorkspace = addChineseSampleToActiveWorkspace;
-function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); if (typeof closeReaderAudioSettings === 'function') closeReaderAudioSettings(); if (typeof hideReaderSelectionPopover === 'function') hideReaderSelectionPopover(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
+function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active', 'reader-search-open', 'reader-audio-open', 'reader-audio-playing'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); if (typeof closeReaderAudioSettings === 'function') closeReaderAudioSettings(); if (typeof closeReaderMoreMenu === 'function') closeReaderMoreMenu(); if (typeof closeMobileBookmarkPopover === 'function') closeMobileBookmarkPopover(); if (typeof hideReaderSelectionPopover === 'function') hideReaderSelectionPopover(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
 function lockReaderScrollForModal() {
     const display = document.getElementById('text-display');
     if (!display || !currentArticle || readerScrollLockState) return;
