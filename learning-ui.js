@@ -112,6 +112,10 @@
         }
         const card = doc.getElementById('recent-article');
         if (!card) return;
+        if (doc.getElementById('recent-history-toggle')) {
+            if (folder) card.hidden = true;
+            return;
+        }
         const article = recent(storage, state, items);
         card.hidden = !article || !!folder;
         card.replaceChildren();
@@ -120,35 +124,14 @@
             bar.type = 'button';
             bar.className = 'learning-resume-bar';
             bar.onclick = () => open(article.id);
-            const ns = 'http://www.w3.org/2000/svg';
-            const icon = doc.createElementNS(ns, 'svg');
-            icon.setAttribute('aria-hidden', 'true');
-            icon.setAttribute('viewBox', '0 0 24 24');
-            icon.setAttribute('width', '14');
-            icon.setAttribute('height', '14');
-            icon.setAttribute('fill', 'none');
-            icon.setAttribute('stroke', 'currentColor');
-            icon.setAttribute('stroke-width', '2');
-            icon.setAttribute('stroke-linecap', 'round');
-            icon.setAttribute('stroke-linejoin', 'round');
-            const p1 = doc.createElementNS(ns, 'path');
-            p1.setAttribute('d', 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20');
-            const p2 = doc.createElementNS(ns, 'path');
-            p2.setAttribute('d', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z');
-            icon.append(p1, p2);
-
-            const hint = doc.createElement('small');
-            hint.className = 'learning-resume-label';
-            hint.textContent = '前回の続き';
             const title = doc.createElement('strong');
             title.className = 'learning-resume-title';
             title.textContent = article.name || '無題';
             const chevron = doc.createElement('span');
             chevron.className = 'learning-resume-chevron';
             chevron.setAttribute('aria-hidden', 'true');
-            chevron.textContent = '›';
-
-            bar.append(icon, hint, title, chevron);
+            chevron.textContent = '続きを読む →';
+            bar.append(title, chevron);
             card.append(bar);
         }
     }

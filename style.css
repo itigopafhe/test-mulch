@@ -2423,3 +2423,67 @@ body.editor-mode-active #mobile-floating-tabbar {
         display: none !important;
     }
 }
+
+body.learning-ui #library-section #recent-article {
+    position: relative;
+    display: block;
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+body.learning-ui #library-section #recent-article .recent-article-bar {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    height: 38px;
+    min-height: 36px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-md, 12px);
+    background: var(--sr-surface-subtle, #faf7f2);
+    overflow: hidden;
+}
+body.learning-ui #library-section #recent-article .recent-history-btn {
+    flex: 0 0 40px;
+    width: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-right: 1px solid var(--sr-border, #e4dcd2);
+    background: transparent;
+    color: var(--sr-text-muted, #6e6256);
+    cursor: pointer;
+}
+body.learning-ui #library-section #recent-article .recent-article-open-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 11px;
+    border: 0;
+    background: transparent;
+    color: var(--sr-text, #2f2923);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+body.learning-ui #library-section #recent-article .recent-article-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.83rem;
+    font-weight: 700;
+}
+body.learning-ui #library-section #recent-article .recent-article-continue {
+    flex: 0 0 auto;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--sr-primary, #6f533c);
+    white-space: nowrap;
+}

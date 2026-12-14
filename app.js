@@ -1757,7 +1757,173 @@ window.SmartReaderLibrarySort = Object.freeze({
     getItemTimestamp: getLibraryItemTimestamp
 });
 
+const RECENT_HISTORY_MAX_ITEMS = 10;
+
+function getRecentViewedArticles(limit = RECENT_HISTORY_MAX_ITEMS, items = libraryItems) {
+    const cap = Math.max(1, Number(limit) || RECENT_HISTORY_MAX_ITEMS);
+    if (!Array.isArray(items)) return [];
+    return items
+        .filter(item => item && item.type !== 'folder' && getLibraryItemTimestamp(item, 'viewed') > 0)
+        .slice()
+        .sort((a, b) => {
+            const ta = getLibraryItemTimestamp(a, 'viewed');
+            const tb = getLibraryItemTimestamp(b, 'viewed');
+            if (ta !== tb) return tb - ta;
+            const ca = getLibraryFallbackCreatedAt(a);
+            const cb = getLibraryFallbackCreatedAt(b);
+            if (ca !== cb) return cb - ca;
+            return libraryNameCollator.compare(String(a?.name || ''), String(b?.name || ''));
+        })
+        .slice(0, cap);
+}
+
+function getArticleFolderName(article, items = libraryItems) {
+    if (!article || article.parentId === null || article.parentId === undefined || !Array.isArray(items)) return '';
+    const folder = items.find(item => item?.type === 'folder' && String(item.id) === String(article.parentId));
+    return folder?.name ? String(folder.name) : '';
+}
+
+function getArticleReadingProgressPercent(article) {
+    if (!article || typeof article !== 'object') return null;
+    if (article.renderMode === 'pdf' && Number(article.pdfMeta?.pageCount) > 0) {
+        const total = Number(article.pdfMeta.pageCount);
+        const current = Math.max(1, Number(article.pdfMeta.lastPage || 1));
+        return Math.max(0, Math.min(100, Math.round((current / total) * 100)));
+    }
+    const ratio = article.readingPosition?.scrollRatio;
+    if (typeof ratio === 'number' && Number.isFinite(ratio)) {
+        return Math.max(0, Math.min(100, Math.round(Math.max(0, Math.min(1, ratio)) * 100)));
+    }
+    return null;
+}
+
+function formatRelativeViewedTime(timestamp, now = Date.now()) {
+    const ts = Number(timestamp) || 0;
+    if (ts <= 0) return '';
+    const diffMs = Math.max(0, (Number(now) || Date.now()) - ts);
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'たった今';
+    if (mins < 60) return `${mins}分前`;
+    const hours = Math.floor(diffMs / 3600000);
+    if (hours < 24) return `${hours}時間前`;
+    const days = Math.floor(diffMs / 86400000);
+    if (days < 7) return `${days}日前`;
+    const date = new Date(ts);
+    const nowDate = new Date(Number(now) || Date.now());
+    if (date.getFullYear() === nowDate.getFullYear()) {
+        return `${date.getMonth() + 1}/${date.getDate()}`;
+    }
+    return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function buildRecentHistoryMetaText(article, items = libraryItems, now = Date.now()) {
+    const parts = [];
+    const folderName = getArticleFolderName(article, items);
+    if (folderName) parts.push(folderName);
+    const progress = getArticleReadingProgressPercent(article);
+    if (progress !== null) parts.push(`${progress}%`);
+    const viewedAt = getLibraryItemTimestamp(article, 'viewed');
+    const timeLabel = formatRelativeViewedTime(viewedAt, now);
+    if (timeLabel) parts.push(timeLabel);
+    return parts.join(' ・ ');
+}
+
+window.SmartReaderRecentHistory = Object.freeze({
+    MAX_ITEMS: RECENT_HISTORY_MAX_ITEMS,
+    getRecentViewedArticles,
+    getArticleFolderName,
+    getArticleReadingProgressPercent,
+    formatRelativeViewedTime,
+    buildRecentHistoryMetaText
+});
+
+function renderRecentArticleBar() {
+    const container = document.getElementById('recent-article');
+    if (!container) return;
+    const isInFolder = currentFolderId !== null && currentFolderId !== undefined;
+    const history = getRecentViewedArticles(RECENT_HISTORY_MAX_ITEMS);
+    if (isInFolder || history.length === 0) {
+        container.hidden = true;
+        return;
+    }
+
+    const latest = history[0];
+    container.hidden = false;
+
+    const titleEl = document.getElementById('recent-article-title');
+    if (titleEl) titleEl.textContent = latest.name || '無題';
+
+    const openBtn = document.getElementById('recent-article-open-btn');
+    if (openBtn) {
+        openBtn.onclick = () => openArticle(latest.id);
+    }
+
+    const listEl = document.getElementById('recent-history-list');
+    if (listEl) {
+        listEl.replaceChildren();
+        const now = Date.now();
+        history.forEach((article, index) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'recent-history-item';
+            row.setAttribute('role', 'menuitem');
+            row.addEventListener('click', () => {
+                closeLibraryPopovers();
+                openArticle(article.id);
+            });
+
+            const titleRow = document.createElement('div');
+            titleRow.className = 'recent-history-item-title-row';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'recent-history-item-title';
+            nameSpan.textContent = article.name || '無題';
+            titleRow.appendChild(nameSpan);
+
+            if (index === 0) {
+                const badge = document.createElement('span');
+                badge.className = 'recent-history-badge';
+                badge.textContent = '直近';
+                titleRow.appendChild(badge);
+            }
+            row.appendChild(titleRow);
+
+            const metaText = buildRecentHistoryMetaText(article, libraryItems, now);
+            if (metaText) {
+                const metaSpan = document.createElement('span');
+                metaSpan.className = 'recent-history-meta';
+                metaSpan.textContent = metaText;
+                row.appendChild(metaSpan);
+            }
+            listEl.appendChild(row);
+        });
+
+        if (history.length === 1) {
+            const hint = document.createElement('p');
+            hint.className = 'recent-history-hint';
+            hint.textContent = '他の記事を読むとここに履歴が増えます';
+            listEl.appendChild(hint);
+        }
+    }
+}
+
+function toggleRecentHistoryPopover(event) {
+    event?.stopPropagation?.();
+    const popover = document.getElementById('recent-history-popover');
+    const toggle = document.getElementById('recent-history-toggle');
+    if (!popover) return;
+    const willOpen = popover.hidden;
+    closeLibraryPopovers();
+    if (willOpen) {
+        renderRecentArticleBar();
+        popover.hidden = false;
+        if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    }
+}
+
 function closeLibraryPopovers(exceptCard = null) {
+    const recentHistoryPopover = document.getElementById('recent-history-popover');
+    const recentHistoryToggle = document.getElementById('recent-history-toggle');
     const sortPopover = document.getElementById('library-sort-popover');
     const sortTrigger = document.getElementById('library-sort-trigger');
     const addMenu = document.getElementById('library-add-menu');
@@ -1767,6 +1933,8 @@ function closeLibraryPopovers(exceptCard = null) {
     const searchOptions = document.getElementById('library-search-options');
     const searchToggle = document.getElementById('library-search-options-toggle');
     const pcSearchToggle = document.getElementById('header-pc-search-options-btn');
+    if (recentHistoryPopover) recentHistoryPopover.hidden = true;
+    if (recentHistoryToggle) recentHistoryToggle.setAttribute('aria-expanded', 'false');
     if (sortPopover) sortPopover.hidden = true;
     if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
     if (addMenu) addMenu.hidden = true;
@@ -1934,7 +2102,7 @@ function toggleLibraryFoldersFirst(event) {
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', event => {
-        if (!event.target?.closest?.('.library-sort-control, .library-search-anchor, #library-mobile-fab-wrap, .header-pc-add-wrap, .header-pc-search, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
+        if (!event.target?.closest?.('#recent-article, .library-sort-control, .library-search-anchor, #library-mobile-fab-wrap, .header-pc-add-wrap, .header-pc-search, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
             closeLibraryPopovers();
         }
     });
@@ -1965,6 +2133,7 @@ function showLibrary() {
     syncLibraryViewBar();
     syncGlobalSearchUi();
     window.SmartReaderLearningUI?.renderLibrary(document, libraryItems, currentFolderId, goToFolder, openArticle, window.localStorage, window.SmartReaderWorkspaceState);
+    renderRecentArticleBar();
 
     const sortedItems = sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState);
     const countEl = document.getElementById('library-item-count');

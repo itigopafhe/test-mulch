@@ -53,16 +53,84 @@ test('Mobile Add FAB sits cleanly above the floating bottom tab bar', () => {
   assert.match(polish, /#library-section\s*\{\s*padding-bottom:\s*calc\(144px \+ env\(safe-area-inset-bottom/);
 });
 
-test('On-demand search bar, slim recent article, item count, and cache versions are configured', () => {
+test('On-demand search bar, recent history bar & popover, item count, and cache versions are configured', () => {
   assert.match(index, /<div id="library-search-wrap" class="library-search-wrap" hidden>/);
   assert.match(index, /id="global-search-clear-btn"[^>]*hidden>/);
   assert.match(index, /<span id="library-item-count" class="library-item-count"/);
   assert.match(app, /function toggleLibraryMobileSearch\(\)/);
   assert.match(app, /countEl\.textContent\s*=\s*`\$\{sortedItems\.length\} 件`/);
-  assert.match(learningUi, /learning-resume-bar/);
-  assert.match(learningUi, /learning-resume-chevron/);
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v2'/);
-  assert.match(index, /style\.css\?v=1\.21/);
-  assert.match(index, /app\.js\?v=4\.30/);
+
+  // Recent bar splits into left SVG clock history trigger + right continue button without "前回の続き"
+  const recentBlock = index.slice(index.indexOf('<div id="recent-article"'), index.indexOf('<div id="library-view-bar"'));
+  assert.doesNotMatch(recentBlock, /前回の続き/);
+  assert.match(recentBlock, /id="recent-history-toggle"[^>]*aria-label="閲覧履歴を表示"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
+  assert.match(recentBlock, /onclick="toggleRecentHistoryPopover\(event\)"/);
+  assert.match(recentBlock, /<svg[^>]*stroke="currentColor"[^>]*><circle[^>]*\/><polyline[^>]*\/><\/svg>/);
+  assert.match(recentBlock, /id="recent-article-open-btn"/);
+  assert.match(recentBlock, /続きを読む →/);
+  assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
+
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v3'/);
+  assert.match(index, /style\.css\?v=1\.22/);
+  assert.match(index, /learning-ui\.js\?v=4/);
+  assert.match(index, /app\.js\?v=4\.31/);
+  assert.match(index, /note-structure-ui\.js\?v=2\.7/);
   assert.match(index, /main-navigation\.js\?v=2/);
+});
+
+test('getRecentViewedArticles and metadata helpers work across folders and cap at 10 items', () => {
+  const vm = require('node:vm');
+  const sortStart = app.indexOf("const LIBRARY_VIEW_STORAGE_KEY = 'smart_reader_library_view_v1';");
+  const historyEnd = app.indexOf('function renderRecentArticleBar(', sortStart);
+  assert.ok(sortStart >= 0 && historyEnd > sortStart);
+
+  const ctx = vm.createContext({
+    window: {},
+    Intl,
+    Date,
+    libraryItems: []
+  });
+  vm.runInContext(app.slice(sortStart, historyEnd), ctx);
+  const api = ctx.window.SmartReaderRecentHistory;
+  assert.ok(api);
+  assert.equal(api.MAX_ITEMS, 10);
+
+  const now = 1_760_000_000_000;
+  const items = [
+    { id: 101, type: 'folder', name: '英語ニュース', parentId: null, lastOpenedAt: now - 1000 },
+    { id: 102, type: 'article', name: 'Unviewed Article', parentId: null, lastOpenedAt: 0 }
+  ];
+  for (let i = 1; i <= 12; i += 1) {
+    items.push({
+      id: 200 + i,
+      type: 'article',
+      name: `Article ${i}`,
+      parentId: i === 12 ? 101 : null,
+      lastOpenedAt: i === 11 ? 0 : now - (13 - i) * 3600_000,
+      readingPosition: {
+        scrollRatio: i === 12 ? 0.42 : 0.1 * (i % 10),
+        updatedAt: i === 11 ? now - 7200_000 : now - (13 - i) * 3600_000
+      }
+    });
+  }
+  const pdfArticle = {
+    id: 999,
+    type: 'article',
+    name: 'PDF Handout',
+    parentId: 101,
+    renderMode: 'pdf',
+    lastOpenedAt: now - 180_000,
+    pdfMeta: { pageCount: 10, lastPage: 3 }
+  };
+  items.push(pdfArticle);
+
+  const recentList = api.getRecentViewedArticles(10, items);
+  assert.equal(recentList.length, 10);
+  assert.equal(recentList.some(item => item.type === 'folder'), false);
+  assert.equal(recentList.some(item => item.id === 102), false);
+  assert.equal(recentList[0].id, 999);
+  assert.equal(recentList[1].id, 212);
+
+  assert.equal(api.buildRecentHistoryMetaText(recentList[1], items, now), '英語ニュース ・ 42% ・ 1時間前');
+  assert.equal(api.buildRecentHistoryMetaText(pdfArticle, items, now), '英語ニュース ・ 30% ・ 3分前');
 });
