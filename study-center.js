@@ -6,12 +6,11 @@
     const DAY_MS = 86400000;
     const SETTINGS_KEY = 'smart-reader-study-center-settings-v1';
     const DEFAULT_QUICK_REVIEW_LIMIT = 20;
+    const DEFAULT_CUSTOM_DAILY_LIMIT = 30;
 
     let originalHideAllSections = null;
     let activityCalendarMonth = null;
     let studyCenterSettings = loadStudyCenterSettings();
-
-    const DEFAULT_CUSTOM_DAILY_LIMIT = 30;
 
     function normalizeCustomLimit(value) {
         const parsed = Number(value);

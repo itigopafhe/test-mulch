@@ -122,3 +122,92 @@ test('custom study count controls exist in both study-center and launch sheet', 
   assert.match(flashcardJs, /id="study-launch-custom-input"/);
   assert.match(flashcardJs, /customLaunchLimit/);
 });
+
+test('flashcard-study.js and study-center.js initialize and open Study tab without runtime errors', () => {
+  const makeEl = (tag = 'div') => ({
+    tagName: tag.toUpperCase(),
+    id: '',
+    className: '',
+    style: {},
+    dataset: {},
+    innerHTML: '',
+    textContent: '',
+    hidden: false,
+    children: [],
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    setAttribute() {},
+    getAttribute() { return null; },
+    addEventListener() {},
+    removeEventListener() {},
+    appendChild(c) { this.children.push(c); return c; },
+    insertBefore(c) { this.children.push(c); return c; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    closest() { return null; },
+    remove() {},
+    focus() {},
+  });
+  const byId = new Map();
+  const mainReader = makeEl('main');
+  mainReader.id = 'main-reader';
+  byId.set('main-reader', mainReader);
+  const doc = {
+    readyState: 'complete',
+    body: makeEl('body'),
+    head: makeEl('head'),
+    hidden: false,
+    activeElement: null,
+    getElementById: id => byId.get(id) || null,
+    createElement: tag => new Proxy(makeEl(tag), {
+      set(target, prop, val) {
+        target[prop] = val;
+        if (prop === 'id' && val) byId.set(val, target);
+        return true;
+      }
+    }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const storage = new Map();
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Date,
+    Math,
+    JSON,
+    Number,
+    String,
+    Array,
+    Object,
+    Set,
+    Map,
+    RegExp,
+    Promise,
+    CustomEvent: class CustomEvent { constructor(t, d) { this.type = t; this.detail = d?.detail; } },
+    localStorage: {
+      getItem: k => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: k => storage.delete(k),
+    },
+    document: doc,
+    navigator: {},
+    speechSynthesis: { cancel() {}, speak() {}, getVoices() { return []; } },
+    libraryItems: [],
+    hideAllSections() {},
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.dispatchEvent = () => {};
+
+  vm.runInNewContext(read('flashcard-study.js'), sandbox, { filename: 'flashcard-study.js' });
+  vm.runInNewContext(read('study-center.js'), sandbox, { filename: 'study-center.js' });
+
+  assert.equal(typeof sandbox.SmartReaderStudy, 'object');
+  assert.equal(typeof sandbox.showStudyCenter, 'function');
+  assert.equal(typeof sandbox.SmartReaderStudyCenter, 'object');
+  assert.doesNotThrow(() => sandbox.showStudyCenter());
+});
