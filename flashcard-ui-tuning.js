@@ -528,10 +528,9 @@
                     margin-top: 8px;
                 }
                 .study-judge-button {
-                    width: 44px;
-                    height: 44px;
-                    font-size: 1.15rem;
-                    box-shadow: 0 2px 8px rgba(0,0,0,.10);
+                    width: 100%;
+                    height: 48px;
+                    border-radius: 14px;
                 }
                 .study-session-source {
                     flex: 0 0 auto;
@@ -578,16 +577,16 @@
                 .study-touch-actions {
                     flex: 0 0 auto !important;
                     width: 100% !important;
-                    display: flex !important;
-                    justify-content: center !important;
-                    align-items: center !important;
-                    gap: clamp(28px, 10vw, 48px) !important;
-                    margin: 2px 0 0 !important;
+                    max-width: 300px !important;
+                    display: grid !important;
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    gap: 12px !important;
+                    margin: 2px auto 0 !important;
                 }
                 .study-judge-button {
-                    width: 46px !important;
-                    height: 46px !important;
-                    flex: 0 0 46px !important;
+                    width: 100% !important;
+                    height: 48px !important;
+                    border-radius: 14px !important;
                 }
                 .study-direction-hint.hint-wrong {
                     left: 8px !important;

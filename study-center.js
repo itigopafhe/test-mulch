@@ -6,11 +6,39 @@
     const DAY_MS = 86400000;
     const SETTINGS_KEY = 'smart-reader-study-center-settings-v1';
     const DEFAULT_QUICK_REVIEW_LIMIT = 20;
-    let activeTab = 'home';
-    let wordFilter = 'all';
+
     let originalHideAllSections = null;
     let activityCalendarMonth = null;
     let studyCenterSettings = loadStudyCenterSettings();
+
+    const uiState = {
+        dailyLimit: '20',
+        scope: 'all', // 'all' | 'folder' | 'article' | 'tag'
+        selectedFolders: new Set(),
+        selectedArticles: new Set(),
+        selectedTags: new Set(),
+        sort: 'weak', // 'weak' | 'due' | 'unlearned' | 'random'
+        sortPopoverOpen: false,
+        pickerSearch: '',
+        pickerDraft: new Set()
+    };
+
+    const SVG = {
+        stats: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+        settings: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        chevronRight: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+        chevronDown: '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+        close: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+        search: '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+        check: '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+    };
+
+    const SORT_LABELS = {
+        weak: '苦手優先',
+        due: '期限順',
+        unlearned: '未習得',
+        random: 'ランダム'
+    };
 
     function normalizeQuickReviewLimit(value) {
         const number = Math.round(Number(value));
@@ -21,9 +49,13 @@
     function loadStudyCenterSettings() {
         try {
             const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-            return { quickReviewLimit: normalizeQuickReviewLimit(raw.quickReviewLimit) };
+            const dailyLimit = ['10', '20', 'all'].includes(String(raw.dailyLimit)) ? String(raw.dailyLimit) : '20';
+            return {
+                quickReviewLimit: normalizeQuickReviewLimit(raw.quickReviewLimit),
+                dailyLimit
+            };
         } catch (_) {
-            return { quickReviewLimit: DEFAULT_QUICK_REVIEW_LIMIT };
+            return { quickReviewLimit: DEFAULT_QUICK_REVIEW_LIMIT, dailyLimit: '20' };
         }
     }
 
@@ -35,10 +67,7 @@
         }
     }
 
-    function setQuickReviewLimit(value) {
-        studyCenterSettings = { ...studyCenterSettings, quickReviewLimit: normalizeQuickReviewLimit(value) };
-        saveStudyCenterSettings();
-    }
+    uiState.dailyLimit = studyCenterSettings.dailyLimit || '20';
 
     function startOfLocalDay(timestamp = Date.now()) {
         const date = new Date(timestamp);
@@ -56,53 +85,13 @@
         }[char]));
     }
 
-    function studySenseDisplay(word) {
-        const legacy = String(word?.meaning || '').trim();
-        try {
-            const display = window.SmartReaderWordSenses?.getSenseDisplay?.(word);
-            if (display?.context) {
-                return {
-                    meaning: String(display.context.meaning || legacy).trim(),
-                    otherMeanings: Array.isArray(display.others)
-                        ? display.others.map(sense => String(sense?.meaning || '').trim()).filter(Boolean)
-                        : []
-                };
-            }
-        } catch (_) {}
-
-        const senses = Array.isArray(word?.senses)
-            ? word.senses.filter(sense => sense && String(sense.meaning || '').trim())
-            : [];
-        const contextId = String(word?.contextSenseId || '');
-        const context = senses.find(sense => String(sense?.id || '') === contextId)
-            || senses.find(sense => String(sense?.meaning || '').trim() === legacy)
-            || senses[0]
-            || null;
-        const meaning = String(context?.meaning || legacy).trim();
-        const seen = new Set(meaning ? [meaning.toLocaleLowerCase()] : []);
-        const otherMeanings = [];
-        senses.forEach(sense => {
-            if (!sense || String(sense?.id || '') === String(context?.id || '')) return;
-            const value = String(sense.meaning || '').trim();
-            const key = value.toLocaleLowerCase();
-            if (!value || seen.has(key)) return;
-            seen.add(key);
-            otherMeanings.push(value);
-        });
-        return { meaning, otherMeanings };
-    }
-
-    function studyMeaning(word) {
-        return studySenseDisplay(word).meaning;
-    }
-
-    function library() {
-        const shared = window.SmartReaderReaderArticles?.all?.();
-        if (Array.isArray(shared)) return shared;
+    function rawLibraryItems() {
         if (Array.isArray(window.libraryItems)) return window.libraryItems;
         try {
             if (typeof libraryItems !== 'undefined' && Array.isArray(libraryItems)) return libraryItems;
         } catch (_) {}
+        const shared = window.SmartReaderReaderArticles?.all?.();
+        if (Array.isArray(shared)) return shared;
         return [];
     }
 
@@ -127,7 +116,7 @@
 
     function allEntries() {
         const entries = [];
-        library().filter(item => item && item.type === 'article').forEach(article => {
+        rawLibraryItems().filter(item => item && item.type === 'article').forEach(article => {
             (Array.isArray(article.words) ? article.words : []).forEach((word, sourceIndex) => {
                 if (!word || word.status === 'pending') return;
                 entries.push({
@@ -145,406 +134,221 @@
         return entries;
     }
 
-    function fallbackStudy(word) {
+    function wordView(word) {
+        const apiView = window.SmartReaderStudy?.getWordView?.(word) || window.SmartReaderStudyCore?.studyView?.(word);
+        if (apiView) return apiView;
         const raw = word?.study && typeof word.study === 'object' ? word.study : {};
+        const seenCount = Number(raw.seenCount) || 0;
+        const knownCount = Number(raw.knownCount) || 0;
+        const unsureCount = Number(raw.unsureCount) || 0;
+        const wrongCount = Number(raw.wrongCount) || 0;
+        const nextReviewAt = Number.isFinite(Number(raw.nextReviewAt)) ? Number(raw.nextReviewAt) : null;
+        const today = startOfLocalDay();
+        const tomorrow = localDayAfter(1);
+        const isNew = seenCount === 0 && knownCount === 0 && unsureCount === 0 && wrongCount === 0 && !word?.memorized;
+        const overdue = nextReviewAt !== null && nextReviewAt < today;
+        const dueToday = nextReviewAt !== null && nextReviewAt >= today && nextReviewAt < tomorrow;
+        const due = nextReviewAt !== null && nextReviewAt < tomorrow;
+        const suspended = !!raw.suspended;
+        const manualMastered = !!raw.manualMasteredAt && !!word?.memorized;
+        const level = Number(raw.level) || (word?.memorized ? 4 : 0);
+        const mastered = manualMastered || !!word?.memorized || level >= 4;
+        const weakness = Number.isFinite(Number(raw.difficultyScore)) ? Number(raw.difficultyScore) : 45;
         return {
-            seenCount: Number(raw.seenCount) || 0,
-            knownCount: Number(raw.knownCount) || 0,
-            unsureCount: Number(raw.unsureCount) || 0,
-            wrongCount: Number(raw.wrongCount) || 0,
-            correctStreak: Number(raw.correctStreak) || 0,
-            level: Number(raw.level) || (word?.memorized ? 4 : 0),
-            nextReviewAt: Number.isFinite(Number(raw.nextReviewAt)) ? Number(raw.nextReviewAt) : null,
-            difficultyScore: Number.isFinite(Number(raw.difficultyScore)) ? Number(raw.difficultyScore) : 45,
-            lastResult: raw.lastResult || null,
-            lastReviewResult: raw.lastReviewResult || null,
-            lapseCount: Number(raw.lapseCount) || 0,
-            lastSessionAttempts: Number(raw.lastSessionAttempts) || 0,
-            lastSessionWrongCount: Number(raw.lastSessionWrongCount) || 0,
-            lastSessionUnsureCount: Number(raw.lastSessionUnsureCount) || 0,
-            suspended: !!raw.suspended,
-            suspendedAt: Number.isFinite(Number(raw.suspendedAt)) ? Number(raw.suspendedAt) : null,
-            manualMasteredAt: Number.isFinite(Number(raw.manualMasteredAt)) ? Number(raw.manualMasteredAt) : null
+            study: { ...raw, level, nextReviewAt, seenCount, knownCount, unsureCount, wrongCount, lapseCount: Number(raw.lapseCount) || 0, difficultyScore: weakness },
+            isNew, overdue, dueToday, due, mastered, manualMastered, suspended,
+            difficult: !suspended && !manualMastered && weakness >= 65,
+            weaknessScore: weakness,
+            accuracy: seenCount ? knownCount / seenCount : null
         };
     }
 
-    function localWeaknessScore(study) {
-        const seen = Math.max(0, Number(study?.seenCount) || 0);
-        const known = Math.max(0, Number(study?.knownCount) || 0);
-        const attempts = Math.max(0, Number(study?.lastSessionAttempts) || 0);
-        const accuracy = seen ? known / seen : null;
-        let score = (Number(study?.difficultyScore) || 45) * 0.55;
-        if (attempts) {
-            score += Math.min(25,
-                ((Number(study?.lastSessionWrongCount) || 0) / attempts) * 25
-                + ((Number(study?.lastSessionUnsureCount) || 0) / attempts) * 12
-            );
+    function studySettings() {
+        return window.SmartReaderStudy?.getSettings?.() || {
+            dailyGoal: 20,
+            autoRequeueWrong: true,
+            srsOrder: 'today-first',
+            exampleMode: 'back',
+            newLimit: 10,
+            reviewLimit: 30
+        };
+    }
+
+    function buildDailyModel(entries = allEntries()) {
+        if (window.SmartReaderStudy?.buildDailyQueue) {
+            return window.SmartReaderStudy.buildDailyQueue(entries);
         }
-        const last = String(study?.lastReviewResult || study?.lastResult || '');
-        if (last === 'wrong') score += 18;
-        else if (last === 'unsure') score += 10;
-        else if (last === 'known') score -= 8;
-        score += Math.min(18, (Number(study?.lapseCount) || 0) * 6);
-        if (accuracy !== null && seen >= 3 && accuracy < 0.7) score += (0.7 - accuracy) * 30;
-        score -= Math.min(20, (Number(study?.correctStreak) || 0) * 4);
-        return Math.max(0, Math.min(100, Math.round(score)));
-    }
-
-    function wordView(word) {
-        window.SmartReaderChinese?.normalizeLearning(word);
-        const apiView = window.SmartReaderStudy?.getWordView?.(word);
-        if (apiView) return apiView;
-        const study = fallbackStudy(word);
-        const today = startOfLocalDay();
-        const tomorrow = localDayAfter(1);
-        const next = study.nextReviewAt;
-        const isNew = study.seenCount === 0
-            && study.knownCount === 0
-            && study.unsureCount === 0
-            && study.wrongCount === 0
-            && !word?.memorized;
-        const overdue = next !== null && next < today;
-        const dueToday = next !== null && next >= today && next < tomorrow;
-        const due = next !== null && next < tomorrow;
-        const suspended = !!study.suspended;
-        const manualMastered = !!study.manualMasteredAt && !!word?.memorized;
-        const mastered=window.SmartReaderLearningTargets?.managed(word)?!!word?.memorized:manualMastered || !!word?.memorized || study.level>=4;
-        const accuracy = study.seenCount ? study.knownCount / study.seenCount : null;
-        const weakScore = localWeaknessScore(study);
-        const difficult = !suspended && !manualMastered && weakScore >= 65;
-        return { study, isNew, overdue, dueToday, due, mastered, manualMastered, suspended, difficult, weaknessScore: weakScore, accuracy };
-    }
-
-    function isUnresolved(view) {
-        if (!view?.due || view?.suspended || view?.manualMastered) return false;
-        const last = String(view.study?.lastResult || view.study?.lastReviewResult || '');
-        return last === 'wrong' || last === 'unsure';
-    }
-
-    function daysOverdue(nextReviewAt) {
-        if (!Number.isFinite(Number(nextReviewAt))) return 0;
-        return Math.max(0, Math.floor((startOfLocalDay() - startOfLocalDay(Number(nextReviewAt))) / DAY_MS));
-    }
-
-    function priorityScore(entry) {
-        const view = wordView(entry.word);
-        let score = 0;
-        if (isUnresolved(view)) score += 50000;
-        if (view.overdue) score += 30000 + Math.min(365, daysOverdue(view.study.nextReviewAt)) * 100;
-        else if (view.dueToday) score += 20000;
-        score += (Number(view.weaknessScore ?? view.study?.difficultyScore) || 0) * 10;
-        score += Math.min(100, Number(view.study?.wrongCount) || 0) * 3;
-        return score;
-    }
-
-    function sorted(entries) {
-        return [...entries].sort((a, b) => priorityScore(b) - priorityScore(a));
+        const active = entries.filter(entry => {
+            const view = wordView(entry.word);
+            return !view.suspended && !view.manualMastered;
+        });
+        const due = active.filter(entry => wordView(entry.word).due);
+        const dueKeys = new Set(due.map(entry => entry.key));
+        const fresh = active.filter(entry => wordView(entry.word).isNew && !dueKeys.has(entry.key)).slice(0, 10);
+        return { due, fresh, combined: [...due, ...fresh], reviewCount: due.length, newCount: fresh.length };
     }
 
     function reviewModel() {
         const entries = allEntries();
-        const today = startOfLocalDay();
-        const tomorrow = localDayAfter(1);
-        const dayAfterTomorrow = localDayAfter(2);
-        const weekEnd = localDayAfter(7);
-
-        const unresolved = [];
-        const overdue = [];
-        const todayDue = [];
-        const tomorrowDue = [];
-        const weekDue = [];
-        const newWords = [];
-        const difficult = [];
-        const mastered = [];
-        const held = [];
-
-        entries.forEach(entry => {
+        const daily = buildDailyModel(entries);
+        const urgent = daily.due.filter(entry => {
             const view = wordView(entry.word);
-            const next = view.study?.nextReviewAt;
-            if (view.suspended) {
-                held.push(entry);
-                return;
-            }
-            if (view.mastered) mastered.push(entry);
-            if (view.manualMastered) return;
-            if (view.isNew) newWords.push(entry);
-            if (view.difficult) difficult.push(entry);
-
-            if (isUnresolved(view)) {
-                unresolved.push(entry);
-            } else if (view.overdue) {
-                overdue.push(entry);
-            } else if (view.dueToday) {
-                todayDue.push(entry);
-            } else if (next !== null && next >= tomorrow && next < dayAfterTomorrow) {
-                tomorrowDue.push(entry);
-            } else if (next !== null && next >= dayAfterTomorrow && next < weekEnd) {
-                weekDue.push(entry);
-            }
+            const last = String(view.study?.lastReviewResult || view.study?.lastResult || '');
+            return view.overdue || last === 'wrong' || last === 'unsure';
         });
-
-        const dueNow = sorted([...unresolved, ...overdue, ...todayDue]);
-        const urgent = sorted([...unresolved, ...overdue]);
+        const difficult = entries.filter(entry => wordView(entry.word).difficult);
+        const held = entries.filter(entry => wordView(entry.word).suspended);
         return {
             entries,
-            unresolved: sorted(unresolved),
-            overdue: sorted(overdue),
-            todayDue: sorted(todayDue),
-            tomorrowDue: sorted(tomorrowDue),
-            weekDue: sorted(weekDue),
-            dueNow,
+            dueNow: daily.due,
             urgent,
-            newWords: sorted(newWords),
-            difficult: sorted(difficult),
-            mastered: sorted(mastered),
-            held: sorted(held),
-            today,
-            tomorrow
+            newWords: daily.fresh,
+            dailyQueue: daily.combined,
+            reviewCount: daily.reviewCount,
+            newCount: daily.newCount,
+            difficult,
+            held
         };
     }
 
-    function formatDate(timestamp) {
-        if (!Number.isFinite(Number(timestamp))) return '未予定';
-        const date = new Date(Number(timestamp));
-        return `${date.getMonth() + 1}/${date.getDate()}`;
-    }
-
-    function formatLongDate() {
-        return new Intl.DateTimeFormat('ja-JP', {
-            month: 'long', day: 'numeric', weekday: 'short'
-        }).format(new Date());
-    }
-
-    function dueLabel(entry) {
-        const view = wordView(entry.word);
-        if (view.suspended) return { text: '保留', tone: 'held' };
-        if (view.manualMastered) return { text: '手動✓', tone: 'mastered' };
-        if (isUnresolved(view)) return { text: '未解決', tone: 'danger' };
-        if (view.overdue) {
-            const days = daysOverdue(view.study.nextReviewAt);
-            return { text: `${Math.max(1, days)}日超過`, tone: 'danger' };
+    function folderDescendantIds(folderId) {
+        const items = rawLibraryItems();
+        const ids = new Set([String(folderId)]);
+        let changed = true;
+        while (changed) {
+            changed = false;
+            items.forEach(item => {
+                if (!item || item.type !== 'folder') return;
+                const parent = item.parentId === null || item.parentId === undefined ? '' : String(item.parentId);
+                const key = String(item.id);
+                if (ids.has(parent) && !ids.has(key)) {
+                    ids.add(key);
+                    changed = true;
+                }
+            });
         }
-        if (view.dueToday) return { text: '今日まで', tone: 'today' };
-        const next = view.study.nextReviewAt;
-        if (next !== null && next < localDayAfter(2)) return { text: '明日', tone: 'soon' };
-        return { text: formatDate(next), tone: 'future' };
+        return ids;
     }
 
-    function weaknessReason(view) {
-        const study = view?.study || {};
-        const last = String(study.lastReviewResult || study.lastResult || '');
-        if (last === 'wrong') return '直近で✕';
-        if (last === 'unsure') return '直近で?';
-        if ((Number(study.lapseCount) || 0) >= 2) return `忘却 ${Number(study.lapseCount)}回`;
-        const attempts = Number(study.lastSessionAttempts) || 0;
-        const recentMiss = (Number(study.lastSessionWrongCount) || 0) + (Number(study.lastSessionUnsureCount) || 0);
-        if (attempts >= 2 && recentMiss / attempts >= 0.5) return '最近のミスが多い';
-        if (view?.accuracy !== null && view?.accuracy !== undefined && Number(view.accuracy) < 0.6) return '正答率が低め';
-        if ((Number(study.correctStreak) || 0) >= 3) return `連続✓ ${Number(study.correctStreak)}`;
-        return '総合判定';
-    }
-
-    function recentResult(view) {
-        const last = String(view.study?.lastResult || view.study?.lastReviewResult || '');
-        if (last === 'known') return '✓';
-        if (last === 'wrong') return '✕';
-        if (last === 'unsure') return '?';
-        return '—';
-    }
-
-    function wordCard(entry) {
-        const view = wordView(entry.word);
-        const due = dueLabel(entry);
-        const difficulty = Math.round(Number(view.weaknessScore ?? view.study?.difficultyScore) || 0);
-        const source = `${entry.articleTitle}${entry.chapterTitle ? ` / ${entry.chapterTitle}` : ''}`;
-        const held = !!view.suspended;
-        const manualMastered = !!view.manualMastered;
-        const senses = studySenseDisplay(entry.word);
-        return `
-            <article class="study-center-word-card ${held ? 'is-held' : ''} ${manualMastered ? 'is-manual-mastered' : ''}" data-study-entry-key="${escapeHtml(entry.key)}" tabindex="0" role="button" aria-label="${escapeHtml(entry.word.word || entry.word.surfaceText || '単語')} の学習詳細を開く">
-                <div class="study-center-word-main">
-                    <div class="study-center-word-title-row">
-                        <strong>${escapeHtml(entry.word.word || entry.word.surfaceText || '—')}</strong>
-                        <span class="study-center-due-badge ${due.tone}">${escapeHtml(due.text)}</span>
-                    </div>
-                    <div class="study-center-word-meaning">${escapeHtml(senses.meaning)}</div>
-                    ${senses.otherMeanings.length ? `<div class="study-center-word-other-meanings" aria-label="その他の意味">${senses.otherMeanings.map(item => `<span>${escapeHtml(item)}</span>`).join('')}</div>` : ''}
-                    <div class="study-center-word-meta">
-                        <span>苦手度 ${difficulty}</span>
-                        <span>${escapeHtml(weaknessReason(view))}</span>
-                        <span>前回 ${recentResult(view)}</span>
-                        <span>✕${Number(view.study?.wrongCount) || 0}</span>
-                    </div>
-                    <small>${escapeHtml(source)}</small>
-                </div>
-                <div class="study-center-word-actions">
-                    <button type="button" class="study-center-mini-study" data-study-one="${escapeHtml(entry.key)}" ${held ? 'disabled' : ''}>復習</button>
-                    <button type="button" class="study-center-hold-action ${held ? 'active' : ''}" data-toggle-hold="${escapeHtml(entry.key)}" aria-pressed="${held}">${held ? '保留解除' : '保留'}</button>
-                    <button type="button" class="study-center-master-action ${manualMastered ? 'active' : ''}" data-toggle-mastered="${escapeHtml(entry.key)}" aria-pressed="${manualMastered}" aria-label="手動で暗記済みにする">✓</button>
-                </div>
-            </article>
-        `;
-    }
-
-    function emptyState(message) {
-        return `<div class="study-center-empty">${escapeHtml(message)}</div>`;
-    }
-
-    function scheduleBars(model) {
-        const entries = model.entries;
-        const days = Array.from({ length: 7 }, (_, index) => {
-            const start = localDayAfter(index);
-            const end = localDayAfter(index + 1);
-            const count = entries.filter(entry => {
-                const view = wordView(entry.word);
-                if (view.suspended || view.manualMastered) return false;
-                const next = view.study?.nextReviewAt;
-                return next !== null && next >= start && next < end;
-            }).length;
-            return { index, count };
+    function buildFolderTreeOptions(entries) {
+        const items = rawLibraryItems().filter(item => item && item.type === 'folder');
+        const byParent = new Map();
+        const allFolderIds = new Set(items.map(f => String(f.id)));
+        items.forEach(folder => {
+            const rawParent = folder.parentId === null || folder.parentId === undefined ? '' : String(folder.parentId);
+            const parentKey = rawParent && allFolderIds.has(rawParent) ? rawParent : '';
+            if (!byParent.has(parentKey)) byParent.set(parentKey, []);
+            byParent.get(parentKey).push(folder);
         });
-        const max = Math.max(1, ...days.map(day => day.count));
-        const labels = ['今日', '明日'];
-        return `
-            <div class="study-center-week-bars" aria-label="今後7日間の復習予定">
-                ${days.map(day => {
-                    const date = new Date(localDayAfter(day.index));
-                    const label = labels[day.index] || `${date.getMonth() + 1}/${date.getDate()}`;
-                    const height = Math.max(day.count ? 10 : 2, Math.round((day.count / max) * 62));
-                    return `<div class="study-center-week-day"><strong>${day.count}</strong><div class="study-center-week-track"><span style="height:${height}px"></span></div><small>${escapeHtml(label)}</small></div>`;
-                }).join('')}
-            </div>
-        `;
+        const result = [];
+        const walk = (parentKey, depth) => {
+            const children = (byParent.get(parentKey) || []).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja'));
+            children.forEach(folder => {
+                const desc = folderDescendantIds(folder.id);
+                const count = entries.filter(entry => {
+                    const pid = entry.article?.parentId;
+                    return pid !== null && pid !== undefined && desc.has(String(pid));
+                }).length;
+                result.push({
+                    id: String(folder.id),
+                    label: String(folder.name || 'フォルダ'),
+                    depth,
+                    count
+                });
+                walk(String(folder.id), depth + 1);
+            });
+        };
+        walk('', 0);
+        return result;
     }
 
-    function renderHome(model) {
-        const dueCount = model.dueNow.length;
-        const urgentCount = model.urgent.length;
-        const quickLimit = studyCenterSettings.quickReviewLimit;
-        const headline = urgentCount
-            ? `まず ${urgentCount}語を優先して復習`
-            : (dueCount ? `今日中に ${dueCount}語を復習` : '今日の復習は完了です');
-        const subline = urgentCount
-            ? `未解決 ${model.unresolved.length}語・期限超過 ${model.overdue.length}語`
-            : (dueCount ? '今日が期限のカードがあります' : `明日は ${model.tomorrowDue.length}語の予定です`);
-
-        return `
-            <section class="study-center-home">
-                <div class="study-center-hero">
-                    <div>
-                        <div class="study-center-date">${escapeHtml(formatLongDate())}</div>
-                        <h2>${escapeHtml(headline)}</h2>
-                        <p>${escapeHtml(subline)}</p>
-                    </div>
-                    <div class="study-center-hero-count"><strong>${dueCount}</strong><span>今日まで</span></div>
-                </div>
-
-                <div class="study-center-metric-grid">
-                    <button type="button" data-open-review="unresolved" class="study-center-metric danger"><span>未解決</span><strong>${model.unresolved.length}</strong><small>前回 ✕ / ?</small></button>
-                    <button type="button" data-open-review="overdue" class="study-center-metric warning"><span>期限超過</span><strong>${model.overdue.length}</strong><small>予定日を超過</small></button>
-                    <button type="button" data-open-review="today" class="study-center-metric today"><span>今日</span><strong>${model.todayDue.length}</strong><small>今日が期限</small></button>
-                    <button type="button" data-open-review="tomorrow" class="study-center-metric"><span>明日</span><strong>${model.tomorrowDue.length}</strong><small>次の予定</small></button>
-                </div>
-
-                <div class="study-center-panel study-center-start-panel">
-                    <div>
-                        <span class="study-center-eyebrow">TODAY</span>
-                        <h3>今日の復習</h3>
-                        <p>${dueCount ? `残り ${dueCount}語。少しだけでも始められます。` : '期限が来ている単語はありません。'}</p>
-                    </div>
-                    <div class="study-center-start-actions">
-                        <button type="button" data-study-limit="10" ${dueCount ? '' : 'disabled'}>10語だけ</button>
-                        <div class="study-center-quick-custom">
-                            <button type="button" data-study-limit="custom" ${dueCount ? '' : 'disabled'}>${quickLimit}語</button>
-                            <button type="button" class="study-center-limit-edit" data-edit-study-limit aria-label="クイック復習の語数を変更">変更</button>
-                        </div>
-                        <button type="button" class="primary" data-study-limit="all" ${dueCount ? '' : 'disabled'}>全部 ${dueCount}語</button>
-                    </div>
-                </div>
-
-                <div class="study-center-panel">
-                    <div class="study-center-panel-heading">
-                        <div><span class="study-center-eyebrow">SCHEDULE</span><h3>今後7日間</h3></div>
-                        <button type="button" class="study-center-link" data-tab-target="review">詳しく見る</button>
-                    </div>
-                    ${scheduleBars(model)}
-                </div>
-
-                <div class="study-center-panel">
-                    <div class="study-center-panel-heading">
-                        <div><span class="study-center-eyebrow">WEAK WORDS</span><h3>優先して覚えたい単語</h3></div>
-                        <button type="button" class="study-center-link" data-word-filter="difficult">苦手一覧</button>
-                    </div>
-                    <div class="study-center-compact-list">
-                        ${model.difficult.slice(0, 4).map(wordCard).join('') || emptyState('苦手と判定された単語はまだありません。')}
-                    </div>
-                </div>
-            </section>
-        `;
+    function buildArticleOptions(entries) {
+        const counts = new Map();
+        entries.forEach(entry => {
+            const key = String(entry.articleId);
+            counts.set(key, (counts.get(key) || 0) + 1);
+        });
+        return rawLibraryItems()
+            .filter(item => item && item.type === 'article')
+            .map(article => ({
+                id: String(article.id),
+                label: articleTitle(article),
+                depth: 0,
+                count: counts.get(String(article.id)) || 0
+            }))
+            .filter(item => item.count > 0)
+            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'));
     }
 
-    function reviewSection(title, description, entries, mode, actionLabel) {
-        return `
-            <section class="study-center-review-group" data-review-group="${mode}">
-                <div class="study-center-review-heading">
-                    <div><h3>${escapeHtml(title)} <span>${entries.length}</span></h3><p>${escapeHtml(description)}</p></div>
-                    <button type="button" data-study-group="${mode}" ${entries.length ? '' : 'disabled'}>${escapeHtml(actionLabel)}</button>
-                </div>
-                <div class="study-center-word-list">
-                    ${entries.length ? entries.map(wordCard).join('') : emptyState('この範囲の単語はありません。')}
-                </div>
-            </section>
-        `;
+    function buildTagOptions(entries) {
+        const counts = new Map();
+        entries.forEach(entry => {
+            const tags = Array.isArray(entry.word?.tags) ? entry.word.tags : [];
+            tags.forEach(tag => {
+                const clean = String(tag || '').trim();
+                if (!clean) return;
+                counts.set(clean, (counts.get(clean) || 0) + 1);
+            });
+        });
+        return Array.from(counts.entries())
+            .map(([tag, count]) => ({ id: tag, label: tag, depth: 0, count }))
+            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'));
     }
 
-    function renderReview(model) {
-        return `
-            <section class="study-center-review">
-                <div class="study-center-review-summary">
-                    <div><span>今すぐ</span><strong>${model.urgent.length}</strong><small>未解決 + 期限超過</small></div>
-                    <div><span>今日</span><strong>${model.todayDue.length}</strong><small>今日が期限</small></div>
-                    <div><span>明日</span><strong>${model.tomorrowDue.length}</strong><small>明日の予定</small></div>
-                    <div><span>今週</span><strong>${model.weekDue.length}</strong><small>2〜6日後</small></div>
-                </div>
-                ${reviewSection('未解決', '✕・? のあと、まだ正解で解消できていない単語', model.unresolved, 'unresolved', '未解決を復習')}
-                ${reviewSection('期限超過', '本来の復習予定日を過ぎている単語', model.overdue, 'overdue', '超過分を復習')}
-                ${reviewSection('今日', '今日中に復習したい単語', model.todayDue, 'today', '今日分を復習')}
-                ${reviewSection('明日', '明日が復習予定日の単語', model.tomorrowDue, 'tomorrow', '明日分を先取り')}
-                ${reviewSection('今週', '2〜6日後に復習予定の単語', model.weekDue, 'week', '今週分を先取り')}
-            </section>
-        `;
+    function activeSelectionSet(scope = uiState.scope) {
+        if (scope === 'folder') return uiState.selectedFolders;
+        if (scope === 'article') return uiState.selectedArticles;
+        if (scope === 'tag') return uiState.selectedTags;
+        return new Set();
     }
 
-    function wordFilterEntries(model) {
-        if (wordFilter === 'difficult') return model.difficult;
-        if (wordFilter === 'new') return model.newWords;
-        if (wordFilter === 'mastered') return model.mastered;
-        if (wordFilter === 'held') return model.held;
-        if (wordFilter === 'due') return model.dueNow;
-        return sorted(model.entries);
+    function optionsForScope(scope, entries) {
+        if (scope === 'folder') return buildFolderTreeOptions(entries);
+        if (scope === 'article') return buildArticleOptions(entries);
+        if (scope === 'tag') return buildTagOptions(entries);
+        return [];
     }
 
-    function renderWords(model) {
-        const entries = wordFilterEntries(model);
-        const filters = [
-            ['all', 'すべて', model.entries.length],
-            ['due', '要復習', model.dueNow.length],
-            ['difficult', '苦手', model.difficult.length],
-            ['new', '未学習', model.newWords.length],
-            ['mastered', '暗記済み', model.mastered.length],
-            ['held', '保留', model.held.length]
-        ];
-        return `
-            <section class="study-center-words">
-                <div class="study-center-filter-row">
-                    ${filters.map(([key, label, count]) => `<button type="button" data-word-filter="${key}" class="${wordFilter === key ? 'active' : ''}">${label} <span>${count}</span></button>`).join('')}
-                </div>
-                <div class="study-center-list-heading"><strong>${entries.length}語</strong><span>学習状態を基準に並べています</span></div>
-                <div class="study-center-word-list">
-                    ${entries.length ? entries.map(wordCard).join('') : emptyState('この条件の単語はありません。')}
-                </div>
-            </section>
-        `;
+    function filterEntriesByScope(entries, scope = uiState.scope, selectedSet = activeSelectionSet(scope)) {
+        const active = entries.filter(entry => !wordView(entry.word).suspended);
+        if (scope === 'all') return active;
+        if (!selectedSet || selectedSet.size === 0) return [];
+        if (scope === 'folder') {
+            const matchedFolderIds = new Set();
+            selectedSet.forEach(id => {
+                folderDescendantIds(id).forEach(descId => matchedFolderIds.add(descId));
+            });
+            return active.filter(entry => {
+                const pid = entry.article?.parentId;
+                return pid !== null && pid !== undefined && matchedFolderIds.has(String(pid));
+            });
+        }
+        if (scope === 'article') {
+            return active.filter(entry => selectedSet.has(String(entry.articleId)));
+        }
+        if (scope === 'tag') {
+            return active.filter(entry => {
+                const tags = Array.isArray(entry.word?.tags) ? entry.word.tags : [];
+                return tags.some(tag => selectedSet.has(String(tag || '').trim()));
+            });
+        }
+        return active;
+    }
+
+    function scopeTriggerSummary(scope, entries) {
+        const selected = activeSelectionSet(scope);
+        const options = optionsForScope(scope, entries);
+        const placeholders = { folder: 'フォルダを選択', article: '記事を選択', tag: 'タグを選択' };
+        if (!selected.size) {
+            return { text: placeholders[scope] || '選択してください', count: 0, isPlaceholder: true };
+        }
+        const byId = new Map(options.map(opt => [opt.id, opt.label]));
+        const names = Array.from(selected).map(id => byId.get(id)).filter(Boolean);
+        if (!names.length) {
+            return { text: placeholders[scope] || '選択してください', count: 0, isPlaceholder: true };
+        }
+        const preview = names.slice(0, 2).join('、') + (names.length > 2 ? ' ほか' : '');
+        return { text: preview, count: names.length, isPlaceholder: false };
     }
 
     function historySessions() {
@@ -560,71 +364,17 @@
         return `${y}-${m}-${d}`;
     }
 
-    function dateHeading(timestamp) {
-        return new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(Number(timestamp)));
-    }
-
-    function timeLabel(timestamp) {
-        return new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit' }).format(new Date(Number(timestamp)));
-    }
-
-    function resultMark(result) {
-        if (result === 'known') return '✓';
-        if (result === 'wrong') return '✕';
-        if (result === 'unsure') return '?';
-        return '—';
-    }
-
-    function sessionAccuracy(session) {
-        const stats = session?.stats || {};
-        const responses = Number(stats.responses) || 0;
-        return responses ? Math.round(((Number(stats.known) || 0) / responses) * 100) : 0;
-    }
-
-    function renderHistory() {
-        const sessions = historySessions();
-        if (!window.SmartReaderStudy?.isHistoryLoaded?.()) {
-            return `<section class="study-center-placeholder"><div class="study-center-placeholder-icon">↺</div><h2>学習履歴</h2><p>履歴を読み込んでいます。</p></section>`;
+    function todayStudiedCount() {
+        if (window.SmartReaderStudy?.getTodayStudiedCount) {
+            return window.SmartReaderStudy.getTodayStudiedCount();
         }
-        if (!sessions.length) return `<section class="study-center-placeholder"><div class="study-center-placeholder-icon">↺</div><h2>学習履歴</h2><p>カード学習を終えると、ここに学習した日時と結果が残ります。</p></section>`;
-
-        const groups = new Map();
-        sessions.forEach(session => {
-            const key = localDateKey(session.completedAt || session.startedAt);
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(session);
-        });
-        return `
-            <section class="study-center-history">
-                <div class="study-center-list-heading"><strong>${sessions.length}セッション</strong><span>カード学習の終了時に自動保存</span></div>
-                ${Array.from(groups.entries()).map(([, daySessions]) => {
-                    const stamp = daySessions[0].completedAt || daySessions[0].startedAt;
-                    const unique = daySessions.reduce((sum, item) => sum + (Number(item.uniqueCount) || 0), 0);
-                    const responses = daySessions.reduce((sum, item) => sum + (Number(item.stats?.responses) || 0), 0);
-                    return `
-                        <section class="study-center-history-day">
-                            <div class="study-center-history-day-heading"><div><h3>${escapeHtml(dateHeading(stamp))}</h3><span>${unique}語・${responses}回答</span></div></div>
-                            ${daySessions.map(session => `
-                                <details class="study-center-history-session">
-                                    <summary>
-                                        <div><strong>${escapeHtml(session.label || '学習')}</strong><span>${escapeHtml(timeLabel(session.completedAt || session.startedAt))}${session.finished ? '' : '・途中終了'}</span></div>
-                                        <div class="study-center-history-numbers"><span>${Number(session.uniqueCount) || 0}語</span><span>正解 ${sessionAccuracy(session)}%</span></div>
-                                    </summary>
-                                    <div class="study-center-history-breakdown">
-                                        <span>新規 ${Number(session.newCount) || 0}</span><span>復習 ${Number(session.reviewCount) || 0}</span>
-                                        <span>✓ ${Number(session.stats?.known) || 0}</span><span>? ${Number(session.stats?.unsure) || 0}</span><span>✕ ${Number(session.stats?.wrong) || 0}</span>
-                                        <span>連続正解 ${Number(session.stats?.bestStreak) || 0}</span><span>苦手克服 ${Number(session.stats?.weakCleared) || 0}</span>
-                                    </div>
-                                    <div class="study-center-history-words">
-                                        ${(Array.isArray(session.words) ? session.words : []).map(item => `<div><strong>${escapeHtml(item.word || '—')}</strong><span class="study-center-history-meaning-stack"><em>${escapeHtml(item.meaning || '')}</em>${Array.isArray(item.otherMeanings) && item.otherMeanings.length ? `<small>${item.otherMeanings.map(value => `・${escapeHtml(value)}`).join('<br>')}</small>` : ''}</span><b class="result-${escapeHtml(item.finalResult || '')}">${resultMark(item.finalResult)}</b></div>`).join('') || '<span>単語詳細はありません。</span>'}
-                                    </div>
-                                </details>
-                            `).join('')}
-                        </section>
-                    `;
-                }).join('')}
-            </section>
-        `;
+        const todayKey = localDateKey(Date.now());
+        return historySessions().reduce((sum, item) => {
+            if (localDateKey(item.completedAt || item.startedAt) === todayKey) {
+                return sum + (Number(item.uniqueCount) || 0);
+            }
+            return sum;
+        }, 0);
     }
 
     function consecutiveStudyDays(sessions) {
@@ -658,6 +408,421 @@
         }).join('')}</div>`;
     }
 
+    function renderTwoCardHome(model) {
+        const settings = studySettings();
+        const dailyGoal = Math.max(1, Number(settings.dailyGoal) || 20);
+        const doneToday = todayStudiedCount();
+        const pct = Math.min(100, Math.round((doneToday / dailyGoal) * 100));
+        const goalMet = doneToday >= dailyGoal;
+        const dailyTotal = model.dailyQueue.length;
+        const plannedDaily = uiState.dailyLimit === 'all'
+            ? dailyTotal
+            : Math.min(dailyTotal, Number(uiState.dailyLimit) || 20);
+
+        const customEntries = filterEntriesByScope(model.entries);
+        const trigger = scopeTriggerSummary(uiState.scope, model.entries);
+
+        return `
+            <div class="study-home-stack">
+                <section class="study-card study-card-daily" aria-label="今日の復習">
+                    <div class="study-card-top">
+                        <h2>今日の復習</h2>
+                        <div class="study-goal-readout">
+                            ${goalMet ? '<span class="study-goal-badge">目標達成</span>' : ''}
+                            <strong>${doneToday} / ${dailyGoal}語</strong>
+                        </div>
+                    </div>
+                    <div class="study-progress-track" aria-hidden="true">
+                        <span class="study-progress-fill ${goalMet ? 'is-complete' : ''}" style="width:${pct}%"></span>
+                    </div>
+                    <div class="study-queue-dots">
+                        <span><i class="study-dot is-review"></i>復習 ${model.reviewCount}</span>
+                        <span><i class="study-dot is-new"></i>新規 ${model.newCount}</span>
+                    </div>
+                    <div class="study-slim-segment" role="group" aria-label="復習語数">
+                        ${[['10', '10語'], ['20', '20語'], ['all', '全部']].map(([val, label]) => `
+                            <button type="button" data-daily-limit="${val}" class="${uiState.dailyLimit === val ? 'active' : ''}" aria-pressed="${uiState.dailyLimit === val}">${label}</button>
+                        `).join('')}
+                    </div>
+                    <button type="button" class="study-daily-cta" data-start-daily ${dailyTotal ? '' : 'disabled'}>
+                        ${dailyTotal ? `復習をはじめる（${plannedDaily}語）` : '今日の復習は完了です'}
+                    </button>
+                </section>
+
+                <section class="study-card study-card-custom" aria-label="絞り込み学習">
+                    <div class="study-card-top">
+                        <h2>絞り込み学習</h2>
+                    </div>
+                    <div class="study-slim-segment study-scope-segment" role="group" aria-label="絞り込み範囲">
+                        ${[['all', 'すべて'], ['folder', 'フォルダ'], ['article', '記事'], ['tag', 'タグ']].map(([val, label]) => `
+                            <button type="button" data-custom-scope="${val}" class="${uiState.scope === val ? 'active' : ''}" aria-pressed="${uiState.scope === val}">${label}</button>
+                        `).join('')}
+                    </div>
+                    ${uiState.scope !== 'all' ? `
+                        <button type="button" class="study-picker-trigger ${trigger.isPlaceholder ? 'is-placeholder' : ''}" data-open-scope-picker>
+                            <span class="study-picker-trigger-text">${escapeHtml(trigger.text)}</span>
+                            <span class="study-picker-trigger-right">
+                                ${trigger.count ? `<span class="study-picker-count-pill">${trigger.count}件</span>` : ''}
+                                ${SVG.chevronRight}
+                            </span>
+                        </button>
+                    ` : ''}
+                    <div class="study-custom-meta-row">
+                        <div class="study-sort-chip-wrap">
+                            <button type="button" class="study-sort-chip" data-toggle-sort-popover aria-expanded="${uiState.sortPopoverOpen}">
+                                <span>出題順：${escapeHtml(SORT_LABELS[uiState.sort] || '苦手優先')}</span>
+                                ${SVG.chevronDown}
+                            </button>
+                            <div class="study-sort-popover" role="menu" ${uiState.sortPopoverOpen ? '' : 'hidden'}>
+                                ${Object.entries(SORT_LABELS).map(([key, label]) => `
+                                    <button type="button" role="menuitem" data-select-sort="${key}" class="${uiState.sort === key ? 'active' : ''}">
+                                        <span>${escapeHtml(label)}</span>
+                                        ${uiState.sort === key ? SVG.check : ''}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <span class="study-match-count">該当 ${customEntries.length}語</span>
+                    </div>
+                    <button type="button" class="study-custom-cta" data-start-custom ${customEntries.length ? '' : 'disabled'}>
+                        この条件ではじめる
+                    </button>
+                </section>
+            </div>
+        `;
+    }
+
+    function render() {
+        const section = document.getElementById(SECTION_ID);
+        if (!section) return;
+        const model = reviewModel();
+        const content = section.querySelector('[data-study-content]');
+        if (content) content.innerHTML = renderTwoCardHome(model);
+        updateNavBadge(model);
+    }
+
+    // --- Multi-select Scope Picker Bottom Sheet ---
+    function ensureScopePickerOverlay() {
+        let overlay = document.getElementById('study-scope-picker-overlay');
+        if (overlay) return overlay;
+        overlay = document.createElement('div');
+        overlay.id = 'study-scope-picker-overlay';
+        overlay.className = 'study-sheet-overlay';
+        overlay.hidden = true;
+        overlay.innerHTML = `
+            <div class="study-sheet study-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="study-picker-title">
+                <div class="study-sheet-handle" aria-hidden="true"></div>
+                <div class="study-sheet-head">
+                    <h2 id="study-picker-title">選択</h2>
+                    <button type="button" class="study-sheet-close" data-close-picker aria-label="閉じる">${SVG.close}</button>
+                </div>
+                <div class="study-picker-search-wrap">
+                    ${SVG.search}
+                    <input type="search" id="study-picker-search" placeholder="検索..." autocomplete="off">
+                </div>
+                <div class="study-picker-toolbar">
+                    <span id="study-picker-selected-label">0件選択中</span>
+                    <div class="study-picker-toolbar-actions">
+                        <button type="button" data-picker-select-all>すべて選択</button>
+                        <button type="button" data-picker-clear>クリア</button>
+                    </div>
+                </div>
+                <div id="study-picker-list" class="study-picker-list"></div>
+                <div class="study-picker-footer">
+                    <button type="button" id="study-picker-apply" class="study-daily-cta">適用する</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', event => {
+            if (event.target === overlay || event.target.closest('[data-close-picker]')) {
+                closeScopePicker();
+                return;
+            }
+            if (event.target.closest('[data-picker-select-all]')) {
+                const entries = allEntries();
+                const opts = filteredPickerOptions(optionsForScope(uiState.scope, entries));
+                opts.forEach(opt => uiState.pickerDraft.add(opt.id));
+                renderScopePickerBody();
+                return;
+            }
+            if (event.target.closest('[data-picker-clear]')) {
+                uiState.pickerDraft.clear();
+                renderScopePickerBody();
+                return;
+            }
+            const row = event.target.closest('[data-picker-id]');
+            if (row) {
+                const id = row.dataset.pickerId;
+                if (uiState.pickerDraft.has(id)) uiState.pickerDraft.delete(id);
+                else uiState.pickerDraft.add(id);
+                renderScopePickerBody();
+                return;
+            }
+            if (event.target.closest('#study-picker-apply')) {
+                const target = activeSelectionSet(uiState.scope);
+                target.clear();
+                uiState.pickerDraft.forEach(id => target.add(id));
+                closeScopePicker();
+                render();
+            }
+        });
+        overlay.querySelector('#study-picker-search')?.addEventListener('input', event => {
+            uiState.pickerSearch = String(event.target.value || '').trim().toLowerCase();
+            renderScopePickerBody();
+        });
+        return overlay;
+    }
+
+    function filteredPickerOptions(options) {
+        if (!uiState.pickerSearch) return options;
+        return options.filter(opt => opt.label.toLowerCase().includes(uiState.pickerSearch));
+    }
+
+    function renderScopePickerBody() {
+        const overlay = document.getElementById('study-scope-picker-overlay');
+        if (!overlay) return;
+        const entries = allEntries();
+        const allOptions = optionsForScope(uiState.scope, entries);
+        const visible = filteredPickerOptions(allOptions);
+        const titles = { folder: 'フォルダを選択', article: '記事を選択', tag: 'タグを選択' };
+        const titleEl = overlay.querySelector('#study-picker-title');
+        if (titleEl) titleEl.textContent = titles[uiState.scope] || '選択';
+
+        const selectedLabel = overlay.querySelector('#study-picker-selected-label');
+        if (selectedLabel) selectedLabel.textContent = `${uiState.pickerDraft.size}件選択中`;
+
+        const listEl = overlay.querySelector('#study-picker-list');
+        if (listEl) {
+            if (!visible.length) {
+                listEl.innerHTML = '<div class="study-picker-empty">一致する項目がありません。</div>';
+            } else {
+                listEl.innerHTML = visible.map(opt => {
+                    const checked = uiState.pickerDraft.has(opt.id);
+                    const pad = opt.depth ? `style="padding-left:${12 + opt.depth * 16}px"` : '';
+                    return `
+                        <button type="button" class="study-picker-row ${checked ? 'is-selected' : ''}" data-picker-id="${escapeHtml(opt.id)}" ${pad}>
+                            <span class="study-picker-check">${checked ? SVG.check : ''}</span>
+                            <span class="study-picker-row-label">${escapeHtml(opt.label)}</span>
+                            <span class="study-picker-row-count">${opt.count}語</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+        }
+
+        const matchedCount = filterEntriesByScope(entries, uiState.scope, uiState.pickerDraft).length;
+        const applyBtn = overlay.querySelector('#study-picker-apply');
+        if (applyBtn) {
+            applyBtn.textContent = uiState.pickerDraft.size
+                ? `この${uiState.pickerDraft.size}件を適用（該当 ${matchedCount}語）`
+                : '選択をクリアして戻る';
+        }
+    }
+
+    function openScopePicker() {
+        const overlay = ensureScopePickerOverlay();
+        uiState.pickerSearch = '';
+        uiState.pickerDraft = new Set(activeSelectionSet(uiState.scope));
+        const input = overlay.querySelector('#study-picker-search');
+        if (input) input.value = '';
+        renderScopePickerBody();
+        overlay.hidden = false;
+    }
+
+    function closeScopePicker() {
+        const overlay = document.getElementById('study-scope-picker-overlay');
+        if (overlay) overlay.hidden = true;
+    }
+
+    // --- Stats & History Bottom Sheet ---
+    function ensureStatsSheetOverlay() {
+        let overlay = document.getElementById('study-stats-sheet-overlay');
+        if (overlay) return overlay;
+        overlay = document.createElement('div');
+        overlay.id = 'study-stats-sheet-overlay';
+        overlay.className = 'study-sheet-overlay';
+        overlay.hidden = true;
+        overlay.innerHTML = `
+            <div class="study-sheet" role="dialog" aria-modal="true" aria-labelledby="study-stats-sheet-title">
+                <div class="study-sheet-handle" aria-hidden="true"></div>
+                <div class="study-sheet-head">
+                    <h2 id="study-stats-sheet-title">統計・履歴</h2>
+                    <button type="button" class="study-sheet-close" data-close-stats aria-label="閉じる">${SVG.close}</button>
+                </div>
+                <div id="study-stats-sheet-body" class="study-sheet-body"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', event => {
+            if (event.target === overlay || event.target.closest('[data-close-stats]')) {
+                overlay.hidden = true;
+                return;
+            }
+            if (event.target.closest('[data-open-activity-calendar]')) {
+                overlay.hidden = true;
+                openActivityCalendar();
+            }
+        });
+        return overlay;
+    }
+
+    function openStatsSheet() {
+        const overlay = ensureStatsSheetOverlay();
+        const body = overlay.querySelector('#study-stats-sheet-body');
+        const sessions = historySessions();
+        const now = Date.now();
+        const last7 = sessions.filter(item => Number(item.completedAt || item.startedAt) >= now - 7 * DAY_MS);
+        const last30 = sessions.filter(item => Number(item.completedAt || item.startedAt) >= now - 30 * DAY_MS);
+        const responses7 = last7.reduce((sum, item) => sum + (Number(item.stats?.responses) || 0), 0);
+        const known7 = last7.reduce((sum, item) => sum + (Number(item.stats?.known) || 0), 0);
+        const words7 = last7.reduce((sum, item) => sum + (Number(item.uniqueCount) || 0), 0);
+        const words30 = last30.reduce((sum, item) => sum + (Number(item.uniqueCount) || 0), 0);
+        const streak = consecutiveStudyDays(sessions);
+        const accuracy = responses7 ? Math.round((known7 / responses7) * 100) : 0;
+
+        const recentRows = sessions.slice(0, 6).map(item => {
+            const stamp = Number(item.completedAt || item.startedAt) || Date.now();
+            const d = new Date(stamp);
+            const dateStr = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            const k = Number(item.stats?.known) || 0;
+            const u = Number(item.stats?.unsure) || 0;
+            const w = Number(item.stats?.wrong) || 0;
+            return `
+                <div class="study-recent-session-row">
+                    <div class="study-recent-session-left">
+                        <strong>${escapeHtml(item.label || '学習')}</strong>
+                        <span>${escapeHtml(dateStr)}</span>
+                    </div>
+                    <div class="study-recent-session-right">
+                        <b>${Number(item.uniqueCount) || 0}語</b>
+                        <small>✓${k} △${u} ×${w}</small>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        if (body) {
+            body.innerHTML = `
+                <div class="study-stats-kpi-grid">
+                    <div><span>連続学習</span><strong>${streak}日</strong></div>
+                    <div><span>直近7日</span><strong>${words7}語</strong></div>
+                    <div><span>正解率(7日)</span><strong>${accuracy}%</strong></div>
+                    <div><span>直近30日</span><strong>${words30}語</strong></div>
+                </div>
+                <div class="study-sheet-block">
+                    <div class="study-sheet-block-head">
+                        <h3>直近7日間</h3>
+                        <button type="button" class="study-center-link" data-open-activity-calendar>カレンダーを見る</button>
+                    </div>
+                    ${renderStudyActivityBars(sessions)}
+                </div>
+                <div class="study-sheet-block">
+                    <div class="study-sheet-block-head">
+                        <h3>最近の履歴</h3>
+                    </div>
+                    ${recentRows || '<p class="study-sheet-empty">まだ学習履歴がありません。</p>'}
+                </div>
+            `;
+        }
+        overlay.hidden = false;
+    }
+
+    // --- Study Settings Bottom Sheet ---
+    function ensureSettingsSheetOverlay() {
+        let overlay = document.getElementById('study-settings-sheet-overlay');
+        if (overlay) return overlay;
+        overlay = document.createElement('div');
+        overlay.id = 'study-settings-sheet-overlay';
+        overlay.className = 'study-sheet-overlay';
+        overlay.hidden = true;
+        overlay.innerHTML = `
+            <div class="study-sheet" role="dialog" aria-modal="true" aria-labelledby="study-settings-sheet-title">
+                <div class="study-sheet-handle" aria-hidden="true"></div>
+                <div class="study-sheet-head">
+                    <h2 id="study-settings-sheet-title">学習設定</h2>
+                    <button type="button" class="study-sheet-close" data-close-settings aria-label="閉じる">${SVG.close}</button>
+                </div>
+                <div id="study-settings-sheet-body" class="study-sheet-body"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', event => {
+            if (event.target === overlay || event.target.closest('[data-close-settings]')) {
+                overlay.hidden = true;
+                return;
+            }
+            const goalBtn = event.target.closest('[data-set-daily-goal]');
+            if (goalBtn) {
+                window.SmartReaderStudy?.updateSettings?.({ dailyGoal: Number(goalBtn.dataset.setDailyGoal) });
+                renderSettingsSheetBody();
+                render();
+                return;
+            }
+            const orderBtn = event.target.closest('[data-set-srs-order]');
+            if (orderBtn) {
+                window.SmartReaderStudy?.updateSettings?.({ srsOrder: orderBtn.dataset.setSrsOrder });
+                renderSettingsSheetBody();
+                render();
+                return;
+            }
+            const exBtn = event.target.closest('[data-set-example-mode]');
+            if (exBtn) {
+                window.SmartReaderStudy?.updateSettings?.({ exampleMode: exBtn.dataset.setExampleMode });
+                renderSettingsSheetBody();
+                return;
+            }
+        });
+        overlay.addEventListener('change', event => {
+            if (event.target?.id === 'study-setting-requeue') {
+                window.SmartReaderStudy?.updateSettings?.({ autoRequeueWrong: !!event.target.checked });
+            }
+        });
+        return overlay;
+    }
+
+    function renderSettingsSheetBody() {
+        const overlay = document.getElementById('study-settings-sheet-overlay');
+        const body = overlay?.querySelector('#study-settings-sheet-body');
+        if (!body) return;
+        const s = studySettings();
+        body.innerHTML = `
+            <label class="study-setting-toggle-row">
+                <div>
+                    <strong>× の語をセッション内で再出題</strong>
+                    <span>間違えたカードを最後に1回出し直します</span>
+                </div>
+                <input type="checkbox" id="study-setting-requeue" ${s.autoRequeueWrong ? 'checked' : ''}>
+            </label>
+            <div class="study-setting-group">
+                <span class="study-setting-group-label">1日の復習目標</span>
+                <div class="study-slim-segment" role="group" aria-label="1日の復習目標">
+                    ${[10, 20, 30, 50].map(val => `<button type="button" data-set-daily-goal="${val}" class="${Number(s.dailyGoal) === val ? 'active' : ''}">${val}語</button>`).join('')}
+                </div>
+            </div>
+            <div class="study-setting-group">
+                <span class="study-setting-group-label">復習キューの優先順</span>
+                <div class="study-slim-segment" role="group" aria-label="復習キューの優先順">
+                    <button type="button" data-set-srs-order="today-first" class="${s.srsOrder !== 'oldest-first' ? 'active' : ''}">今日予定を優先</button>
+                    <button type="button" data-set-srs-order="oldest-first" class="${s.srsOrder === 'oldest-first' ? 'active' : ''}">遅れが古い順</button>
+                </div>
+            </div>
+            <div class="study-setting-group">
+                <span class="study-setting-group-label">例文表示</span>
+                <div class="study-slim-segment" role="group" aria-label="例文表示">
+                    ${[['back', '裏面'], ['always', '常に'], ['none', 'なし']].map(([val, label]) => `<button type="button" data-set-example-mode="${val}" class="${s.exampleMode === val ? 'active' : ''}">${label}</button>`).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    function openSettingsSheet() {
+        const overlay = ensureSettingsSheetOverlay();
+        renderSettingsSheetBody();
+        overlay.hidden = false;
+    }
+
+    // --- Activity Calendar (preserved from existing app) ---
     function startOfLocalMonth(timestamp = Date.now()) {
         const date = new Date(Number(timestamp) || Date.now());
         return new Date(date.getFullYear(), date.getMonth(), 1).getTime();
@@ -674,10 +839,7 @@
         const date = new Date(start);
         const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
         const days = Array.from({ length: daysInMonth }, (_, index) => ({
-            day: index + 1,
-            words: 0,
-            responses: 0,
-            sessions: 0
+            day: index + 1, words: 0, responses: 0, sessions: 0
         }));
         (sessions || []).forEach(session => {
             const stamp = Number(session.completedAt || session.startedAt) || 0;
@@ -767,7 +929,7 @@
         overlay.setAttribute('aria-hidden', 'true');
         overlay.innerHTML = `
             <section class="study-center-calendar-modal" role="dialog" aria-modal="true" aria-label="学習Activity詳細">
-                <div class="study-center-calendar-titlebar"><div><span class="study-center-eyebrow">ACTIVITY</span><h2>学習カレンダー</h2></div><button type="button" data-activity-calendar-close aria-label="閉じる">×</button></div>
+                <div class="study-center-calendar-titlebar"><div><span class="study-center-eyebrow">ACTIVITY</span><h2>学習カレンダー</h2></div><button type="button" data-activity-calendar-close aria-label="閉じる">${SVG.close}</button></div>
                 <div data-activity-calendar-body></div>
             </section>
         `;
@@ -785,122 +947,8 @@
         });
     }
 
-    function renderStats(model) {
-        const sessions = historySessions();
-        const now = Date.now();
-        const last7 = sessions.filter(item => Number(item.completedAt || item.startedAt) >= now - 7 * DAY_MS);
-        const last30 = sessions.filter(item => Number(item.completedAt || item.startedAt) >= now - 30 * DAY_MS);
-        const responses7 = last7.reduce((sum, item) => sum + (Number(item.stats?.responses) || 0), 0);
-        const known7 = last7.reduce((sum, item) => sum + (Number(item.stats?.known) || 0), 0);
-        const words7 = last7.reduce((sum, item) => sum + (Number(item.uniqueCount) || 0), 0);
-        const words30 = last30.reduce((sum, item) => sum + (Number(item.uniqueCount) || 0), 0);
-        const bestAnswerStreak = last30.reduce((best, item) => Math.max(best, Number(item.stats?.bestStreak) || 0), 0);
-        const weakCleared30 = last30.reduce((sum, item) => sum + (Number(item.stats?.weakCleared) || 0), 0);
-        const streak = consecutiveStudyDays(sessions);
-        return `
-            <section class="study-center-stats">
-                <div class="study-center-stat-grid">
-                    <div><span>7日間</span><strong>${words7}</strong><small>学習した語</small></div>
-                    <div><span>正解率</span><strong>${responses7 ? Math.round(known7 / responses7 * 100) : 0}%</strong><small>直近7日</small></div>
-                    <div><span>30日間</span><strong>${words30}</strong><small>学習した語</small></div>
-                    <div><span>連続学習</span><strong>${streak}</strong><small>日</small></div>
-                    <div><span>苦手</span><strong>${model.difficult.length}</strong><small>現在</small></div>
-                    <div><span>保留</span><strong>${model.held.length}</strong><small>自動出題から除外</small></div>
-                    <div><span>最長連続正解</span><strong>${bestAnswerStreak}</strong><small>直近30日</small></div>
-                    <div><span>苦手克服</span><strong>${weakCleared30}</strong><small>直近30日</small></div>
-                </div>
-                <div class="study-center-panel">
-                    <div class="study-center-panel-heading"><div><span class="study-center-eyebrow">ACTIVITY</span><h3>直近7日間</h3></div><button type="button" class="study-center-link" data-open-activity-calendar>詳細</button></div>
-                    ${renderStudyActivityBars(sessions)}
-                </div>
-                <div class="study-center-panel">
-                    <div class="study-center-panel-heading"><div><span class="study-center-eyebrow">CURRENT</span><h3>今の復習状況</h3></div></div>
-                    <div class="study-center-current-stats"><span>未解決 <b>${model.unresolved.length}</b></span><span>期限超過 <b>${model.overdue.length}</b></span><span>今日 <b>${model.todayDue.length}</b></span><span>明日 <b>${model.tomorrowDue.length}</b></span></div>
-                </div>
-            </section>
-        `;
-    }
-
-    function render() {
-        const section = document.getElementById(SECTION_ID);
-        if (!section) return;
-        const model = reviewModel();
-        section.querySelectorAll('[data-study-tab]').forEach(button => {
-            button.classList.toggle('active', button.dataset.studyTab === activeTab);
-        });
-        const content = section.querySelector('[data-study-content]');
-        if (!content) return;
-        if (activeTab === 'home') content.innerHTML = renderHome(model);
-        else if (activeTab === 'review') content.innerHTML = renderReview(model);
-        else if (activeTab === 'words') content.innerHTML = renderWords(model);
-        else if (activeTab === 'history') content.innerHTML = renderHistory();
-        else if (activeTab === 'stats') content.innerHTML = renderStats(model);
-        updateNavBadge(model);
-    }
-
-    function groupEntries(mode, model = reviewModel()) {
-        if (mode === 'unresolved') return model.unresolved;
-        if (mode === 'overdue') return model.overdue;
-        if (mode === 'today') return model.todayDue;
-        if (mode === 'tomorrow') return model.tomorrowDue;
-        if (mode === 'week') return model.weekDue;
-        return model.dueNow;
-    }
-
-    function persistStudyChanges() {
-        try {
-            const result = typeof saveToDB === 'function' ? saveToDB() : window.saveToDB?.();
-            if (result && typeof result.catch === 'function') result.catch(error => console.error('Study Center save failed', error));
-        } catch (error) {
-            console.error('Study Center save failed', error);
-        }
-    }
-
-    function findEntry(key) {
-        return reviewModel().entries.find(entry => entry.key === key) || null;
-    }
-
-    function toggleHold(entry) {
-        if (!entry?.word) return;
-        const study = { ...fallbackStudy(entry.word), ...(entry.word.study && typeof entry.word.study === 'object' ? entry.word.study : {}) };
-        study.suspended = !study.suspended;
-        study.suspendedAt = study.suspended ? Date.now() : null;
-        entry.word.study = study;
-        persistStudyChanges();
-        render();
-    }
-
-    function toggleManualMastered(entry) {
-        if (!entry?.word) return;
-        const study = { ...fallbackStudy(entry.word), ...(entry.word.study && typeof entry.word.study === 'object' ? entry.word.study : {}) };
-        const currentlyManual = !!study.manualMasteredAt && !!entry.word.memorized;
-        if (currentlyManual) {
-            study.manualMasteredAt = null;
-            entry.word.memorized = Number(study.level) >= 4;
-        } else {
-            study.manualMasteredAt = Date.now();
-            study.suspended = false;
-            study.suspendedAt = null;
-            entry.word.memorized = true;
-        }
-        entry.word.study = study;
-        if(window.SmartReaderLearningTargets?.managed(entry.word)) window.SmartReaderChinese.setAllLearning(entry.word,!currentlyManual,entry.article);
-        persistStudyChanges();
-        render();
-    }
-
-    function openStudy(entries, label) {
-        const selected = sorted(entries || []);
-        if (!selected.length) return;
-        if (!window.SmartReaderStudy?.open) {
-            alert('カード学習を読み込めませんでした。ページを再読み込みしてください。');
-            return;
-        }
-        window.SmartReaderStudy.open(selected, label);
-    }
-
     function updateNavBadge(model = reviewModel()) {
-        const count = model.urgent.length || model.dueNow.length;
+        const count = model.dueNow.length;
         const hosts = document.querySelectorAll('.study-center-entry-button, [data-study-badge-host], #' + NAV_BUTTON_ID);
         hosts.forEach(host => {
             const container = host.querySelector('.mobile-tabbar-icon') || host;
@@ -953,11 +1001,12 @@
         if (main) main.scrollTop = 0;
         section.style.display = 'block';
         section.scrollTop = 0;
+        uiState.sortPopoverOpen = false;
         render();
         const historyLoad = window.SmartReaderStudy?.loadHistory?.();
         if (historyLoad && typeof historyLoad.then === 'function') {
             historyLoad.then(() => {
-                if (section.style.display !== 'none' && (activeTab === 'history' || activeTab === 'stats' || activeTab === 'home')) render();
+                if (section.style.display !== 'none') render();
             });
         }
         window.scrollTo?.({ top: 0, behavior: 'instant' });
@@ -976,14 +1025,11 @@
                 <nav class="learning-section-tabs" data-main-nav data-active-tab="study" aria-label="メインセクション"></nav>
                 <header class="study-center-header">
                     <div class="learning-section-heading"><span class="study-center-eyebrow">STUDY</span><h1>学習</h1></div>
+                    <div class="study-header-actions">
+                        <button type="button" class="study-header-icon-btn" data-open-stats-sheet aria-label="統計と履歴" title="統計・履歴">${SVG.stats}</button>
+                        <button type="button" class="study-header-icon-btn" data-open-settings-sheet aria-label="学習設定" title="学習設定">${SVG.settings}</button>
+                    </div>
                 </header>
-                <nav class="study-center-tabs" aria-label="学習メニュー">
-                    <button type="button" data-study-tab="home" class="active">ホーム</button>
-                    <button type="button" data-study-tab="review">復習</button>
-                    <button type="button" data-study-tab="words">単語</button>
-                    <button type="button" data-study-tab="history">履歴</button>
-                    <button type="button" data-study-tab="stats">統計</button>
-                </nav>
                 <div class="study-center-content" data-study-content></div>
             </div>
         `;
@@ -1011,117 +1057,100 @@
             if (vocabulary?.nextSibling) libraryActions.insertBefore(studyButton, vocabulary.nextSibling);
             else libraryActions.prepend(studyButton);
         }
+    }
 
-
+    function startDirectSession(entries, label) {
+        if (!entries.length) return;
+        if (window.SmartReaderStudy?.startEntries) {
+            window.SmartReaderStudy.startEntries(entries, label, { preserveOrder: true });
+        } else if (window.SmartReaderStudy?.open) {
+            window.SmartReaderStudy.open(entries, label);
+        }
     }
 
     function bindEvents() {
         const section = document.getElementById(SECTION_ID);
         if (!section) return;
+
         section.addEventListener('click', event => {
-            const tab = event.target.closest('[data-study-tab]');
-            if (tab) {
-                activeTab = tab.dataset.studyTab;
-                render();
-                section.scrollTop = 0;
-                const main = document.getElementById('main-reader');
-                if (main) main.scrollTop = 0;
+            if (event.target.closest('[data-open-stats-sheet]')) {
+                uiState.sortPopoverOpen = false;
+                openStatsSheet();
+                return;
+            }
+            if (event.target.closest('[data-open-settings-sheet]')) {
+                uiState.sortPopoverOpen = false;
+                openSettingsSheet();
                 return;
             }
 
-            if (event.target.closest('[data-back-library]')) {
-                if (typeof window.goToFolder === 'function') window.goToFolder(null);
-                return;
-            }
-
-            const editLimit = event.target.closest('[data-edit-study-limit]');
-            if (editLimit) {
-                const current = studyCenterSettings.quickReviewLimit;
-                const next = window.prompt('クイック復習の語数を入力してください（1〜999）', String(current));
-                if (next === null) return;
-                const parsed = Math.round(Number(next));
-                if (!Number.isFinite(parsed) || parsed < 1 || parsed > 999) {
-                    window.alert('1〜999の数字を入力してください。');
-                    return;
-                }
-                setQuickReviewLimit(parsed);
+            const dailyLimitBtn = event.target.closest('[data-daily-limit]');
+            if (dailyLimitBtn) {
+                uiState.dailyLimit = dailyLimitBtn.dataset.dailyLimit;
+                studyCenterSettings = { ...studyCenterSettings, dailyLimit: uiState.dailyLimit };
+                saveStudyCenterSettings();
                 render();
                 return;
             }
 
-            const limitButton = event.target.closest('[data-study-limit]');
-            if (limitButton) {
+            if (event.target.closest('[data-start-daily]')) {
                 const model = reviewModel();
-                const mode = limitButton.dataset.studyLimit;
-                const limit = mode === 'all'
-                    ? model.dueNow.length
-                    : (mode === 'custom' ? studyCenterSettings.quickReviewLimit : Number(mode));
-                openStudy(model.dueNow.slice(0, limit), `今日の復習 · ${Math.min(limit, model.dueNow.length)}語`);
+                const limit = uiState.dailyLimit === 'all' ? model.dailyQueue.length : (Number(uiState.dailyLimit) || 20);
+                const selected = model.dailyQueue.slice(0, limit);
+                startDirectSession(selected, `今日の復習 · ${selected.length}語`);
                 return;
             }
 
-            if (event.target.closest('[data-open-activity-calendar]')) {
-                openActivityCalendar();
-                return;
-            }
-
-            const groupButton = event.target.closest('[data-study-group]');
-            if (groupButton) {
-                const mode = groupButton.dataset.studyGroup;
-                openStudy(groupEntries(mode), groupButton.textContent.trim());
-                return;
-            }
-
-            const holdButton = event.target.closest('[data-toggle-hold]');
-            if (holdButton) {
-                const entry = findEntry(holdButton.dataset.toggleHold);
-                if (entry) toggleHold(entry);
-                return;
-            }
-
-            const masteredButton = event.target.closest('[data-toggle-mastered]');
-            if (masteredButton) {
-                const entry = findEntry(masteredButton.dataset.toggleMastered);
-                if (entry) toggleManualMastered(entry);
-                return;
-            }
-
-            const oneButton = event.target.closest('[data-study-one]');
-            if (oneButton) {
-                const model = reviewModel();
-                const entry = model.entries.find(item => item.key === oneButton.dataset.studyOne);
-                if (entry) openStudy([entry], `${entry.word.word || entry.word.surfaceText || '1語'}を復習`);
-                return;
-            }
-
-            const openReview = event.target.closest('[data-open-review]');
-            if (openReview) {
-                activeTab = 'review';
+            const scopeBtn = event.target.closest('[data-custom-scope]');
+            if (scopeBtn) {
+                const nextScope = scopeBtn.dataset.customScope;
+                uiState.scope = nextScope;
+                uiState.sortPopoverOpen = false;
                 render();
-                const group = section.querySelector(`[data-review-group="${openReview.dataset.openReview}"]`);
-                group?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
                 return;
             }
 
-            const targetTab = event.target.closest('[data-tab-target]');
-            if (targetTab) {
-                activeTab = targetTab.dataset.tabTarget;
+            if (event.target.closest('[data-open-scope-picker]')) {
+                uiState.sortPopoverOpen = false;
+                openScopePicker();
+                return;
+            }
+
+            if (event.target.closest('[data-toggle-sort-popover]')) {
+                uiState.sortPopoverOpen = !uiState.sortPopoverOpen;
                 render();
-                section.scrollTop = 0;
-                const main = document.getElementById('main-reader');
-                if (main) main.scrollTop = 0;
                 return;
             }
 
-            const filter = event.target.closest('[data-word-filter]');
-            if (filter) {
-                wordFilter = filter.dataset.wordFilter;
-                activeTab = 'words';
+            const sortItem = event.target.closest('[data-select-sort]');
+            if (sortItem) {
+                uiState.sort = sortItem.dataset.selectSort;
+                uiState.sortPopoverOpen = false;
+                render();
+                return;
+            }
+
+            if (event.target.closest('[data-start-custom]')) {
+                const entries = filterEntriesByScope(allEntries());
+                const ordered = window.SmartReaderStudy?.sortEntriesByMode
+                    ? window.SmartReaderStudy.sortEntriesByMode(entries, uiState.sort)
+                    : entries;
+                const scopeNames = { all: 'すべて', folder: 'フォルダ', article: '記事', tag: 'タグ' };
+                startDirectSession(ordered, `絞り込み（${scopeNames[uiState.scope] || '学習'}）· ${ordered.length}語`);
+                return;
+            }
+
+            if (uiState.sortPopoverOpen && !event.target.closest('.study-sort-chip-wrap')) {
+                uiState.sortPopoverOpen = false;
                 render();
             }
         });
 
         document.addEventListener('click', event => {
+            if (uiState.sortPopoverOpen && !event.target.closest('.study-sort-chip-wrap')) {
+                uiState.sortPopoverOpen = false;
+                if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
+            }
             if (event.target.closest('.study-judge-button, #study-session-undo, #study-summary-undo, #study-summary-close')) {
                 window.setTimeout(() => {
                     if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
@@ -1134,9 +1163,24 @@
             if (!document.hidden) updateNavBadge();
         });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !document.getElementById('study-activity-calendar-overlay')?.hidden) closeActivityCalendar();
+            if (event.key === 'Escape') {
+                closeScopePicker();
+                const statsOverlay = document.getElementById('study-stats-sheet-overlay');
+                if (statsOverlay && !statsOverlay.hidden) statsOverlay.hidden = true;
+                const settingsOverlay = document.getElementById('study-settings-sheet-overlay');
+                if (settingsOverlay && !settingsOverlay.hidden) settingsOverlay.hidden = true;
+                if (!document.getElementById('study-activity-calendar-overlay')?.hidden) closeActivityCalendar();
+                if (uiState.sortPopoverOpen) {
+                    uiState.sortPopoverOpen = false;
+                    if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
+                }
+            }
         });
         window.addEventListener('smartreader:study-history-updated', () => {
+            if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
+            else updateNavBadge();
+        });
+        window.addEventListener('smartreader:study-settings-updated', () => {
             if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
         });
     }
@@ -1144,6 +1188,7 @@
     function init() {
         wrapHideAllSections();
         injectSection();
+        injectNavigation();
         injectActivityCalendar();
         bindEvents();
         updateNavBadge();
@@ -1153,10 +1198,12 @@
             refresh: render,
             getReviewModel: reviewModel,
             openActivityCalendar,
+            openStatsSheet,
+            openSettingsSheet,
             getSettings: () => ({ ...studyCenterSettings })
         };
     }
 
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

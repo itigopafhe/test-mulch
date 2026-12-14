@@ -128,9 +128,14 @@
         bar.hidden = true;
         bar.innerHTML = `
             <button type="button" id="folder-study-button">
-                <span aria-hidden="true">🎴</span>
-                <span class="folder-study-label">このフォルダの単語を学習</span>
-                <strong id="folder-study-count">0</strong>
+                <span class="folder-study-left">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>
+                    <span class="folder-study-label">このフォルダの単語を学習</span>
+                </span>
+                <span class="folder-study-right">
+                    <strong id="folder-study-count">0</strong><span class="folder-study-unit">語</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </span>
             </button>
         `;
         list.insertAdjacentElement('beforebegin', bar);
@@ -187,7 +192,7 @@
             const noun = type === 'notes' ? 'ノート' : type === 'questions' ? '問題' : '単語';
             const value = type === 'notes' ? counts.notes : type === 'questions' ? counts.questions : counts.words;
             label.hidden = false;
-            label.innerHTML = `<strong>📁 ${escapeHtml(folder?.name || 'フォルダ')}</strong><span>${articles.length}記事 · ${noun} ${value}</span>`;
+            label.innerHTML = `<strong style="display:inline-flex;align-items:center;gap:5px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>${escapeHtml(folder?.name || 'フォルダ')}</strong><span>${articles.length}記事 · ${noun} ${value}</span>`;
         }
         const stats = document.getElementById('article-vocabulary-statistics');
         if (stats) {
@@ -354,7 +359,7 @@
         const style = document.createElement('style');
         style.id = 'folder-panel-context-style';
         style.textContent = `
-            .folder-study-bar{margin:6px 0 8px}.folder-study-bar[hidden]{display:none!important}.folder-study-bar button{width:100%;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px;padding:5px 10px;border:1px solid var(--primary,#8d5a2b);border-radius:9px;background:var(--primary,#8d5a2b);color:#fff;font-weight:800;font-size:.85rem}.folder-study-bar button:disabled{opacity:.45}.folder-study-bar strong{min-width:28px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.2)}
+            .folder-study-bar{margin:6px 0 8px}.folder-study-bar[hidden]{display:none!important}.folder-study-bar button{width:100%;min-height:34px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border:1px solid var(--sr-border,#e4d9ce);border-radius:11px;background:var(--sr-surface,#fffdf9);color:var(--sr-ink,#3f352d);font-weight:700;font-size:.84rem;cursor:pointer}.folder-study-bar button:hover{background:var(--sr-surface-hover,#f4ede4)}.folder-study-bar button:disabled{opacity:.45;cursor:not-allowed}.folder-study-left{display:inline-flex;align-items:center;gap:7px;min-width:0;color:var(--sr-primary,#7a5534)}.folder-study-label{color:var(--sr-ink,#3f352d);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folder-study-right{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;color:#85776a;font-size:.78rem}.folder-study-bar strong{font-weight:800;color:var(--sr-primary,#7a5534)}.folder-study-unit{margin-right:2px;font-weight:700;color:#85776a}
             .folder-panel-context-label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-bottom:1px solid #eee5dc;background:#faf7f3;color:#6d5f52;font-size:.78rem}.folder-panel-context-label[hidden]{display:none!important}.folder-panel-context-label strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folder-panel-context-label span{flex:0 0 auto;color:#8b7d70;font-size:.72rem}
             .folder-panel-source-group{margin:0 0 12px;padding:0 0 4px;border:1px solid #e7ded5;border-radius:11px;background:#fff;overflow:hidden}.folder-panel-source-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f8f4ef;border-bottom:1px solid #e9e0d7;color:#655548;font-size:.8rem}.folder-panel-source-heading strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folder-panel-source-heading span{flex:0 0 auto;padding:2px 7px;border-radius:999px;background:#ebe1d7;color:#786653;font-size:.68rem}.folder-panel-source-group>.note-card,.folder-panel-source-group>.note-block-card,.folder-panel-source-group>.question-card{margin:7px!important}.folder-panel-empty{padding:28px 14px;text-align:center;color:#8a8076;font-size:.86rem}
             #side-panel.folder-panel-mode #chapter-scope-controls,#side-panel.folder-panel-mode #sidebar-study-controls{display:none!important}#side-panel.folder-panel-mode #list-search-controls .btn-export{display:none!important}
