@@ -72,6 +72,9 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 
 /* Mobile (< 768px): 1-column + bottom quickbar + bottom-sheet modal */
 @media (max-width: 767px) {
+    :root {
+        --mobile-quickbar-height: 46px;
+    }
     /* スマホでは5タブ（Library / Discover / Vocabulary / Study / Problems）を1行に収める */
     .learning-ui #library-section .library-primary-tabs > .library-primary-tab,
     .learning-ui #library-section .library-primary-tabs > *,
@@ -117,13 +120,14 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         display: none !important;
     }
     body.reader-mode-active #reader-wrapper {
-        padding-bottom: 58px;
+        padding-bottom: calc(var(--mobile-quickbar-height) + env(safe-area-inset-bottom, 0px));
+        box-sizing: border-box;
     }
     body.reader-mode-active #reader-search-bar {
         padding: 4px 8px;
     }
     body.reader-mode-active #reader-wrapper #reading-status-bar {
-        padding: 5px 10px 6px !important;
+        padding: 5px 10px 4px !important;
         gap: 4px;
         font-size: 0.78em;
     }
@@ -139,12 +143,19 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         right: 0;
         bottom: 0;
         z-index: 1900;
+        box-sizing: border-box;
+        height: calc(var(--mobile-quickbar-height) + env(safe-area-inset-bottom, 0px));
+        align-items: center;
         background: rgba(255, 255, 255, 0.97);
         backdrop-filter: blur(8px);
         border-top: 1px solid #e2ddd4;
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
         justify-content: space-around;
         gap: 6px;
+    }
+    #side-panel #panel-content {
+        padding-bottom: calc(var(--mobile-quickbar-height) + env(safe-area-inset-bottom, 0px) + 20px);
+        scroll-padding-bottom: calc(var(--mobile-quickbar-height) + env(safe-area-inset-bottom, 0px) + 20px);
     }
     #mobile-reader-quickbar button {
         flex: 1;

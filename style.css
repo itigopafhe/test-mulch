@@ -311,7 +311,8 @@ input, textarea, select { font-size: 16px !important; }
     .chapter-navigation { gap: 5px; padding-left: 8px; padding-right: 8px; }
     .chapter-picker { max-width: calc(100vw - 90px); flex: 1; }
     #chapter-title-btn { font-size: 0.82em; }
-    #reading-status-bar { padding-right: 10px; padding-left: 10px; }
+    #reading-status-bar { padding: 5px 10px 4px; }
+    #bookmark-list:empty { display: none; }
     .reading-status-main { align-items: flex-start; }
     #reading-status-bar .status-info { font-size: 0.92em; }
     .status-line { white-space: normal; }
@@ -1288,7 +1289,10 @@ input, textarea, select { font-size: 16px !important; }
     #side-panel .anki-settings-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     #side-panel .anki-toggle { font-size: 0.84em; }
     #side-panel .mini-select { max-width: 116px; }
-    #side-panel .scroll-area { padding: 6px 8px; }
+    #side-panel .scroll-area {
+        padding: 6px 8px calc(var(--mobile-quickbar-height, 46px) + env(safe-area-inset-bottom, 0px) + 20px);
+        scroll-padding-bottom: calc(var(--mobile-quickbar-height, 46px) + env(safe-area-inset-bottom, 0px) + 20px);
+    }
     .unified-modal-content { max-height: 68vh; }
     #search-clear-btn,
     #search-prev-btn,
