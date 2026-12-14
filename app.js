@@ -1917,6 +1917,7 @@ function toggleRecentHistoryPopover(event) {
     if (willOpen) {
         renderRecentArticleBar();
         popover.hidden = false;
+        popover.scrollTop = 0;
         if (toggle) toggle.setAttribute('aria-expanded', 'true');
     }
 }

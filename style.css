@@ -2443,6 +2443,7 @@ body.learning-ui #library-section #recent-article {
 body.learning-ui #library-section #recent-article .recent-article-bar {
     display: flex;
     align-items: stretch;
+    gap: 0;
     width: 100%;
     height: 38px;
     min-height: 36px;
@@ -2494,4 +2495,27 @@ body.learning-ui #library-section #recent-article .recent-article-continue {
     font-weight: 700;
     color: var(--sr-primary, #6f533c);
     white-space: nowrap;
+}
+body.learning-ui #library-section #recent-article .recent-history-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 170;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    width: 100%;
+    max-width: 440px;
+    max-height: min(360px, 60dvh);
+    box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-md, 12px);
+    background: var(--sr-surface, #ffffff);
+    box-shadow: var(--sr-shadow-md, 0 10px 28px rgba(47, 41, 35, 0.14));
 }

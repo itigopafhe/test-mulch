@@ -114,7 +114,7 @@
 
     // Library/global navigation polish and application-level controls are loaded last
     // so they can consistently override legacy styles without rewriting app.js.
-    loadStyle('library-toolbar-polish.css?v=11', 'library-toolbar-polish-style');
+    loadStyle('library-toolbar-polish.css?v=12', 'library-toolbar-polish-style');
     loadStyle('workspace-ui.css?v=3', 'smart-reader-workspace-ui-style');
     loadStyle('settings-hub.css?v=4', 'smart-reader-settings-hub-style');
     loadStyle('reader-mobile-polish.css?v=2', 'smart-reader-reader-mobile-polish-style');

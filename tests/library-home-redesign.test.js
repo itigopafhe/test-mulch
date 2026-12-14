@@ -73,12 +73,18 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v4'/);
-  assert.match(index, /style\.css\?v=1\.23/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v5'/);
+  assert.match(index, /style\.css\?v=1\.24/);
   assert.match(index, /learning-ui\.js\?v=4/);
-  assert.match(index, /app\.js\?v=4\.32/);
-  assert.match(index, /note-structure-ui\.js\?v=2\.7/);
+  assert.match(index, /app\.js\?v=4\.33/);
+  assert.match(index, /note-structure-ui\.js\?v=2\.8/);
   assert.match(index, /main-navigation\.js\?v=3/);
+
+  // Regression check: override legacy .learning-resume > div horizontal flex so top items never clip
+  assert.match(polish, /#recent-article \.recent-history-popover\s*\{[\s\S]*flex-direction:\s*column;[\s\S]*align-items:\s*stretch;[\s\S]*overflow-y:\s*auto;/);
+  assert.match(polish, /#recent-article \.recent-history-list\s*\{[\s\S]*min-width:\s*0;/);
+  assert.match(style, /#recent-article \.recent-history-popover\s*\{[\s\S]*flex-direction:\s*column;[\s\S]*align-items:\s*stretch;[\s\S]*overflow-y:\s*auto;/);
+  assert.match(app, /popover\.scrollTop = 0;/);
 });
 
 test('getRecentViewedArticles and metadata helpers work across folders and cap at 10 items', () => {

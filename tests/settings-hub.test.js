@@ -36,7 +36,7 @@ test('loader cache-busts updated workspace modules and loads settings hub', () =
   assert.match(loader, /workspace-core\.js\?v=5/);
   assert.match(loader, /workspace-ui\.js\?v=5/);
   assert.match(loader, /settings-hub\.js\?v=5/);
-  assert.match(loader, /library-toolbar-polish\.css\?v=11/);
+  assert.match(loader, /library-toolbar-polish\.css\?v=12/);
   assert.match(loader, /workspace-ui\.css\?v=3/);
   assert.match(loader, /settings-hub\.css\?v=4/);
 });
