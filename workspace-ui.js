@@ -43,64 +43,27 @@
         return option;
     }
 
-    function ensureControl() {
+    function updateHeaderWorkspaceName() {
         const state = currentState();
-        const api = workspaceApi();
-        if (!state || !api || !state.activeWorkspace) return;
-        if (state.activeWorkspace.setupPending === true) {
-            document.getElementById(CONTROL_ID)?.remove();
-            return;
+        const activeName = state?.activeWorkspace?.name || '英語';
+        const pending = state?.activeWorkspace?.setupPending === true;
+        const nameEl = document.getElementById('header-workspace-name');
+        const btnEl = document.getElementById('header-workspace-btn');
+        if (nameEl) nameEl.textContent = activeName;
+        if (btnEl) {
+            btnEl.hidden = pending;
+            btnEl.setAttribute('aria-label', `学習スペース「${activeName}」を切り替え`);
+            btnEl.title = `学習スペース「${activeName}」を切り替え`;
         }
-        let control = document.getElementById(CONTROL_ID);
-        if (!control) {
-            const headerLeft = document.querySelector('.app-header .header-left');
-            if (!headerLeft) return;
-            control = document.createElement('div');
-            control.id = CONTROL_ID;
-            control.className = 'workspace-control';
+    }
 
-            const select = document.createElement('select');
-            select.className = 'workspace-select';
-            select.setAttribute('aria-label', '学習スペース');
-            select.addEventListener('change', async () => {
-                const nextId = select.value;
-                const dbRef = database();
-                if (!dbRef || nextId === currentState()?.activeWorkspaceId) return;
-                select.disabled = true;
-                try {
-                    await api.switchWorkspace(dbRef, nextId, window.localStorage);
-                    window.location.reload();
-                } catch (error) {
-                    console.error('Workspace switch failed', error);
-                    alert('学習スペースの切り替えに失敗しました。データは元のスペースに戻されています。');
-                    select.disabled = false;
-                    renderControl();
-                }
-            });
-
-            const addButton = document.createElement('button');
-            addButton.type = 'button';
-            addButton.className = 'workspace-add-button';
-            addButton.textContent = '＋';
-            addButton.title = '新しい学習スペース';
-            addButton.setAttribute('aria-label', '新しい学習スペースを作成');
-            addButton.addEventListener('click', openCreateModal);
-
-            control.append(select, addButton);
-            headerLeft.appendChild(control);
-        }
-        renderControl();
+    function ensureControl() {
+        document.getElementById(CONTROL_ID)?.remove();
+        updateHeaderWorkspaceName();
     }
 
     function renderControl() {
-        const state = currentState();
-        const select = document.querySelector(`#${CONTROL_ID} .workspace-select`);
-        if (!state || !select) return;
-        select.replaceChildren();
-        state.workspaces.forEach(item => {
-            select.appendChild(createOption(item.id, item.name || 'スペース'));
-        });
-        select.value = state.activeWorkspaceId || '';
+        updateHeaderWorkspaceName();
     }
 
     function labeledField(labelText, control) {
@@ -318,11 +281,17 @@
         if (event?.detail) window.SmartReaderWorkspaceState = event.detail;
         if (isInitialSetupPending()) {
             document.getElementById(CONTROL_ID)?.remove();
+            updateHeaderWorkspaceName();
             openInitialSetupModal();
             return;
         }
         ensureControl();
     }
+
+    window.SmartReaderWorkspaceUI = Object.freeze({
+        openCreateModal,
+        syncHeaderWorkspaceName: updateHeaderWorkspaceName
+    });
 
     window.addEventListener('smartreader:workspace-ready', onWorkspaceReady);
     if (document.readyState === 'loading') {

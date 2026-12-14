@@ -34,11 +34,11 @@ test('settings hub can switch directly to another workspace with rollback-safe c
 
 test('loader cache-busts updated workspace modules and loads settings hub', () => {
   assert.match(loader, /workspace-core\.js\?v=5/);
-  assert.match(loader, /workspace-ui\.js\?v=4/);
-  assert.match(loader, /settings-hub\.js\?v=4/);
-  assert.match(loader, /library-toolbar-polish\.css\?v=9/);
-  assert.match(loader, /workspace-ui\.css\?v=2/);
-  assert.match(loader, /settings-hub\.css\?v=3/);
+  assert.match(loader, /workspace-ui\.js\?v=5/);
+  assert.match(loader, /settings-hub\.js\?v=5/);
+  assert.match(loader, /library-toolbar-polish\.css\?v=10/);
+  assert.match(loader, /workspace-ui\.css\?v=3/);
+  assert.match(loader, /settings-hub\.css\?v=4/);
 });
 
 test('settings hub ends with an about section and its documents', () => {

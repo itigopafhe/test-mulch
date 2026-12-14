@@ -430,6 +430,7 @@ function openImportReview(documentData) {
         bodyInput.readOnly = true;
     }
     hideAllSections();
+    document.body.classList.add('editor-mode-active');
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('fab-toggle').style.display = 'none';
     const review = document.getElementById('import-review-area');
@@ -453,6 +454,7 @@ function openSavedBookEditor(article) {
     importReviewActiveIndex = currentIndex >= 0 ? currentIndex : 0;
     resetImportReviewSearch();
     hideAllSections();
+    document.body.classList.add('editor-mode-active');
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('fab-toggle').style.display = 'none';
     const review = document.getElementById('import-review-area');
@@ -1760,20 +1762,31 @@ function closeLibraryPopovers(exceptCard = null) {
     const sortTrigger = document.getElementById('library-sort-trigger');
     const addMenu = document.getElementById('library-add-menu');
     const addFab = document.getElementById('library-add-fab');
+    const pcAddMenu = document.getElementById('header-pc-add-menu');
+    const pcAddBtn = document.getElementById('header-pc-add-btn');
     const searchOptions = document.getElementById('library-search-options');
     const searchToggle = document.getElementById('library-search-options-toggle');
+    const pcSearchToggle = document.getElementById('header-pc-search-options-btn');
     if (sortPopover) sortPopover.hidden = true;
     if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
     if (addMenu) addMenu.hidden = true;
     if (addFab) addFab.setAttribute('aria-expanded', 'false');
+    if (pcAddMenu) pcAddMenu.hidden = true;
+    if (pcAddBtn) pcAddBtn.setAttribute('aria-expanded', 'false');
     if (searchOptions) searchOptions.classList.remove('is-open');
     if (searchToggle) searchToggle.setAttribute('aria-expanded', 'false');
+    if (pcSearchToggle) pcSearchToggle.setAttribute('aria-expanded', 'false');
     document.querySelectorAll('#library-list .item-card.is-menu-open').forEach(card => {
         if (exceptCard && card === exceptCard) return;
         card.classList.remove('is-menu-open', 'is-menu-up');
         const btn = card.querySelector('.library-row-more-btn');
         if (btn) btn.setAttribute('aria-expanded', 'false');
     });
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        const chipBar = document.getElementById('library-search-scope-chip-bar');
+        const wrap = document.getElementById('library-search-wrap');
+        if (wrap && (!chipBar || chipBar.hidden)) wrap.hidden = true;
+    }
 }
 
 function attachLibraryRowMenu(card) {
@@ -1921,7 +1934,7 @@ function toggleLibraryFoldersFirst(event) {
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', event => {
-        if (!event.target?.closest?.('.library-sort-control, .library-search-anchor, #library-mobile-fab-wrap, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
+        if (!event.target?.closest?.('.library-sort-control, .library-search-anchor, #library-mobile-fab-wrap, .header-pc-add-wrap, .header-pc-search, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
             closeLibraryPopovers();
         }
     });
@@ -1936,6 +1949,7 @@ function showLibrary() {
     window.SmartReaderChinese?.stopSentenceAudio();
     flushReadingPositionSave();
     hideAllSections();
+    window.SmartReaderMainNavigation?.setActiveTab?.('library');
     document.getElementById('side-panel')?.classList.remove('is-open');
     editingId = null; // 本棚に戻る際は編集IDをリセット
     pendingImportedDocument = null;
@@ -1952,7 +1966,11 @@ function showLibrary() {
     syncGlobalSearchUi();
     window.SmartReaderLearningUI?.renderLibrary(document, libraryItems, currentFolderId, goToFolder, openArticle, window.localStorage, window.SmartReaderWorkspaceState);
 
-    sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState).forEach(item => {
+    const sortedItems = sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState);
+    const countEl = document.getElementById('library-item-count');
+    if (countEl) countEl.textContent = `${sortedItems.length} 件`;
+
+    sortedItems.forEach(item => {
         const card = document.createElement('div');
         card.className = `item-card ${item.type === 'folder' ? 'folder-icon' : 'article-icon'}`;
         card.dataset.libraryItemId = String(item.id);
@@ -1991,6 +2009,9 @@ function goToFolder(id) {
     globalSearchState.scopeArticleId = null;
     const searchInput = document.getElementById('global-search-input');
     if (searchInput) searchInput.value = '';
+    const pcSearchInput = document.getElementById('header-pc-search-input');
+    if (pcSearchInput) pcSearchInput.value = '';
+    setLibraryMobileSearchOpen(false, { skipRefresh: true });
     if (id !== null && id !== undefined) {
         const now = Date.now();
         const folder = libraryItems.find(item => item?.type === 'folder' && String(item.id) === String(id));
@@ -2174,6 +2195,7 @@ function closeBodyEditor(apply) {
 function showInputArea() {
     flushReadingPositionSave();
     hideAllSections();
+    document.body.classList.add('editor-mode-active');
     editingId = null;
     pendingImportedDocument = null;
     pendingPdfImport = null;
@@ -2208,7 +2230,8 @@ function editCurrentArticle() {
     pendingImportedDocument = null;
     pendingPdfImport = null;
     pendingSelectedImportFile = null;
-    hideAllSections(); 
+    hideAllSections();
+    document.body.classList.add('editor-mode-active');
     updateInputDestination(currentArticle.parentId ?? null);
     document.getElementById('input-title-label').innerText = currentArticle.renderMode === 'pdf' ? "PDF記事を編集" : "記事を編集";
     document.getElementById('text-title').value = currentArticle.name; 
@@ -2591,9 +2614,32 @@ function syncGlobalSearchUi() {
     }, currentFolderId);
 
     const activeDot = document.getElementById('library-search-active-dot');
+    const pcActiveDot = document.getElementById('header-pc-search-active-dot');
     const toggleBtn = document.getElementById('library-search-options-toggle');
+    const pcToggleBtn = document.getElementById('header-pc-search-options-btn');
     if (activeDot) activeDot.hidden = !isCustom;
+    if (pcActiveDot) pcActiveDot.hidden = !isCustom;
     if (toggleBtn) toggleBtn.classList.toggle('has-active-filters', isCustom);
+    if (pcToggleBtn) pcToggleBtn.classList.toggle('has-active-filters', isCustom);
+
+    const queryText = String(input?.value || '');
+    const hasQuery = queryText.length > 0;
+    const mobileClearBtn = document.getElementById('global-search-clear-btn');
+    const pcClearBtn = document.getElementById('header-pc-search-clear');
+    const pcInput = document.getElementById('header-pc-search-input');
+    if (mobileClearBtn) mobileClearBtn.hidden = !hasQuery;
+    if (pcClearBtn) pcClearBtn.hidden = !hasQuery;
+    if (pcInput) {
+        if (pcInput.value !== queryText) pcInput.value = queryText;
+        if (input?.placeholder) pcInput.placeholder = input.placeholder;
+    }
+
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        const wrap = document.getElementById('library-search-wrap');
+        const optionsEl = document.getElementById('library-search-options');
+        const shouldShowWrap = (chipBar && !chipBar.hidden) || !!optionsEl?.classList.contains('is-open');
+        if (wrap) wrap.hidden = !shouldShowWrap;
+    }
 }
 
 function readGlobalSearchTargetsFromDom() {
@@ -2747,25 +2793,121 @@ function getGlobalSearchMatchInfo(item, options) {
     return { titleMatches, contentMatches, wordMatches, noteMatches, searchableContent };
 }
 
+function setLibraryMobileSearchOpen(open, { focus = false, skipRefresh = false } = {}) {
+    const wrap = document.getElementById('library-search-wrap');
+    const toggle = document.getElementById('library-mobile-search-toggle');
+    const shouldOpen = !!open;
+    if (shouldOpen) {
+        const librarySection = document.getElementById('library-section');
+        if (librarySection && librarySection.style.display === 'none') {
+            showLibrary();
+        }
+        if (wrap) wrap.hidden = false;
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', 'true');
+            toggle.classList.add('is-active');
+        }
+        syncGlobalSearchUi();
+        if (focus) {
+            requestAnimationFrame(() => document.getElementById('global-search-input')?.focus());
+        }
+        return;
+    }
+    if (wrap) wrap.hidden = true;
+    if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.classList.remove('is-active');
+    }
+    const options = document.getElementById('library-search-options');
+    const optionsToggle = document.getElementById('library-search-options-toggle');
+    if (options) options.classList.remove('is-open');
+    if (optionsToggle) optionsToggle.setAttribute('aria-expanded', 'false');
+    if (!skipRefresh) {
+        const input = document.getElementById('global-search-input');
+        const pcInput = document.getElementById('header-pc-search-input');
+        const hadValue = Boolean(input?.value || pcInput?.value);
+        if (input) input.value = '';
+        if (pcInput) pcInput.value = '';
+        syncGlobalSearchUi();
+        if (hadValue) showLibrary();
+    }
+}
+
+function toggleLibraryMobileSearch() {
+    const wrap = document.getElementById('library-search-wrap');
+    const isClosed = !wrap || wrap.hidden || document.getElementById('library-section')?.style.display === 'none';
+    setLibraryMobileSearchOpen(isClosed, { focus: isClosed });
+}
+
+function handleHeaderPcSearchInput(value) {
+    const nextValue = String(value ?? '');
+    const input = document.getElementById('global-search-input');
+    if (input) input.value = nextValue;
+    const librarySection = document.getElementById('library-section');
+    if (librarySection && librarySection.style.display === 'none' && nextValue.trim()) {
+        showLibrary();
+    }
+    performGlobalSearch();
+}
+
+function openHeaderPcSearchOptions(event) {
+    event?.stopPropagation?.();
+    const librarySection = document.getElementById('library-section');
+    if (librarySection && librarySection.style.display === 'none') {
+        showLibrary();
+    }
+    const wrap = document.getElementById('library-search-wrap');
+    if (wrap) wrap.hidden = false;
+    toggleLibrarySearchOptions();
+    const pcToggle = document.getElementById('header-pc-search-options-btn');
+    const options = document.getElementById('library-search-options');
+    if (pcToggle && options) {
+        pcToggle.setAttribute('aria-expanded', options.classList.contains('is-open') ? 'true' : 'false');
+    }
+}
+
+function toggleHeaderPcAddMenu(event) {
+    event?.stopPropagation?.();
+    const menu = document.getElementById('header-pc-add-menu');
+    const btn = document.getElementById('header-pc-add-btn');
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    closeLibraryPopovers();
+    if (willOpen) {
+        menu.hidden = false;
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+}
+
 function toggleLibrarySearchOptions() {
     const options = document.getElementById('library-search-options');
     const toggle = document.getElementById('library-search-options-toggle');
+    const pcToggle = document.getElementById('header-pc-search-options-btn');
     if (!options) return;
     const willOpen = !options.classList.contains('is-open');
     closeLibraryPopovers();
     if (willOpen) {
+        const wrap = document.getElementById('library-search-wrap');
+        if (wrap) wrap.hidden = false;
+        options.classList.add('is-open');
         syncGlobalSearchUi();
-        options.classList.toggle('is-open');
     }
-    if (toggle) toggle.setAttribute('aria-expanded', options.classList.contains('is-open') ? 'true' : 'false');
+    const isOpen = options.classList.contains('is-open');
+    if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (pcToggle) pcToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
 
 function clearGlobalSearch() {
     const input = document.getElementById('global-search-input');
-    if (!input) return;
-    input.value = '';
+    const pcInput = document.getElementById('header-pc-search-input');
+    if (input) input.value = '';
+    if (pcInput) pcInput.value = '';
     performGlobalSearch();
-    input.focus();
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        pcInput?.focus();
+    } else {
+        input?.focus();
+    }
 }
 
 function performGlobalSearch() {
@@ -2790,6 +2932,9 @@ function performGlobalSearch() {
             info.noteMatches?.length > 0
         );
     });
+
+    const countEl = document.getElementById('library-item-count');
+    if (countEl) countEl.textContent = `${results.length} 件`;
 
     if (results.length === 0) {
         const empty = document.createElement('div');
@@ -4943,7 +5088,7 @@ async function addChineseSampleToActiveWorkspace() {
     return true;
 }
 window.addChineseSampleToActiveWorkspace = addChineseSampleToActiveWorkspace;
-function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active', 'reader-search-open', 'reader-audio-open', 'reader-audio-playing'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); if (typeof closeReaderAudioSettings === 'function') closeReaderAudioSettings(); if (typeof closeReaderMoreMenu === 'function') closeReaderMoreMenu(); if (typeof closeMobileBookmarkPopover === 'function') closeMobileBookmarkPopover(); if (typeof hideReaderSelectionPopover === 'function') hideReaderSelectionPopover(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
+function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('editor-mode-active'); document.body.classList.remove('pdf-reader-active', 'reader-search-open', 'reader-audio-open', 'reader-audio-playing'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); if (typeof closeReaderAudioSettings === 'function') closeReaderAudioSettings(); if (typeof closeReaderMoreMenu === 'function') closeReaderMoreMenu(); if (typeof closeMobileBookmarkPopover === 'function') closeMobileBookmarkPopover(); if (typeof hideReaderSelectionPopover === 'function') hideReaderSelectionPopover(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
 function lockReaderScrollForModal() {
     const display = document.getElementById('text-display');
     if (!display || !currentArticle || readerScrollLockState) return;
@@ -6884,6 +7029,7 @@ function renderGlobalVocabulary() {
 function showGlobalVocabulary() {
     flushReadingPositionSave();
     hideAllSections();
+    window.SmartReaderMainNavigation?.setActiveTab?.('study');
     document.getElementById('side-panel')?.classList.remove('is-open');
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('fab-toggle').style.display = 'none';
@@ -7655,6 +7801,7 @@ function renderGlobalProblems() {
 function showGlobalProblems() {
     flushReadingPositionSave();
     hideAllSections();
+    window.SmartReaderMainNavigation?.setActiveTab?.('problems');
     document.getElementById('side-panel')?.classList.remove('is-open');
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('fab-toggle').style.display = 'none';
