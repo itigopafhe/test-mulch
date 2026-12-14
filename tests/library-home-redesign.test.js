@@ -39,11 +39,14 @@ test('Slim home header uses Smart Reader | workspace button, PC nav/search/add, 
   assert.doesNotMatch(workspaceUi, /headerLeft\.appendChild\(control\)/);
 });
 
-test('Mobile floating pill bottom tab bar hides during Reader and editor screens', () => {
+test('Mobile floating pill bottom tab bar displays 5 tabs and hides during Reader and editor screens', () => {
   assert.match(index, /<nav id="mobile-floating-tabbar" class="mobile-floating-tabbar" data-main-nav-floating/);
-  assert.match(style, /body\.learning-ui \.mobile-floating-tabbar\s*\{[\s\S]*border-radius:\s*999px;[\s\S]*backdrop-filter:\s*blur\(14px\)/);
+  assert.match(style, /body\.learning-ui \.mobile-floating-tabbar\s*\{[\s\S]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);[\s\S]*border-radius:\s*999px;[\s\S]*backdrop-filter:\s*blur\(14px\)/);
+  assert.match(style, /body\.learning-ui \.mobile-tabbar-label\s*\{[\s\S]*white-space:\s*nowrap;[\s\S]*font-size:\s*9\.5px;/);
   assert.match(style, /body\.reader-mode-active #mobile-floating-tabbar,\s*body\.editor-mode-active #mobile-floating-tabbar\s*\{\s*display:\s*none\s*!important;/);
   assert.match(mainNav, /renderFloatingTabbar/);
+  assert.match(mainNav, /vocabulary:\s*'<svg/);
+  assert.match(app, /function showGlobalVocabulary\(\)[\s\S]*setActiveTab\?\.\('vocabulary'\)/);
   assert.match(studyCenter, /querySelectorAll\('\.study-center-entry-button, \[data-study-badge-host\]/);
 });
 
@@ -70,12 +73,12 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v3'/);
-  assert.match(index, /style\.css\?v=1\.22/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v4'/);
+  assert.match(index, /style\.css\?v=1\.23/);
   assert.match(index, /learning-ui\.js\?v=4/);
-  assert.match(index, /app\.js\?v=4\.31/);
+  assert.match(index, /app\.js\?v=4\.32/);
   assert.match(index, /note-structure-ui\.js\?v=2\.7/);
-  assert.match(index, /main-navigation\.js\?v=2/);
+  assert.match(index, /main-navigation\.js\?v=3/);
 });
 
 test('getRecentViewedArticles and metadata helpers work across folders and cap at 10 items', () => {

@@ -7198,7 +7198,7 @@ function renderGlobalVocabulary() {
 function showGlobalVocabulary() {
     flushReadingPositionSave();
     hideAllSections();
-    window.SmartReaderMainNavigation?.setActiveTab?.('study');
+    window.SmartReaderMainNavigation?.setActiveTab?.('vocabulary');
     document.getElementById('side-panel')?.classList.remove('is-open');
     document.getElementById('add-btn').style.display = 'none';
     document.getElementById('fab-toggle').style.display = 'none';

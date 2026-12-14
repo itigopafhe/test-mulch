@@ -2143,14 +2143,14 @@ body.learning-ui #library-section .library-actions > button.start-btn {
 
 body.learning-ui .mobile-floating-tabbar {
     position: fixed;
-    left: 12px;
-    right: 12px;
+    left: 8px;
+    right: 8px;
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     z-index: 1100;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    padding: 5px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
     border: 1px solid var(--sr-border-strong, #cfc3b4);
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.92);
@@ -2167,13 +2167,13 @@ body.learning-ui .mobile-tabbar-btn {
     gap: 2px;
     min-width: 0;
     min-height: 46px;
-    padding: 5px 4px;
+    padding: 5px 2px;
     border: 0;
     border-radius: 999px;
     background: transparent;
     color: var(--sr-text-muted, #6e6256);
     font-family: inherit;
-    font-size: 0.68rem;
+    font-size: 9.5px;
     font-weight: 700;
     line-height: 1.1;
     cursor: pointer;
@@ -2204,6 +2204,14 @@ body.learning-ui .mobile-tabbar-label {
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 100%;
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
+}
+
+@media (max-width: 380px) {
+    body.learning-ui .mobile-tabbar-label {
+        font-size: 9px;
+    }
 }
 
 body.learning-ui .mobile-tabbar-btn .study-center-nav-badge {
@@ -2263,13 +2271,13 @@ body.editor-mode-active #mobile-floating-tabbar {
         align-items: center;
         gap: 5px;
         min-height: 34px;
-        padding: 6px 12px;
+        padding: 6px 10px;
         border: 0;
         border-radius: 999px;
         background: transparent;
         color: var(--sr-text-muted, #6e6256);
         font-family: inherit;
-        font-size: 0.85rem;
+        font-size: 0.84rem;
         font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
