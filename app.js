@@ -4857,7 +4857,41 @@ function reapplyReaderSearchForCurrentContent() {
     updateSearchCount();
 }
 
+function syncReaderSearchAfterBilingualExit() {
+    const input = document.getElementById('reader-search-input');
+    const wholeWord = document.getElementById('search-whole-word');
+    const caseSensitive = document.getElementById('search-case-sensitive');
+    const query = input ? input.value.trim() : '';
+    readerSearchState.query = query;
+    readerSearchState.wholeWord = !!wholeWord?.checked;
+    readerSearchState.caseSensitive = !!caseSensitive?.checked;
+    readerSearchState.articleId = currentArticle?.id || null;
+    readerSearchState.currentIndex = -1;
+    readerSearchState.matches = [];
+    readerSearchState.results = isBookWideSearchActive()
+        ? buildBookSearchResults(currentArticle, query, readerSearchState.wholeWord, readerSearchState.caseSensitive)
+        : [];
+    renderArticleText();
+    if (query) applySearchHighlights();
+    else updateSearchCount();
+}
+
 function clearReaderSearch({ blur = false } = {}) {
+    if (window.SmartReaderBilingual?.isOpen?.()) {
+        readerSearchState.query = '';
+        readerSearchState.currentIndex = -1;
+        readerSearchState.matches = [];
+        readerSearchState.results = [];
+        readerSearchState.articleId = currentArticle?.id || null;
+        const input = document.getElementById('reader-search-input');
+        if (input) input.value = '';
+        window.SmartReaderBilingual.clearSearch?.();
+        if (input) {
+            if (blur) input.blur();
+            else input.focus();
+        }
+        return;
+    }
     const position = captureReadingPosition();
     readerSearchState.query = '';
     readerSearchState.currentIndex = -1;
@@ -5043,12 +5077,22 @@ async function setBookSearchResult(index, shouldScroll = true) {
 }
 
 function nextSearchResult() {
+    if (window.SmartReaderBilingual?.isOpen?.()) {
+        window.SmartReaderBilingual.nextMatch?.();
+        document.getElementById('reader-search-input')?.focus({ preventScroll: true });
+        return;
+    }
     if ((isBookWideSearchActive() ? readerSearchState.results : readerSearchState.matches).length === 0) return;
     setActiveSearchResult(readerSearchState.currentIndex + 1);
     document.getElementById('reader-search-input')?.focus({ preventScroll: true });
 }
 
 function previousSearchResult() {
+    if (window.SmartReaderBilingual?.isOpen?.()) {
+        window.SmartReaderBilingual.prevMatch?.();
+        document.getElementById('reader-search-input')?.focus({ preventScroll: true });
+        return;
+    }
     if ((isBookWideSearchActive() ? readerSearchState.results : readerSearchState.matches).length === 0) return;
     const total = isBookWideSearchActive() ? readerSearchState.results.length : readerSearchState.matches.length;
     setActiveSearchResult(readerSearchState.currentIndex < 0
@@ -5061,6 +5105,18 @@ function searchInText() {
     const input = document.getElementById('reader-search-input');
     const wholeWord = document.getElementById('search-whole-word');
     const caseSensitive = document.getElementById('search-case-sensitive');
+    if (window.SmartReaderBilingual?.isOpen?.()) {
+        const query = input ? input.value.trim() : '';
+        readerSearchState.query = query;
+        readerSearchState.wholeWord = !!wholeWord?.checked;
+        readerSearchState.caseSensitive = !!caseSensitive?.checked;
+        readerSearchState.articleId = currentArticle?.id || null;
+        window.SmartReaderBilingual.search?.(query, {
+            wholeWord: readerSearchState.wholeWord,
+            caseSensitive: readerSearchState.caseSensitive
+        });
+        return;
+    }
     const position = captureReadingPosition();
     const query = input ? input.value.trim() : '';
 

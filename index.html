@@ -425,6 +425,11 @@
                     <button type="button" id="search-prev-btn" onclick="previousSearchResult()" aria-label="前の検索結果">↑</button>
                     <button type="button" id="search-next-btn" onclick="nextSearchResult()" aria-label="次の検索結果">↓</button>
                 </div>
+                <div id="bilingual-search-target" class="bilingual-search-target-wrap" role="group" aria-label="対訳検索対象">
+                    <button type="button" class="bilingual-target-btn is-active" data-bilingual-target="both" aria-pressed="true" onclick="window.SmartReaderBilingual?.setSearchTarget?.('both')">両方</button>
+                    <button type="button" class="bilingual-target-btn" data-bilingual-target="source" aria-pressed="false" onclick="window.SmartReaderBilingual?.setSearchTarget?.('source')">原文</button>
+                    <button type="button" class="bilingual-target-btn" data-bilingual-target="target" aria-pressed="false" onclick="window.SmartReaderBilingual?.setSearchTarget?.('target')">訳文</button>
+                </div>
                 <details class="reader-search-options-menu"><summary aria-label="検索条件">条件</summary><div class="reader-search-options">
                     <select id="reader-search-scope" onchange="changeReaderSearchScope(this.value)" aria-label="検索範囲">
                         <option value="chapter">現在の章</option>

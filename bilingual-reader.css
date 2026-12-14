@@ -1,10 +1,77 @@
 /* Phase 5: Bilingual Reader Mode ([English | Translation]) */
 
-/* 対訳モード中は上下の補助バー（検索・音声・しおり等）を隠し、本文＋訳を最大限広く表示する */
-body.bilingual-mode-active #reader-search-bar,
+/* 対訳モード中は下部補助バーを隠し、検索バーは上部に維持して本文＋訳を広く表示する */
 body.bilingual-mode-active #chinese-reader-options,
 body.bilingual-mode-active #reading-status-bar {
     display: none !important;
+}
+
+body.bilingual-mode-active #reader-search-bar {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    flex-wrap: wrap;
+    row-gap: 5px;
+}
+
+body.bilingual-mode-active #reader-search-scope {
+    display: none;
+}
+
+.bilingual-search-target-wrap {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid #dfd5c9;
+    border-radius: 8px;
+    background: #faf6f0;
+    flex: 0 0 auto;
+}
+
+body.bilingual-mode-active .bilingual-search-target-wrap {
+    display: inline-flex;
+}
+
+.bilingual-target-btn {
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #5c5046;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 4px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bilingual-target-btn.is-active {
+    background: #6f533c;
+    color: #fff;
+}
+
+.bilingual-reader-pane mark.search-highlight {
+    background: #ffeb3b;
+    color: #1f2937;
+    border-bottom: 2px solid #f57f17;
+    border-radius: 2px;
+    padding: 0 1px;
+}
+
+.bilingual-reader-pane mark.search-highlight.is-current {
+    background: #ffd166;
+    outline: 2px solid #d97706;
+    outline-offset: 1px;
+}
+
+@media (max-width: 767px) {
+    body.bilingual-mode-active .bilingual-search-target-wrap {
+        order: 3;
+        flex: 1 0 100%;
+        justify-content: flex-start;
+        width: fit-content;
+    }
 }
 
 #bilingual-toggle-btn.is-active {
