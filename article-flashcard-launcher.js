@@ -44,7 +44,7 @@
             row = document.createElement('div');
             row.id = FALLBACK_ID;
             row.className = 'sidebar-study-controls article-study-fallback';
-            row.innerHTML = '<button type="button" class="study-inline-primary" data-article-study-open></button>';
+            row.innerHTML = '<button type="button" class="study-inline-primary" data-article-study-open><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg><span data-article-study-label></span></button>';
             controls.appendChild(row);
 
             row.querySelector('[data-article-study-open]')?.addEventListener('click', () => {
@@ -60,7 +60,12 @@
         const button = row.querySelector('[data-article-study-open]');
         if (button) {
             const label = rangeLabel();
-            if (button.textContent !== label) button.textContent = label;
+            const labelNode = button.querySelector('[data-article-study-label]');
+            if (labelNode) {
+                if (labelNode.textContent !== label) labelNode.textContent = label;
+            } else if (button.textContent !== label) {
+                button.textContent = label;
+            }
 
             const shouldDisable = !window.SmartReaderStudy?.startCurrentRange;
             if (button.disabled !== shouldDisable) button.disabled = shouldDisable;

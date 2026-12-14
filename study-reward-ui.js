@@ -28,8 +28,8 @@
             return { title: `🔥 ${detail.currentStreak}連続`, sub: deltaText || '連続正解', special: true };
         }
         if (detail?.result === 'known') return { title: '✓ Nice!', sub: deltaText || (detail?.levelUp ? 'レベルアップ' : '定着中'), special: !!detail?.levelUp };
-        if (detail?.result === 'unsure') return { title: '？ もう一度でOK', sub: 'この周でもう一度出題します', special: false };
-        return { title: '× 次で取り返そう', sub: 'この周でもう一度出題します', special: false };
+        if (detail?.result === 'unsure') return { title: '△ 明日また復習', sub: '1日後に再出題します', special: false };
+        return { title: '× もう一度出題', sub: 'このセッション内で再出題します', special: false };
     }
 
     function makeBurst(detail) {
@@ -136,7 +136,7 @@
                 const missed = document.createElement('button');
                 missed.type = 'button';
                 missed.className = 'study-reward-retry missed';
-                missed.textContent = `×と？もう一度 · ${missedEntries.length}語`;
+                missed.textContent = `△・×もう一度 · ${missedEntries.length}語`;
                 missed.addEventListener('click', () => window.SmartReaderStudy?.retryActiveSession?.('missed'));
                 retry.appendChild(missed);
             }
