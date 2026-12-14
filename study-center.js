@@ -11,8 +11,17 @@
     let activityCalendarMonth = null;
     let studyCenterSettings = loadStudyCenterSettings();
 
+    const DEFAULT_CUSTOM_DAILY_LIMIT = 30;
+
+    function normalizeCustomLimit(value) {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) return DEFAULT_CUSTOM_DAILY_LIMIT;
+        return Math.min(999, Math.max(1, Math.trunc(parsed)));
+    }
+
     const uiState = {
         dailyLimit: '20',
+        customDailyLimit: DEFAULT_CUSTOM_DAILY_LIMIT,
         scope: 'all', // 'all' | 'folder' | 'article' | 'tag'
         selectedFolders: new Set(),
         selectedArticles: new Set(),
@@ -49,13 +58,18 @@
     function loadStudyCenterSettings() {
         try {
             const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-            const dailyLimit = ['10', '20', 'all'].includes(String(raw.dailyLimit)) ? String(raw.dailyLimit) : '20';
+            const dailyLimit = ['10', '20', 'all', 'custom'].includes(String(raw.dailyLimit)) ? String(raw.dailyLimit) : '20';
             return {
                 quickReviewLimit: normalizeQuickReviewLimit(raw.quickReviewLimit),
-                dailyLimit
+                dailyLimit,
+                customDailyLimit: normalizeCustomLimit(raw.customDailyLimit)
             };
         } catch (_) {
-            return { quickReviewLimit: DEFAULT_QUICK_REVIEW_LIMIT, dailyLimit: '20' };
+            return {
+                quickReviewLimit: DEFAULT_QUICK_REVIEW_LIMIT,
+                dailyLimit: '20',
+                customDailyLimit: DEFAULT_CUSTOM_DAILY_LIMIT
+            };
         }
     }
 
@@ -68,6 +82,13 @@
     }
 
     uiState.dailyLimit = studyCenterSettings.dailyLimit || '20';
+    uiState.customDailyLimit = normalizeCustomLimit(studyCenterSettings.customDailyLimit);
+
+    function resolveDailyLimit(total) {
+        if (uiState.dailyLimit === 'all') return total;
+        if (uiState.dailyLimit === 'custom') return Math.min(total, normalizeCustomLimit(uiState.customDailyLimit));
+        return Math.min(total, Number(uiState.dailyLimit) || 20);
+    }
 
     function startOfLocalDay(timestamp = Date.now()) {
         const date = new Date(timestamp);
@@ -415,9 +436,7 @@
         const pct = Math.min(100, Math.round((doneToday / dailyGoal) * 100));
         const goalMet = doneToday >= dailyGoal;
         const dailyTotal = model.dailyQueue.length;
-        const plannedDaily = uiState.dailyLimit === 'all'
-            ? dailyTotal
-            : Math.min(dailyTotal, Number(uiState.dailyLimit) || 20);
+        const plannedDaily = resolveDailyLimit(dailyTotal);
 
         const customEntries = filterEntriesByScope(model.entries);
         const trigger = scopeTriggerSummary(uiState.scope, model.entries);
@@ -440,10 +459,21 @@
                         <span><i class="study-dot is-new"></i>新規 ${model.newCount}</span>
                     </div>
                     <div class="study-slim-segment" role="group" aria-label="復習語数">
-                        ${[['10', '10語'], ['20', '20語'], ['all', '全部']].map(([val, label]) => `
+                        ${[['10', '10語'], ['20', '20語'], ['all', '全部'], ['custom', 'カスタム']].map(([val, label]) => `
                             <button type="button" data-daily-limit="${val}" class="${uiState.dailyLimit === val ? 'active' : ''}" aria-pressed="${uiState.dailyLimit === val}">${label}</button>
                         `).join('')}
                     </div>
+                    ${uiState.dailyLimit === 'custom' ? `
+                        <div class="study-custom-limit-row">
+                            <span class="study-custom-limit-label">出題数</span>
+                            <div class="study-custom-stepper">
+                                <button type="button" class="study-stepper-btn" data-daily-custom-step="-5" aria-label="5語減らす">−5</button>
+                                <input type="number" inputmode="numeric" min="1" max="999" step="1" value="${uiState.customDailyLimit}" data-daily-custom-input aria-label="カスタム出題数">
+                                <span class="study-custom-limit-unit">語</span>
+                                <button type="button" class="study-stepper-btn" data-daily-custom-step="5" aria-label="5語増やす">+5</button>
+                            </div>
+                        </div>
+                    ` : ''}
                     <button type="button" class="study-daily-cta" data-start-daily ${dailyTotal ? '' : 'disabled'}>
                         ${dailyTotal ? `復習をはじめる（${plannedDaily}語）` : '今日の復習は完了です'}
                     </button>
@@ -1090,12 +1120,31 @@
                 studyCenterSettings = { ...studyCenterSettings, dailyLimit: uiState.dailyLimit };
                 saveStudyCenterSettings();
                 render();
+                if (uiState.dailyLimit === 'custom') {
+                    section.querySelector('[data-daily-custom-input]')?.focus();
+                }
+                return;
+            }
+
+            const dailyStepBtn = event.target.closest('[data-daily-custom-step]');
+            if (dailyStepBtn) {
+                const delta = Number(dailyStepBtn.dataset.dailyCustomStep) || 0;
+                uiState.customDailyLimit = normalizeCustomLimit(uiState.customDailyLimit + delta);
+                studyCenterSettings = { ...studyCenterSettings, customDailyLimit: uiState.customDailyLimit };
+                saveStudyCenterSettings();
+                const input = section.querySelector('[data-daily-custom-input]');
+                if (input) input.value = String(uiState.customDailyLimit);
+                const cta = section.querySelector('[data-start-daily]');
+                const dailyTotal = reviewModel().dailyQueue.length;
+                if (cta && dailyTotal > 0) {
+                    cta.textContent = `復習をはじめる（${resolveDailyLimit(dailyTotal)}語）`;
+                }
                 return;
             }
 
             if (event.target.closest('[data-start-daily]')) {
                 const model = reviewModel();
-                const limit = uiState.dailyLimit === 'all' ? model.dailyQueue.length : (Number(uiState.dailyLimit) || 20);
+                const limit = resolveDailyLimit(model.dailyQueue.length);
                 const selected = model.dailyQueue.slice(0, limit);
                 startDirectSession(selected, `今日の復習 · ${selected.length}語`);
                 return;
@@ -1143,6 +1192,35 @@
             if (uiState.sortPopoverOpen && !event.target.closest('.study-sort-chip-wrap')) {
                 uiState.sortPopoverOpen = false;
                 render();
+            }
+        });
+
+        section.addEventListener('input', event => {
+            const customInput = event.target.closest('[data-daily-custom-input]');
+            if (!customInput) return;
+            const parsed = Number(customInput.value);
+            if (!Number.isFinite(parsed) || parsed < 1) return;
+            uiState.customDailyLimit = normalizeCustomLimit(parsed);
+            studyCenterSettings = { ...studyCenterSettings, customDailyLimit: uiState.customDailyLimit };
+            saveStudyCenterSettings();
+            const cta = section.querySelector('[data-start-daily]');
+            const dailyTotal = reviewModel().dailyQueue.length;
+            if (cta && dailyTotal > 0) {
+                cta.textContent = `復習をはじめる（${resolveDailyLimit(dailyTotal)}語）`;
+            }
+        });
+
+        section.addEventListener('change', event => {
+            const customInput = event.target.closest('[data-daily-custom-input]');
+            if (!customInput) return;
+            uiState.customDailyLimit = normalizeCustomLimit(customInput.value);
+            customInput.value = String(uiState.customDailyLimit);
+            studyCenterSettings = { ...studyCenterSettings, customDailyLimit: uiState.customDailyLimit };
+            saveStudyCenterSettings();
+            const cta = section.querySelector('[data-start-daily]');
+            const dailyTotal = reviewModel().dailyQueue.length;
+            if (cta && dailyTotal > 0) {
+                cta.textContent = `復習をはじめる（${resolveDailyLimit(dailyTotal)}語）`;
             }
         });
 

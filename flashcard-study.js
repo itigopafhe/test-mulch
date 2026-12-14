@@ -6,6 +6,7 @@
     const DEFAULT_REVIEW_LIMIT = 30;
     const DEFAULT_NEW_LIMIT = 10;
     const DEFAULT_DAILY_GOAL = 20;
+    const DEFAULT_CUSTOM_LAUNCH_LIMIT = 30;
     const DEFAULT_DIFFICULTY = 45;
     const EXAMPLE_MODE_KEY = 'smart-reader-study-example-mode';
     const STUDY_SETTINGS_KEY = 'smart-reader-study-settings-v1';
@@ -55,6 +56,7 @@
             reviewLimit: clampInteger(saved.reviewLimit, 1, 500, DEFAULT_REVIEW_LIMIT),
             newLimit: clampInteger(saved.newLimit, 0, 200, DEFAULT_NEW_LIMIT),
             dailyGoal: clampInteger(saved.dailyGoal, 1, 500, DEFAULT_DAILY_GOAL),
+            customLaunchLimit: clampInteger(saved.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT),
             autoRequeueWrong: typeof saved.autoRequeueWrong === 'boolean' ? saved.autoRequeueWrong : true,
             srsOrder,
             shuffle: typeof saved.shuffle === 'boolean' ? saved.shuffle : true,
@@ -80,7 +82,8 @@
         contextEntries: null,
         contextLabel: '',
         launchSort: 'weak',
-        launchLimit: '20'
+        launchLimit: '20',
+        customLaunchLimit: savedStudySettings.customLaunchLimit
     };
 
     let session = null;
@@ -1566,9 +1569,19 @@
             btn.setAttribute('aria-pressed', String(btn.dataset.launchLimit === uiState.launchLimit));
         });
 
+        const customRow = document.getElementById('study-launch-custom-row');
+        const customInput = document.getElementById('study-launch-custom-input');
+        const isCustom = uiState.launchLimit === 'custom';
+        if (customRow) customRow.hidden = !isCustom;
+        if (customInput && document.activeElement !== customInput) {
+            customInput.value = String(clampInteger(uiState.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT));
+        }
+
         const plannedCount = uiState.launchLimit === 'all'
             ? total
-            : Math.min(total, Number(uiState.launchLimit) || 20);
+            : uiState.launchLimit === 'custom'
+                ? Math.min(total, clampInteger(uiState.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT))
+                : Math.min(total, Number(uiState.launchLimit) || 20);
         if (startBtn) {
             startBtn.disabled = total === 0;
             startBtn.textContent = total > 0 ? `学習をはじめる（${plannedCount}語）` : '学習をはじめる';
@@ -1597,6 +1610,7 @@
                 reviewLimit: uiState.reviewLimit,
                 newLimit: uiState.newLimit,
                 dailyGoal: uiState.dailyGoal,
+                customLaunchLimit: uiState.customLaunchLimit,
                 autoRequeueWrong: uiState.autoRequeueWrong,
                 srsOrder: uiState.srsOrder,
                 shuffle: uiState.shuffle,
@@ -1611,6 +1625,7 @@
             reviewLimit: uiState.reviewLimit,
             newLimit: uiState.newLimit,
             dailyGoal: uiState.dailyGoal,
+            customLaunchLimit: uiState.customLaunchLimit,
             autoRequeueWrong: uiState.autoRequeueWrong,
             srsOrder: uiState.srsOrder,
             shuffle: uiState.shuffle,
@@ -1623,6 +1638,7 @@
         if (patch.reviewLimit !== undefined) uiState.reviewLimit = clampInteger(patch.reviewLimit, 1, 500, DEFAULT_REVIEW_LIMIT);
         if (patch.newLimit !== undefined) uiState.newLimit = clampInteger(patch.newLimit, 0, 200, DEFAULT_NEW_LIMIT);
         if (patch.dailyGoal !== undefined) uiState.dailyGoal = clampInteger(patch.dailyGoal, 1, 500, DEFAULT_DAILY_GOAL);
+        if (patch.customLaunchLimit !== undefined) uiState.customLaunchLimit = clampInteger(patch.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT);
         if (typeof patch.autoRequeueWrong === 'boolean') uiState.autoRequeueWrong = patch.autoRequeueWrong;
         if (['today-first', 'oldest-first'].includes(patch.srsOrder)) uiState.srsOrder = patch.srsOrder;
         if (typeof patch.shuffle === 'boolean') uiState.shuffle = patch.shuffle;
@@ -1638,7 +1654,9 @@
         const ordered = sortEntriesByMode(pool, uiState.launchSort);
         const sliced = uiState.launchLimit === 'all'
             ? ordered
-            : ordered.slice(0, Number(uiState.launchLimit) || 20);
+            : uiState.launchLimit === 'custom'
+                ? ordered.slice(0, clampInteger(uiState.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT))
+                : ordered.slice(0, Number(uiState.launchLimit) || 20);
         startSession(sliced, uiState.contextLabel || '学習', { preserveOrder: true });
     }
 
@@ -1909,6 +1927,16 @@
                             <button type="button" data-launch-limit="10" aria-pressed="false">10語</button>
                             <button type="button" data-launch-limit="20" class="active" aria-pressed="true">20語</button>
                             <button type="button" data-launch-limit="all" aria-pressed="false">全部</button>
+                            <button type="button" data-launch-limit="custom" aria-pressed="false">カスタム</button>
+                        </div>
+                        <div id="study-launch-custom-row" class="study-launch-custom-row" hidden>
+                            <span class="study-launch-custom-label">指定語数</span>
+                            <div class="study-launch-stepper">
+                                <button type="button" class="study-launch-step-btn" data-launch-custom-step="-5" aria-label="5語減らす">−5</button>
+                                <input type="number" id="study-launch-custom-input" inputmode="numeric" min="1" max="999" step="1" value="30" aria-label="カスタム出題数">
+                                <span class="study-launch-custom-unit">語</span>
+                                <button type="button" class="study-launch-step-btn" data-launch-custom-step="5" aria-label="5語増やす">+5</button>
+                            </div>
                         </div>
                     </div>
                     <p id="study-hub-status" class="study-hub-status" role="status" aria-live="polite"></p>
@@ -1927,7 +1955,32 @@
                 btn.addEventListener('click', () => {
                     uiState.launchLimit = btn.dataset.launchLimit;
                     updateLaunchSheet();
+                    if (uiState.launchLimit === 'custom') {
+                        hub.querySelector('#study-launch-custom-input')?.focus();
+                    }
                 });
+            });
+            hub.querySelectorAll('[data-launch-custom-step]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const delta = Number(btn.dataset.launchCustomStep) || 0;
+                    uiState.customLaunchLimit = clampInteger(uiState.customLaunchLimit + delta, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT);
+                    persistStudySettings();
+                    updateLaunchSheet();
+                });
+            });
+            const launchCustomInput = hub.querySelector('#study-launch-custom-input');
+            launchCustomInput?.addEventListener('input', () => {
+                const parsed = Number(launchCustomInput.value);
+                if (!Number.isFinite(parsed) || parsed < 1) return;
+                uiState.customLaunchLimit = clampInteger(parsed, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT);
+                persistStudySettings();
+                updateLaunchSheet();
+            });
+            launchCustomInput?.addEventListener('change', () => {
+                uiState.customLaunchLimit = clampInteger(launchCustomInput.value, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT);
+                launchCustomInput.value = String(uiState.customLaunchLimit);
+                persistStudySettings();
+                updateLaunchSheet();
             });
             hub.querySelector('#study-launch-start')?.addEventListener('click', launchFromSheet);
             hub.addEventListener('click', event => { if (event.target === hub) closeStudyHub(); });
@@ -1985,7 +2038,13 @@
             .study-icon-action{width:38px;height:38px;border-radius:50%;border:1px solid #e2d8ce;background:#fff;color:#65594d;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}.study-icon-action:disabled{opacity:.35;cursor:default}
             .study-launch-group{margin-bottom:12px}
             .study-launch-label{display:block;margin-bottom:6px;font-size:.74rem;font-weight:700;color:#85776b}
-            .study-launch-segment{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border-radius:10px;background:#f3ede6}
+            .study-launch-segment{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border-radius:10px;background:#f3ede6}
+            .study-launch-custom-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:6px 10px;border-radius:10px;background:#f9f6f1;border:1px solid #ebe2d8}
+            .study-launch-custom-label{font-size:.78rem;font-weight:700;color:#77695c}
+            .study-launch-stepper{display:inline-flex;align-items:center;gap:6px}
+            .study-launch-step-btn{min-width:38px;min-height:30px;padding:0 8px;border:1px solid #e2d7cb;border-radius:8px;background:#fff;color:#5b4c3f;font-size:.78rem;font-weight:800;cursor:pointer}
+            .study-launch-stepper input{width:64px;min-height:32px;padding:2px 6px;border:1px solid #dfd4c8;border-radius:8px;background:#fff;color:#2f2620;font-size:16px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+            .study-launch-custom-unit{font-size:.8rem;font-weight:700;color:#6b5c4e}
             .study-launch-sort-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
             .study-launch-segment button{min-height:32px;padding:4px 6px;border:0;border-radius:8px;background:transparent;color:#77695c;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
             .study-launch-segment button.active{background:#fff;color:#3f352d;box-shadow:0 1px 4px rgba(55,44,35,.1)}
