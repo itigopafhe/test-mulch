@@ -151,17 +151,16 @@
 
 #library-section .library-search-options {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px;
-    flex: 1 0 100%;
-    width: 100%;
-    color: #74695f;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    color: var(--sr-text, #2f2923);
 }
 
 #library-section .library-search-option {
     position: relative;
     display: inline-flex;
+    align-items: center;
     margin: 0;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -180,42 +179,45 @@
 #library-section .library-search-option > span {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    min-height: 22px;
-    padding: 2px 4px;
+    gap: 6px;
+    width: 100%;
+    min-height: 28px;
+    padding: 4px 6px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--sr-radius-sm, 8px);
     background: transparent;
-    color: #665b51;
-    font-size: .7rem;
-    font-weight: 700;
-    line-height: 1;
-    transition: background-color .16s ease, color .16s ease;
+    color: var(--sr-text, #2f2923);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.25;
+    transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 #library-section .library-search-option > span::before {
     content: '';
-    width: 9px;
-    height: 9px;
-    border: 1px solid #bcaea1;
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--sr-border-strong, #cfc3b4);
     border-radius: 3px;
-    background: #fff;
-    box-shadow: inset 0 0 0 2px #fff;
+    background: var(--sr-surface, #ffffff);
+    box-shadow: inset 0 0 0 2px var(--sr-surface, #ffffff);
 }
 
 #library-section .library-search-option input:checked + span {
-    background: #f4ece4;
-    color: #654b35;
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-primary, #6f533c);
+    font-weight: 700;
 }
 
 #library-section .library-search-option input:checked + span::before {
-    border-color: #8b572a;
-    background: #8b572a;
+    border-color: var(--sr-primary, #6f533c);
+    background: var(--sr-primary, #6f533c);
 }
 
 #library-section .library-search-option input:focus-visible + span {
-    outline: 2px solid rgba(139, 87, 42, .28);
-    outline-offset: 2px;
+    outline: 2px solid rgba(111, 83, 60, 0.28);
+    outline-offset: 1px;
 }
 
 /* Library cards should feel like the same warm, quiet system as the rest of the app. */
@@ -510,11 +512,11 @@
     }
 
     #library-section .library-search-option:hover > span {
-        background: #f8f3ed;
+        background: var(--sr-surface-hover, #f2ece3);
     }
 
     #library-section .library-search-option:hover input:checked + span {
-        background: #eee0d2;
+        background: var(--sr-surface-hover, #f2ece3);
     }
 
     #library-section .card-actions .small-btn.move:hover {
@@ -533,24 +535,189 @@
     }
 }
 
-/* Search options stay collapsed until the 条件 toggle opens them. */
+/* Search options stay collapsed in a dropdown popover until the 条件 toggle opens them. */
+body.learning-ui #library-section .library-search-wrap {
+    order: 1;
+    grid-column: 1 / -1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+body.learning-ui #library-section .library-search-anchor {
+    position: relative;
+    width: 100%;
+}
+
+body.learning-ui #library-section .library-search-control {
+    order: unset;
+    grid-column: unset;
+    width: 100%;
+    margin-top: 0;
+}
+
 #library-section .library-search-options {
     display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: auto;
+    z-index: 160;
+    width: min(312px, 100%);
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 10px 12px;
+    margin: 0;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-md, 12px);
+    background: var(--sr-surface, #ffffff);
+    box-shadow: var(--sr-shadow-md, 0 10px 28px rgba(47, 41, 35, 0.14));
+    color: var(--sr-text, #2f2923);
+    white-space: normal;
+}
+
+body.learning-ui #library-section .library-search-options {
+    order: unset;
+    grid-column: unset;
+    justify-content: flex-start;
 }
 
 #library-section .library-search-options.is-open {
     display: flex;
 }
 
+#library-section .library-search-popover-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#library-section .library-search-popover-heading {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--sr-text-muted, #6e6256);
+    line-height: 1.2;
+}
+
+#library-section .library-search-options .library-popover-divider {
+    height: 1px;
+    margin: 8px 0;
+    background: var(--sr-border, #e4dcd2);
+}
+
+#library-section .library-search-scope-radios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#library-section .library-search-scope-option {
+    position: relative;
+    display: inline-flex;
+    margin: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#library-section .library-search-scope-option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#library-section .library-search-scope-option > span {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: 999px;
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-text, #2f2923);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#library-section .library-search-scope-option input:checked + span {
+    border-color: var(--sr-primary, #6f533c);
+    background: var(--sr-primary, #6f533c);
+    color: var(--sr-surface, #ffffff);
+}
+
+#library-section .library-search-scope-option input:disabled + span {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+#library-section .library-search-scope-option input:focus-visible + span {
+    outline: 2px solid rgba(111, 83, 60, 0.28);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #library-section .library-search-scope-option:hover input:not(:disabled):not(:checked) + span {
+        background: var(--sr-surface-hover, #f2ece3);
+        border-color: var(--sr-border-strong, #cfc3b4);
+    }
+}
+
+#library-section .library-search-article-select {
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 9px;
+    border: 1px solid var(--sr-border-strong, #cfc3b4);
+    border-radius: var(--sr-radius-sm, 8px);
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-text, #2f2923);
+    font-family: inherit;
+    font-size: 0.8rem;
+}
+
+#library-section .library-search-article-select[hidden] {
+    display: none;
+}
+
+#library-section .library-search-option-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+}
+
+#library-section .library-search-option--wide {
+    grid-column: 1 / -1;
+}
+
+#library-section .library-search-option-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+#library-section .library-search-option-row .library-search-option > span {
+    width: auto;
+}
+
 #library-section #library-search-options-toggle {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     min-height: 34px;
     padding: 0 10px;
     border: 0;
-    border-left: 1px solid #e2d9d0;
+    border-left: 1px solid var(--sr-border, #e4dcd2);
     border-radius: 0;
     background: transparent;
-    color: #74695f;
+    color: var(--sr-text-muted, #6e6256);
     font-family: inherit;
     font-size: 12px;
     font-weight: 700;
@@ -559,9 +726,97 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-#library-section #library-search-options-toggle[aria-expanded="true"] {
-    background: #f1e7dc;
-    color: #654b35;
+#library-section #library-search-options-toggle[aria-expanded="true"],
+#library-section #library-search-options-toggle.has-active-filters {
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-primary, #6f533c);
+}
+
+#library-section .library-search-active-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--sr-primary, #6f533c);
+    flex: 0 0 auto;
+}
+
+#library-section .library-search-active-dot[hidden] {
+    display: none;
+}
+
+#library-section .library-search-scope-chip-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#library-section .library-search-scope-chip-bar[hidden] {
+    display: none;
+}
+
+#library-section .library-search-scope-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 6px 4px 10px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: 999px;
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-primary, #6f533c);
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.2;
+    box-shadow: var(--sr-shadow-sm, 0 2px 8px rgba(47, 41, 35, 0.06));
+}
+
+#library-section .library-search-scope-chip-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--sr-primary, #6f533c);
+}
+
+#library-section .library-search-scope-chip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#library-section .library-search-scope-chip-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--sr-text-muted, #6e6256);
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#library-section .library-search-scope-chip-clear:hover {
+    background: var(--sr-surface-hover, #f2ece3);
+    color: var(--sr-text, #2f2923);
+}
+
+#library-section .library-search-empty {
+    grid-column: 1 / -1;
+    padding: 20px 14px;
+    text-align: center;
+    color: var(--sr-text-muted, #6e6256);
+    background: var(--sr-surface-subtle, #faf7f2);
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-md, 12px);
+    font-size: 0.88rem;
 }
 
 /* Compact creation row and resume bar: less vertical chrome above the grid. */

@@ -166,3 +166,154 @@ test('Library sort menu consolidates view toggle and supports foldersFirst persi
     ['A Folder', 'B Folder', '第2章', '第10章']
   );
 });
+
+function loadGlobalSearchHelpers() {
+  const searchSysStart = app.indexOf('// --- 検索システム (Library全体検索) ---');
+  const searchSysEnd = app.indexOf('function applyLibrarySearchToReader(', searchSysStart);
+  const sharedHelperStart = app.indexOf('function isSearchWordCharacter(');
+  const sharedHelperEnd = app.indexOf('function buildBookSearchResults(', sharedHelperStart);
+  assert.ok(searchSysStart >= 0 && searchSysEnd > searchSysStart, 'Library search section exists');
+  assert.ok(sharedHelperStart >= 0 && sharedHelperEnd > sharedHelperStart, 'Shared match helper exists');
+
+  const ctx = vm.createContext({
+    window: {},
+    document: undefined,
+    libraryItems: [],
+    currentFolderId: null,
+    globalSearchState: {
+      query: '',
+      wholeWord: false,
+      prefixOnly: false,
+      caseSensitive: false,
+      scope: 'all',
+      scopeMode: 'auto',
+      scopeFolderId: null,
+      scopeArticleId: null,
+      targets: { title: true, content: true, words: true, notes: true }
+    },
+    getArticleSearchableText(item) {
+      return String(item?.content || '');
+    },
+    escapeHtml(value) {
+      return String(value ?? '');
+    }
+  });
+  vm.runInContext(app.slice(searchSysStart, searchSysEnd), ctx);
+  vm.runInContext(app.slice(sharedHelperStart, sharedHelperEnd), ctx);
+  return ctx.window.SmartReaderGlobalSearch;
+}
+
+test('Phase 5 search dropdown HTML, CSS tokens, scope chip, and Reader isolation are intact', () => {
+  const librarySection = index.slice(index.indexOf('<div id="library-section">'), index.indexOf('<div id="discover-section"'));
+  assert.match(librarySection, /class="library-search-wrap"/);
+  assert.match(librarySection, /class="library-search-anchor"/);
+  assert.match(librarySection, /id="library-search-active-dot"/);
+  assert.match(librarySection, /id="library-search-scope-chip-bar"[^>]*hidden/);
+  assert.match(librarySection, /id="library-search-scope-chip-clear"[^>]*onclick="clearGlobalSearchScope\(\)"/);
+  assert.match(librarySection, /id="global-search-scope-all"/);
+  assert.match(librarySection, /id="global-search-scope-folder"/);
+  assert.match(librarySection, /id="global-search-scope-article"/);
+  assert.match(librarySection, /id="global-search-article-select"/);
+  assert.match(librarySection, /id="global-search-target-title"/);
+  assert.match(librarySection, /id="global-search-target-content"/);
+  assert.match(librarySection, /id="global-search-target-words"/);
+  assert.match(librarySection, /id="global-search-target-notes"/);
+
+  assert.match(polish, /#library-section \.library-search-options\s*\{[\s\S]*var\(--sr-surface,\s*#ffffff\)/);
+  assert.match(polish, /#library-section \.library-search-scope-chip\s*\{[\s\S]*var\(--sr-surface-subtle,\s*#faf7f2\)/);
+  assert.match(polish, /#library-section \.library-search-scope-option input:checked \+ span\s*\{[\s\S]*var\(--sr-primary,\s*#6f533c\)/);
+
+  // Reader search bar stays dedicated to in-article search without Library scope/title filters
+  const readerStart = index.indexOf('id="reader-search-bar"');
+  const readerEnd = index.indexOf('</div>', index.indexOf('id="search-count"', readerStart) + 40);
+  const readerSearchHtml = index.slice(readerStart, readerEnd);
+  assert.doesNotMatch(readerSearchHtml, /global-search-scope/);
+  assert.doesNotMatch(readerSearchHtml, /global-search-target-title/);
+});
+
+test('Phase 5 SmartReaderGlobalSearch filters scopes recursively, matches targets, and detects custom filters', () => {
+  const api = loadGlobalSearchHelpers();
+
+  // Shared matching helper supports wholeWord, prefixOnly, and caseSensitive
+  assert.equal(api.findTextMatches('reading reader read', 'read', { wholeWord: true }).length, 1);
+  assert.equal(api.findTextMatches('reading reader bread', 'read', { prefixOnly: true }).length, 2);
+  assert.equal(api.findTextMatches('Read read', 'Read', { caseSensitive: true }).length, 1);
+
+  const rootFolder = { id: 1, type: 'folder', name: 'English News', parentId: null };
+  const childFolder = { id: 2, type: 'folder', name: 'Politics Sub', parentId: 1 };
+  const otherFolder = { id: 3, type: 'folder', name: 'Fiction', parentId: null };
+  const artInChild = {
+    id: 10,
+    type: 'article',
+    name: 'Policy Brief',
+    parentId: 2,
+    content: 'The summit discussed climate policy.',
+    words: [{ word: 'summit', meaning: '山頂・首脳会談', memo: 'politics' }],
+    notes: [{ originalText: 'climate policy', translation: '気候政策', extra: '' }]
+  };
+  const artInOther = {
+    id: 20,
+    type: 'article',
+    name: 'Summer Story',
+    parentId: 3,
+    content: 'The summit was snowy.',
+    words: [{ word: 'snowy', meaning: '雪の多い', memo: '' }],
+    notes: []
+  };
+  const items = [rootFolder, childFolder, otherFolder, artInChild, artInOther];
+
+  // Recursive folder descendant collection includes childFolder + artInChild
+  const descendants = api.collectDescendantIds(items, 1);
+  assert.equal(descendants.has('2'), true);
+  assert.equal(descendants.has('10'), true);
+  assert.equal(descendants.has('20'), false);
+
+  // Scope filtering: folder, article, and all
+  assert.deepEqual(
+    Array.from(api.filterLibraryItemsByScope(items, { scope: 'folder', scopeFolderId: 1 }), i => i.id),
+    [2, 10]
+  );
+  assert.deepEqual(
+    Array.from(api.filterLibraryItemsByScope(items, { scope: 'article', scopeArticleId: 20 }), i => i.id),
+    [20]
+  );
+  assert.equal(api.filterLibraryItemsByScope(items, { scope: 'all' }).length, 5);
+
+  // Cyclic folder hierarchy terminates safely
+  const cyc1 = { id: 90, type: 'folder', name: 'C1', parentId: 91 };
+  const cyc2 = { id: 91, type: 'folder', name: 'C2', parentId: 90 };
+  const cycIds = api.collectDescendantIds([cyc1, cyc2], 90);
+  assert.equal(cycIds.has('91'), true);
+
+  // Target filtering: title-only vs words+notes-only vs all-off fallback
+  const wordAndNoteOnly = api.getGlobalSearchMatchInfo(artInChild, {
+    query: 'summit',
+    targets: { title: false, content: false, words: true, notes: false }
+  });
+  assert.equal(wordAndNoteOnly.titleMatches.length, 0);
+  assert.equal(wordAndNoteOnly.contentMatches.length, 0);
+  assert.equal(wordAndNoteOnly.wordMatches.length, 1);
+  assert.equal(wordAndNoteOnly.noteMatches.length, 0);
+
+  const folderWhenTitleOff = api.getGlobalSearchMatchInfo(childFolder, {
+    query: 'Politics',
+    targets: { title: false, content: true, words: true, notes: true }
+  });
+  assert.equal(folderWhenTitleOff.titleMatches.length, 0);
+
+  const allOffFallback = api.getGlobalSearchMatchInfo(artInChild, {
+    query: 'climate',
+    targets: { title: false, content: false, words: false, notes: false }
+  });
+  assert.equal(allOffFallback.contentMatches.length, 1);
+  assert.equal(allOffFallback.noteMatches.length, 1);
+
+  // Active filter indicator detection
+  const defaultTargets = { title: true, content: true, words: true, notes: true };
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'all', targets: defaultTargets }, null), false);
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'folder', scopeFolderId: 1, targets: defaultTargets }, 1), false);
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'all', targets: defaultTargets }, 1), true);
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'article', scopeArticleId: 10, targets: defaultTargets }, null), true);
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'all', wholeWord: true, targets: defaultTargets }, null), true);
+  assert.equal(api.hasCustomGlobalSearchFilters({ scope: 'all', targets: { ...defaultTargets, notes: false } }, null), true);
+});

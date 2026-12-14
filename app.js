@@ -116,7 +116,17 @@ let globalSearchState = {
     query: '',
     wholeWord: false,
     prefixOnly: false,
-    caseSensitive: false
+    caseSensitive: false,
+    scope: 'all',
+    scopeMode: 'auto',
+    scopeFolderId: null,
+    scopeArticleId: null,
+    targets: {
+        title: true,
+        content: true,
+        words: true,
+        notes: true
+    }
 };
 let globalVocabularyEditRef = null;
 let globalProblemEditRef = null;
@@ -1720,10 +1730,14 @@ function closeLibraryPopovers(exceptCard = null) {
     const sortTrigger = document.getElementById('library-sort-trigger');
     const addMenu = document.getElementById('library-add-menu');
     const addFab = document.getElementById('library-add-fab');
+    const searchOptions = document.getElementById('library-search-options');
+    const searchToggle = document.getElementById('library-search-options-toggle');
     if (sortPopover) sortPopover.hidden = true;
     if (sortTrigger) sortTrigger.setAttribute('aria-expanded', 'false');
     if (addMenu) addMenu.hidden = true;
     if (addFab) addFab.setAttribute('aria-expanded', 'false');
+    if (searchOptions) searchOptions.classList.remove('is-open');
+    if (searchToggle) searchToggle.setAttribute('aria-expanded', 'false');
     document.querySelectorAll('#library-list .item-card.is-menu-open').forEach(card => {
         if (exceptCard && card === exceptCard) return;
         card.classList.remove('is-menu-open', 'is-menu-up');
@@ -1877,7 +1891,7 @@ function toggleLibraryFoldersFirst(event) {
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', event => {
-        if (!event.target?.closest?.('.library-sort-control, #library-mobile-fab-wrap, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
+        if (!event.target?.closest?.('.library-sort-control, .library-search-anchor, #library-mobile-fab-wrap, .library-row-more-btn, #library-list.is-list-view .card-actions')) {
             closeLibraryPopovers();
         }
     });
@@ -1905,6 +1919,7 @@ function showLibrary() {
     list.innerHTML = '';
 
     syncLibraryViewBar();
+    syncGlobalSearchUi();
     window.SmartReaderLearningUI?.renderLibrary(document, libraryItems, currentFolderId, goToFolder, openArticle, window.localStorage, window.SmartReaderWorkspaceState);
 
     sortLibraryItems(libraryItems.filter(i => i.parentId === currentFolderId), libraryViewState).forEach(item => {
@@ -1941,6 +1956,11 @@ function showLibrary() {
 
 function goToFolder(id) {
     currentFolderId = id;
+    globalSearchState.scopeMode = 'auto';
+    globalSearchState.scopeFolderId = id ?? null;
+    globalSearchState.scopeArticleId = null;
+    const searchInput = document.getElementById('global-search-input');
+    if (searchInput) searchInput.value = '';
     if (id !== null && id !== undefined) {
         const now = Date.now();
         const folder = libraryItems.find(item => item?.type === 'folder' && String(item.id) === String(id));
@@ -2326,33 +2346,327 @@ async function saveNewArticle() {
 }
 
 // --- 検索システム (Library全体検索) ---
+const SEARCH_SCOPE_FOLDER_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const SEARCH_SCOPE_ARTICLE_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>';
+
+function normalizeGlobalSearchTargets(targets) {
+    const raw = targets && typeof targets === 'object' ? targets : {};
+    const normalized = {
+        title: raw.title !== false,
+        content: raw.content !== false,
+        words: raw.words !== false,
+        notes: raw.notes !== false
+    };
+    if (!normalized.title && !normalized.content && !normalized.words && !normalized.notes) {
+        return { title: true, content: true, words: true, notes: true };
+    }
+    return normalized;
+}
+
+function collectDescendantIds(items, rootFolderId) {
+    const ids = new Set();
+    if (!Array.isArray(items) || rootFolderId === null || rootFolderId === undefined) return ids;
+    const byParent = new Map();
+    items.forEach(item => {
+        if (!item || item.id === undefined || item.id === null) return;
+        const parentKey = item.parentId === undefined || item.parentId === null ? '__root__' : String(item.parentId);
+        if (!byParent.has(parentKey)) byParent.set(parentKey, []);
+        byParent.get(parentKey).push(item);
+    });
+
+    const queue = [String(rootFolderId)];
+    const visitedFolders = new Set(queue);
+    while (queue.length > 0) {
+        const folderKey = queue.shift();
+        const children = byParent.get(folderKey) || [];
+        children.forEach(child => {
+            const childKey = String(child.id);
+            ids.add(childKey);
+            if (child.type === 'folder' && !visitedFolders.has(childKey)) {
+                visitedFolders.add(childKey);
+                queue.push(childKey);
+            }
+        });
+    }
+    return ids;
+}
+
+function filterLibraryItemsByScope(items, options = {}) {
+    if (!Array.isArray(items)) return [];
+    const scope = options?.scope || 'all';
+    if (scope === 'folder' && options.scopeFolderId !== null && options.scopeFolderId !== undefined) {
+        const descendantIds = collectDescendantIds(items, options.scopeFolderId);
+        return items.filter(item => item && descendantIds.has(String(item.id)));
+    }
+    if (scope === 'article' && options.scopeArticleId !== null && options.scopeArticleId !== undefined && options.scopeArticleId !== '') {
+        const targetId = String(options.scopeArticleId);
+        return items.filter(item => item && item.type === 'article' && String(item.id) === targetId);
+    }
+    return items;
+}
+
+function hasCustomGlobalSearchFilters(state, activeFolderId = null) {
+    if (!state || typeof state !== 'object') return false;
+    if (state.wholeWord || state.prefixOnly || state.caseSensitive) return true;
+    const targets = normalizeGlobalSearchTargets(state.targets);
+    if (!targets.title || !targets.content || !targets.words || !targets.notes) return true;
+    const hasActiveFolder = activeFolderId !== null && activeFolderId !== undefined;
+    const expectedScope = hasActiveFolder ? 'folder' : 'all';
+    const currentScope = state.scope || expectedScope;
+    if (currentScope !== expectedScope) return true;
+    if (currentScope === 'folder' && String(state.scopeFolderId ?? '') !== String(activeFolderId)) return true;
+    return false;
+}
+
+function resolveGlobalSearchScope(state = globalSearchState) {
+    const hasCurrentFolder = currentFolderId !== null && currentFolderId !== undefined
+        && libraryItems.some(item => item?.type === 'folder' && String(item.id) === String(currentFolderId));
+
+    let scopeMode = state?.scopeMode === 'manual' ? 'manual' : 'auto';
+    let scope = state?.scope || (hasCurrentFolder ? 'folder' : 'all');
+    let scopeFolderId = state?.scopeFolderId ?? null;
+    let scopeArticleId = state?.scopeArticleId ?? null;
+
+    if (scopeMode === 'auto') {
+        if (hasCurrentFolder) {
+            scope = 'folder';
+            scopeFolderId = currentFolderId;
+            scopeArticleId = null;
+        } else {
+            scope = 'all';
+            scopeFolderId = null;
+            scopeArticleId = null;
+        }
+    } else if (scope === 'folder') {
+        if (hasCurrentFolder) {
+            scopeFolderId = currentFolderId;
+            scopeArticleId = null;
+        } else {
+            scope = 'all';
+            scopeFolderId = null;
+        }
+    } else if (scope === 'article') {
+        const articles = libraryItems.filter(item => item?.type === 'article');
+        const matchedArticle = articles.find(a => String(a.id) === String(scopeArticleId));
+        if (matchedArticle) {
+            scopeArticleId = matchedArticle.id;
+            scopeFolderId = null;
+        } else if (articles.length > 0) {
+            scopeArticleId = articles[0].id;
+            scopeFolderId = null;
+        } else {
+            scope = 'all';
+            scopeArticleId = null;
+            scopeFolderId = null;
+        }
+    } else {
+        scope = 'all';
+        scopeFolderId = null;
+        scopeArticleId = null;
+    }
+
+    return { scope, scopeMode, scopeFolderId, scopeArticleId };
+}
+
+function syncGlobalSearchArticleSelect(selectedArticleId = null) {
+    const select = document.getElementById('global-search-article-select');
+    if (!select) return;
+    const articles = libraryItems
+        .filter(item => item?.type === 'article')
+        .slice()
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja', { numeric: true, sensitivity: 'base' }));
+
+    select.innerHTML = '';
+    if (!articles.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '記事がありません';
+        opt.disabled = true;
+        select.appendChild(opt);
+        return;
+    }
+
+    articles.forEach(article => {
+        const opt = document.createElement('option');
+        opt.value = String(article.id);
+        opt.textContent = article.name || '無題';
+        if (selectedArticleId !== null && selectedArticleId !== undefined && String(article.id) === String(selectedArticleId)) {
+            opt.selected = true;
+        }
+        select.appendChild(opt);
+    });
+}
+
+function syncGlobalSearchUi() {
+    const resolved = resolveGlobalSearchScope(globalSearchState);
+    globalSearchState.scope = resolved.scope;
+    globalSearchState.scopeMode = resolved.scopeMode;
+    globalSearchState.scopeFolderId = resolved.scopeFolderId;
+    globalSearchState.scopeArticleId = resolved.scopeArticleId;
+
+    const currentFolder = resolved.scopeFolderId !== null && resolved.scopeFolderId !== undefined
+        ? libraryItems.find(item => item?.type === 'folder' && String(item.id) === String(resolved.scopeFolderId))
+        : (currentFolderId !== null && currentFolderId !== undefined
+            ? libraryItems.find(item => item?.type === 'folder' && String(item.id) === String(currentFolderId))
+            : null);
+
+    const allRadio = document.getElementById('global-search-scope-all');
+    const folderRadio = document.getElementById('global-search-scope-folder');
+    const folderText = document.getElementById('global-search-scope-folder-text');
+    const articleRadio = document.getElementById('global-search-scope-article');
+    const articleSelect = document.getElementById('global-search-article-select');
+
+    if (folderRadio) folderRadio.disabled = !currentFolder;
+    if (folderText) folderText.textContent = currentFolder ? `現在のフォルダ（${currentFolder.name || 'フォルダ'}）` : '現在のフォルダ';
+    if (allRadio) allRadio.checked = resolved.scope === 'all';
+    if (folderRadio) folderRadio.checked = resolved.scope === 'folder';
+    if (articleRadio) articleRadio.checked = resolved.scope === 'article';
+
+    syncGlobalSearchArticleSelect(resolved.scopeArticleId);
+    if (articleSelect) articleSelect.hidden = resolved.scope !== 'article';
+
+    const chipBar = document.getElementById('library-search-scope-chip-bar');
+    const chipIcon = document.getElementById('library-search-scope-chip-icon');
+    const chipLabel = document.getElementById('library-search-scope-chip-label');
+    const input = document.getElementById('global-search-input');
+
+    const selectedArticle = resolved.scope === 'article' && resolved.scopeArticleId !== null
+        ? libraryItems.find(item => item?.type === 'article' && String(item.id) === String(resolved.scopeArticleId))
+        : null;
+
+    if (resolved.scope === 'folder' && currentFolder) {
+        if (chipBar) chipBar.hidden = false;
+        if (chipIcon) chipIcon.innerHTML = SEARCH_SCOPE_FOLDER_ICON_SVG;
+        if (chipLabel) chipLabel.textContent = `${currentFolder.name || 'フォルダ'}（サブフォルダ含む）`;
+        if (input) input.placeholder = `「${currentFolder.name || 'フォルダ'}」内を検索...`;
+    } else if (resolved.scope === 'article' && selectedArticle) {
+        if (chipBar) chipBar.hidden = false;
+        if (chipIcon) chipIcon.innerHTML = SEARCH_SCOPE_ARTICLE_ICON_SVG;
+        if (chipLabel) chipLabel.textContent = selectedArticle.name || '無題';
+        if (input) input.placeholder = `「${selectedArticle.name || '無題'}」内を検索...`;
+    } else {
+        if (chipBar) chipBar.hidden = true;
+        if (chipIcon) chipIcon.innerHTML = '';
+        if (chipLabel) chipLabel.textContent = '';
+        if (input) input.placeholder = '全データから検索...';
+    }
+
+    const targets = readGlobalSearchTargetsFromDom();
+    globalSearchState.targets = targets;
+    const isCustom = hasCustomGlobalSearchFilters({
+        ...globalSearchState,
+        wholeWord: !!document.getElementById('global-search-whole-word')?.checked,
+        prefixOnly: !!document.getElementById('global-search-prefix')?.checked,
+        caseSensitive: !!document.getElementById('global-search-case-sensitive')?.checked
+    }, currentFolderId);
+
+    const activeDot = document.getElementById('library-search-active-dot');
+    const toggleBtn = document.getElementById('library-search-options-toggle');
+    if (activeDot) activeDot.hidden = !isCustom;
+    if (toggleBtn) toggleBtn.classList.toggle('has-active-filters', isCustom);
+}
+
+function readGlobalSearchTargetsFromDom() {
+    const titleEl = document.getElementById('global-search-target-title');
+    const contentEl = document.getElementById('global-search-target-content');
+    const wordsEl = document.getElementById('global-search-target-words');
+    const notesEl = document.getElementById('global-search-target-notes');
+    return normalizeGlobalSearchTargets({
+        title: titleEl ? !!titleEl.checked : globalSearchState.targets?.title !== false,
+        content: contentEl ? !!contentEl.checked : globalSearchState.targets?.content !== false,
+        words: wordsEl ? !!wordsEl.checked : globalSearchState.targets?.words !== false,
+        notes: notesEl ? !!notesEl.checked : globalSearchState.targets?.notes !== false
+    });
+}
+
 function readGlobalSearchState() {
     const input = document.getElementById('global-search-input');
     const wholeWord = document.getElementById('global-search-whole-word');
     const prefixOnly = document.getElementById('global-search-prefix');
     const caseSensitive = document.getElementById('global-search-case-sensitive');
+    const resolved = resolveGlobalSearchScope(globalSearchState);
+    const targets = readGlobalSearchTargetsFromDom();
     globalSearchState = {
         query: String(input?.value || '').trim(),
         wholeWord: !!wholeWord?.checked,
         prefixOnly: !!prefixOnly?.checked,
-        caseSensitive: !!caseSensitive?.checked
+        caseSensitive: !!caseSensitive?.checked,
+        scope: resolved.scope,
+        scopeMode: resolved.scopeMode,
+        scopeFolderId: resolved.scopeFolderId,
+        scopeArticleId: resolved.scopeArticleId,
+        targets
     };
-    return { ...globalSearchState };
+    return { ...globalSearchState, targets: { ...targets } };
+}
+
+function handleGlobalSearchScopeChange(scopeValue) {
+    const next = scopeValue === 'folder' || scopeValue === 'article' ? scopeValue : 'all';
+    globalSearchState.scopeMode = 'manual';
+    globalSearchState.scope = next;
+    if (next === 'folder') {
+        globalSearchState.scopeFolderId = currentFolderId ?? null;
+        globalSearchState.scopeArticleId = null;
+    } else if (next === 'article') {
+        const select = document.getElementById('global-search-article-select');
+        const firstArticle = libraryItems.find(item => item?.type === 'article');
+        globalSearchState.scopeArticleId = select?.value || globalSearchState.scopeArticleId || firstArticle?.id || null;
+        globalSearchState.scopeFolderId = null;
+    } else {
+        globalSearchState.scopeFolderId = null;
+        globalSearchState.scopeArticleId = null;
+    }
+    syncGlobalSearchUi();
+    if (String(document.getElementById('global-search-input')?.value || '').trim()) {
+        performGlobalSearch();
+    }
+}
+
+function handleGlobalSearchArticleSelect(articleId) {
+    globalSearchState.scopeMode = 'manual';
+    globalSearchState.scope = 'article';
+    globalSearchState.scopeArticleId = articleId || null;
+    globalSearchState.scopeFolderId = null;
+    syncGlobalSearchUi();
+    if (String(document.getElementById('global-search-input')?.value || '').trim()) {
+        performGlobalSearch();
+    }
+}
+
+function clearGlobalSearchScope() {
+    globalSearchState.scopeMode = 'manual';
+    globalSearchState.scope = 'all';
+    globalSearchState.scopeFolderId = null;
+    globalSearchState.scopeArticleId = null;
+    syncGlobalSearchUi();
+    if (String(document.getElementById('global-search-input')?.value || '').trim()) {
+        performGlobalSearch();
+    }
+}
+
+function handleGlobalSearchTargetChange(checkbox) {
+    const checkboxes = [
+        document.getElementById('global-search-target-title'),
+        document.getElementById('global-search-target-content'),
+        document.getElementById('global-search-target-words'),
+        document.getElementById('global-search-target-notes')
+    ].filter(Boolean);
+    if (checkbox && checkboxes.length > 0 && checkboxes.every(el => !el.checked)) {
+        checkbox.checked = true;
+    }
+    readGlobalSearchState();
+    syncGlobalSearchUi();
+    if (String(document.getElementById('global-search-input')?.value || '').trim()) {
+        performGlobalSearch();
+    }
 }
 
 function getGlobalSearchMatches(value, options) {
-    const text = String(value ?? '');
-    const matches = findSearchMatches(
-        text,
-        String(options?.query || ''),
-        !!options?.wholeWord,
-        !!options?.caseSensitive
-    );
-    return options?.prefixOnly
-        ? matches.filter(match => window.SmartReaderChinese?.isChinese()
-            ? window.SmartReaderLanguageProfile.wordSegments(text).some(part=>part.index===match.index)
-            : match.index === 0 || !isSearchWordCharacter(text[match.index - 1]))
-        : matches;
+    return findTextMatches(value, String(options?.query || ''), {
+        wholeWord: !!options?.wholeWord,
+        prefixOnly: !!options?.prefixOnly,
+        caseSensitive: !!options?.caseSensitive
+    });
 }
 
 function highlightSearchHtml(value, options, className = 'search-highlight') {
@@ -2372,21 +2686,34 @@ function highlightSearchHtml(value, options, className = 'search-highlight') {
 
 function getGlobalSearchMatchInfo(item, options) {
     if (!item) return null;
-    const titleMatches = getGlobalSearchMatches(item.name, options);
-    if (item.type === 'folder') return { titleMatches };
+    const targets = normalizeGlobalSearchTargets(options?.targets);
+    const titleMatches = targets.title ? getGlobalSearchMatches(item.name, options) : [];
+    if (item.type === 'folder') {
+        return {
+            titleMatches,
+            contentMatches: [],
+            wordMatches: [],
+            noteMatches: [],
+            searchableContent: ''
+        };
+    }
 
-    const searchableContent = getArticleSearchableText(item);
-    const contentMatches = getGlobalSearchMatches(searchableContent, options);
-    const wordMatches = (Array.isArray(item.words) ? item.words : []).filter(word => [
-        word?.word,
-        word?.meaning,
-        word?.memo
-    ].some(value => getGlobalSearchMatches(value, options).length > 0));
-    const noteMatches = (Array.isArray(item.notes) ? item.notes : []).filter(note => [
-        note?.originalText,
-        note?.translation,
-        note?.extra
-    ].some(value => getGlobalSearchMatches(value, options).length > 0));
+    const searchableContent = targets.content ? getArticleSearchableText(item) : '';
+    const contentMatches = targets.content ? getGlobalSearchMatches(searchableContent, options) : [];
+    const wordMatches = targets.words
+        ? (Array.isArray(item.words) ? item.words : []).filter(word => [
+            word?.word,
+            word?.meaning,
+            word?.memo
+        ].some(value => getGlobalSearchMatches(value, options).length > 0))
+        : [];
+    const noteMatches = targets.notes
+        ? (Array.isArray(item.notes) ? item.notes : []).filter(note => [
+            note?.originalText,
+            note?.translation,
+            note?.extra
+        ].some(value => getGlobalSearchMatches(value, options).length > 0))
+        : [];
     return { titleMatches, contentMatches, wordMatches, noteMatches, searchableContent };
 }
 
@@ -2394,8 +2721,13 @@ function toggleLibrarySearchOptions() {
     const options = document.getElementById('library-search-options');
     const toggle = document.getElementById('library-search-options-toggle');
     if (!options) return;
-    const open = options.classList.toggle('is-open');
-    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const willOpen = !options.classList.contains('is-open');
+    closeLibraryPopovers();
+    if (willOpen) {
+        syncGlobalSearchUi();
+        options.classList.toggle('is-open');
+    }
+    if (toggle) toggle.setAttribute('aria-expanded', options.classList.contains('is-open') ? 'true' : 'false');
 }
 
 function clearGlobalSearch() {
@@ -2407,6 +2739,7 @@ function clearGlobalSearch() {
 }
 
 function performGlobalSearch() {
+    syncGlobalSearchUi();
     const options = readGlobalSearchState();
     const list = document.getElementById('library-list');
     if (!list) return;
@@ -2417,7 +2750,8 @@ function performGlobalSearch() {
         return;
     }
 
-    const results = libraryItems.filter(item => {
+    const scopedItems = filterLibraryItemsByScope(libraryItems, options);
+    const results = scopedItems.filter(item => {
         const info = getGlobalSearchMatchInfo(item, options);
         return !!info && (
             info.titleMatches.length > 0 ||
@@ -2426,6 +2760,14 @@ function performGlobalSearch() {
             info.noteMatches?.length > 0
         );
     });
+
+    if (results.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'library-search-empty';
+        empty.textContent = '該当する結果が見つかりませんでした。条件や範囲を変更して再検索できます。';
+        list.appendChild(empty);
+        return;
+    }
 
     results.forEach(item => {
         const info = getGlobalSearchMatchInfo(item, options);
@@ -5178,26 +5520,61 @@ function isSearchWordCharacter(char) {
     return !!char && /[\p{L}\p{M}\p{N}]/u.test(char);
 }
 
-function isWholeWordMatch(text,index,length) { return window.SmartReaderLanguageProfile.wholeWord(text,index,length); }
+function isWholeWordMatch(text, index, length) {
+    if (typeof window !== 'undefined' && typeof window.SmartReaderLanguageProfile?.wholeWord === 'function') {
+        return window.SmartReaderLanguageProfile.wholeWord(text, index, length);
+    }
+    const source = String(text ?? '');
+    const before = index > 0 ? source[index - 1] : '';
+    const after = index + length < source.length ? source[index + length] : '';
+    return !isSearchWordCharacter(before) && !isSearchWordCharacter(after);
+}
 
 function findSearchMatches(text, query, wholeWord, caseSensitive) {
+    return findTextMatches(text, query, {
+        wholeWord: !!wholeWord,
+        caseSensitive: !!caseSensitive,
+        prefixOnly: false
+    });
+}
+
+function findTextMatches(rawText, query, options = {}) {
+    const text = String(rawText ?? '');
+    const needleText = String(query ?? '');
+    if (!needleText) return [];
+    const wholeWord = !!options?.wholeWord;
+    const prefixOnly = !!options?.prefixOnly;
+    const caseSensitive = !!options?.caseSensitive;
     const haystack = caseSensitive ? text : text.toLocaleLowerCase();
-    const needle = caseSensitive ? query : query.toLocaleLowerCase();
+    const needle = caseSensitive ? needleText : needleText.toLocaleLowerCase();
     const matches = [];
-    if (!needle) return matches;
 
     let start = 0;
     while (start < haystack.length) {
         const index = haystack.indexOf(needle, start);
         if (index === -1) break;
-        const before = text[index - 1];
-        const after = text[index + needle.length];
         if (!wholeWord || isWholeWordMatch(text, index, needle.length)) {
             matches.push({ index, length: needle.length });
         }
         start = index + Math.max(needle.length, 1);
     }
-    return matches;
+    if (!prefixOnly) return matches;
+    const isZh = typeof window !== 'undefined' && window.SmartReaderChinese?.isChinese?.();
+    return matches.filter(match => isZh && window.SmartReaderLanguageProfile?.wordSegments
+        ? window.SmartReaderLanguageProfile.wordSegments(text).some(part => part.index === match.index)
+        : match.index === 0 || !isSearchWordCharacter(text[match.index - 1]));
+}
+
+if (typeof window !== 'undefined') {
+    window.SmartReaderGlobalSearch = Object.freeze({
+        findTextMatches,
+        normalizeGlobalSearchTargets,
+        collectDescendantIds,
+        filterLibraryItemsByScope,
+        hasCustomGlobalSearchFilters,
+        getGlobalSearchMatches,
+        getGlobalSearchMatchInfo
+    });
 }
 
 function buildBookSearchResults(article, query, wholeWord, caseSensitive) {

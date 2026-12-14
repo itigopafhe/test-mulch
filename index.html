@@ -51,24 +51,84 @@
                 <nav id="breadcrumbs" class="breadcrumbs" aria-label="フォルダの場所"></nav>
                 <div class="library-actions">
                     <nav class="library-primary-tabs" data-main-nav data-active-tab="library" aria-label="メインセクション"></nav>
-                    <div class="library-search-control">
-                        <input type="text" id="global-search-input" placeholder="全データから検索..." oninput="performGlobalSearch()">
-                        <button type="button" id="global-search-clear-btn" onclick="clearGlobalSearch()" aria-label="検索をクリア">×</button>
-                        <button type="button" id="library-search-options-toggle" aria-expanded="false" aria-controls="library-search-options" onclick="toggleLibrarySearchOptions()">条件</button>
-                    </div>
-                    <div class="library-search-options" id="library-search-options" role="group" aria-label="Library検索条件">
-                        <label class="library-search-option">
-                            <input type="checkbox" id="global-search-whole-word" onchange="performGlobalSearch()">
-                            <span>単語一致</span>
-                        </label>
-                        <label class="library-search-option">
-                            <input type="checkbox" id="global-search-prefix" onchange="performGlobalSearch()">
-                            <span>前方一致</span>
-                        </label>
-                        <label class="library-search-option">
-                            <input type="checkbox" id="global-search-case-sensitive" onchange="performGlobalSearch()">
-                            <span>Aa 区別</span>
-                        </label>
+                    <div class="library-search-wrap">
+                        <div class="library-search-anchor">
+                            <div class="library-search-control">
+                                <input type="text" id="global-search-input" placeholder="全データから検索..." oninput="performGlobalSearch()">
+                                <button type="button" id="global-search-clear-btn" onclick="clearGlobalSearch()" aria-label="検索をクリア">×</button>
+                                <button type="button" id="library-search-options-toggle" aria-expanded="false" aria-controls="library-search-options" onclick="toggleLibrarySearchOptions()">
+                                    <span class="library-search-toggle-label">条件</span>
+                                    <span id="library-search-active-dot" class="library-search-active-dot" hidden aria-hidden="true"></span>
+                                </button>
+                            </div>
+                            <div class="library-search-options" id="library-search-options" role="group" aria-label="Library検索条件">
+                                <div class="library-search-popover-section" role="group" aria-label="検索範囲">
+                                    <div class="library-search-popover-heading">検索範囲</div>
+                                    <div class="library-search-scope-radios">
+                                        <label class="library-search-scope-option">
+                                            <input type="radio" name="global-search-scope" id="global-search-scope-all" value="all" checked onchange="handleGlobalSearchScopeChange('all')">
+                                            <span>全データ</span>
+                                        </label>
+                                        <label class="library-search-scope-option">
+                                            <input type="radio" name="global-search-scope" id="global-search-scope-folder" value="folder" disabled onchange="handleGlobalSearchScopeChange('folder')">
+                                            <span id="global-search-scope-folder-text">現在のフォルダ</span>
+                                        </label>
+                                        <label class="library-search-scope-option">
+                                            <input type="radio" name="global-search-scope" id="global-search-scope-article" value="article" onchange="handleGlobalSearchScopeChange('article')">
+                                            <span>指定の記事</span>
+                                        </label>
+                                    </div>
+                                    <select id="global-search-article-select" class="library-search-article-select" aria-label="検索対象の記事を選択" onchange="handleGlobalSearchArticleSelect(this.value)" hidden></select>
+                                </div>
+                                <div class="library-popover-divider" role="separator"></div>
+                                <div class="library-search-popover-section" role="group" aria-label="検索対象">
+                                    <div class="library-search-popover-heading">検索対象</div>
+                                    <div class="library-search-option-grid">
+                                        <label class="library-search-option library-search-option--wide">
+                                            <input type="checkbox" id="global-search-target-title" checked onchange="handleGlobalSearchTargetChange(this)">
+                                            <span>タイトル（フォルダ・記事名）</span>
+                                        </label>
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-target-content" checked onchange="handleGlobalSearchTargetChange(this)">
+                                            <span>本文</span>
+                                        </label>
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-target-words" checked onchange="handleGlobalSearchTargetChange(this)">
+                                            <span>単語</span>
+                                        </label>
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-target-notes" checked onchange="handleGlobalSearchTargetChange(this)">
+                                            <span>ノート</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="library-popover-divider" role="separator"></div>
+                                <div class="library-search-popover-section" role="group" aria-label="一致条件">
+                                    <div class="library-search-popover-heading">一致条件</div>
+                                    <div class="library-search-option-row">
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-whole-word" onchange="performGlobalSearch()">
+                                            <span>単語一致</span>
+                                        </label>
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-prefix" onchange="performGlobalSearch()">
+                                            <span>前方一致</span>
+                                        </label>
+                                        <label class="library-search-option">
+                                            <input type="checkbox" id="global-search-case-sensitive" onchange="performGlobalSearch()">
+                                            <span>Aa 区別</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="library-search-scope-chip-bar" class="library-search-scope-chip-bar" hidden>
+                            <div class="library-search-scope-chip">
+                                <span id="library-search-scope-chip-icon" class="library-search-scope-chip-icon" aria-hidden="true"></span>
+                                <span id="library-search-scope-chip-label" class="library-search-scope-chip-label"></span>
+                                <button type="button" id="library-search-scope-chip-clear" class="library-search-scope-chip-clear" onclick="clearGlobalSearchScope()" aria-label="検索範囲を全データに戻す">×</button>
+                            </div>
+                        </div>
                     </div>
                     <button class="btn-sub" onclick="createNewFolder()">＋ フォルダ作成</button>
                     <button class="start-btn" onclick="showInputArea()">＋ 記事追加</button>
