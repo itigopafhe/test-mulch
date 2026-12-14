@@ -142,20 +142,48 @@ body.pdf-reader-active #reader-wrapper {
     inset: 0;
     overflow: hidden;
     line-height: 1;
-    opacity: 0.25;
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.pdf-page-slot[data-tool-mode="select"] .pdf-text-layer {
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.pdf-page-slot[data-tool-mode="draw"] .pdf-text-layer {
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 .pdf-text-layer span {
     color: transparent;
     position: absolute;
     white-space: pre;
+    cursor: text;
     transform-origin: 0% 0%;
+}
+.pdf-text-layer ::selection {
+    background: rgba(141, 107, 72, 0.32);
+}
+.pdf-text-layer span.pdf-search-highlight {
+    background: rgba(244, 196, 48, 0.42);
+    border-radius: 2px;
+}
+.pdf-text-layer span.pdf-search-highlight.is-current {
+    background: rgba(217, 119, 6, 0.52);
+    outline: 1.5px solid rgba(180, 83, 9, 0.9);
 }
 .pdf-annotation-layer {
     position: absolute;
     inset: 0;
     pointer-events: none;
 }
-.pdf-annotation-layer.is-draw-active {
+.pdf-page-slot[data-tool-mode="select"] .pdf-annotation-layer {
+    pointer-events: none;
+}
+.pdf-annotation-layer.is-draw-active,
+.pdf-page-slot[data-tool-mode="draw"] .pdf-annotation-layer {
     pointer-events: auto;
     touch-action: none;
     cursor: crosshair;
@@ -208,6 +236,12 @@ body.pdf-reader-active #reader-wrapper {
     flex-direction: column;
     gap: 12px;
 }
+.file-import-mode-hint {
+    margin: 6px 0 2px;
+    font-size: 0.78rem;
+    color: #6b6258;
+    line-height: 1.4;
+}
 .pdf-import-mode-box {
     display: flex;
     flex-direction: column;
@@ -217,6 +251,61 @@ body.pdf-reader-active #reader-wrapper {
     background: #f8f5f0;
     border-radius: 8px;
     font-size: 0.88em;
+}
+.pdf-import-mode-box[hidden] {
+    display: none;
+}
+.document-import-mode-note {
+    margin: 2px 0 0;
+    font-size: 0.8em;
+    color: #8b5e34;
+    line-height: 1.4;
+}
+.document-import-mode-note[hidden] {
+    display: none;
+}
+.reader-render-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    border: 1px solid #d8cfc3;
+    background: #f5efe6;
+}
+.reader-render-mode-switch[hidden] {
+    display: none;
+}
+.reader-render-mode-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: #5b5146;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    line-height: 1.2;
+}
+.reader-render-mode-btn.is-active {
+    background: #5b4636;
+    color: #fff;
+}
+.pdf-image-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid #dfd3c3;
+    background: #f6efe4;
+    color: #6f5b47;
+    font-size: 0.73rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+body.pdf-reader-active #reader-search-scope {
+    display: none;
 }
 .pdf-import-mode-title {
     font-size: 0.85em;

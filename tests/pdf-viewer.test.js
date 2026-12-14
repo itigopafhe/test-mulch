@@ -281,3 +281,332 @@ test('pdf-viewer toolbar uses two explicit rows, Japanese label 単語登録, an
     assert.doesNotMatch(js, /矩形登録/);
     assert.doesNotMatch(js, /🖍/);
 });
+
+function createImportLayoutHarness() {
+    const appCode = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+    const start = appCode.indexOf('function getImportLayoutModeSpec(ext)');
+    const end = appCode.indexOf('function renderDocumentImportModeBox(');
+    assert.notEqual(start, -1, 'getImportLayoutModeSpec should exist in app.js');
+    assert.notEqual(end, -1, 'renderDocumentImportModeBox should exist in app.js');
+    const slice = appCode.slice(start, end);
+    const context = { window: {} };
+    vm.createContext(context);
+    vm.runInContext(slice, context);
+    return context.window.SmartReaderImportLayout;
+}
+
+test('import layout mode spec, sourceFormat inference, and render mode switching work for PDF, EPUB, and legacy articles', () => {
+    const layout = createImportLayoutHarness();
+
+    const pdfSpec = layout.getImportLayoutModeSpec('.PDF');
+    assert.equal(pdfSpec.format, 'pdf');
+    assert.equal(pdfSpec.supported, true);
+    assert.equal(pdfSpec.defaultMode, 'viewer');
+    assert.ok(pdfSpec.viewerLabel);
+    assert.ok(pdfSpec.textLabel);
+
+    const epubSpec = layout.getImportLayoutModeSpec('epub');
+    assert.equal(epubSpec.format, 'epub');
+    assert.equal(epubSpec.supported, false);
+    assert.equal(epubSpec.defaultMode, 'text');
+    assert.match(epubSpec.comingSoonNote, /EPUB/);
+
+    const txtSpec = layout.getImportLayoutModeSpec('txt');
+    assert.equal(txtSpec.supported, false);
+    assert.equal(txtSpec.defaultMode, 'text');
+
+    assert.equal(layout.inferArticleSourceFormat({ renderMode: 'pdf', pdfMeta: { sha256: 'abc' } }), 'pdf');
+    assert.equal(layout.inferArticleSourceFormat({ sourceType: 'epub', sourceName: 'book.epub' }), 'epub');
+    assert.equal(layout.inferArticleSourceFormat({ content: 'plain text' }), 'text');
+
+    assert.equal(layout.canSwitchRenderMode({ renderMode: 'pdf', pdfMeta: { sha256: 'abc' }, content: '' }), false);
+    assert.equal(layout.canSwitchRenderMode({ renderMode: 'pdf', pdfMeta: { sha256: 'abc' }, content: 'Extracted body' }), true);
+    assert.equal(layout.canSwitchRenderMode({ sourceFormat: 'epub', content: 'Chapter text' }), false);
+});
+
+test('normalizePdfSelectedText joins line breaks cleanly and updateSelectionCaptureForPdf stores normalized capture', () => {
+    assert.equal(pdfViewer.normalizePdfSelectedText('inter-\nnational   relations\n\nstudy'), 'international relations study');
+    assert.equal(pdfViewer.normalizePdfSelectedText('日本語の\n文章を   結合\r\nする'), '日本語の文章を 結合する');
+
+    const anchor = pdfViewer.updateSelectionCaptureForPdf(2, 'hyphen-\nated   phrase', [{ x: 0.1, y: 0.2, w: 0.3, h: 0.05 }]);
+    assert.equal(anchor.kind, 'pdf-text');
+    assert.equal(anchor.page, 2);
+    assert.equal(anchor.selectedText, 'hyphenated phrase');
+    assert.equal(globalThis.selectedText, 'hyphenated phrase');
+    assert.equal(globalThis.selectedReaderCapture.context, 'hyphenated phrase');
+});
+
+function createMockPdfDomEnv(pagesItems, hasTextLayer = true) {
+    class MockClassList {
+        constructor(el) {
+            this.el = el;
+            this.set = new Set();
+        }
+        add(...tokens) { tokens.forEach(t => t && this.set.add(t)); }
+        remove(...tokens) { tokens.forEach(t => this.set.delete(t)); }
+        toggle(token, force) {
+            if (force === undefined) {
+                if (this.set.has(token)) { this.set.delete(token); return false; }
+                this.set.add(token); return true;
+            }
+            if (force) { this.set.add(token); return true; }
+            this.set.delete(token); return false;
+        }
+        contains(token) { return this.set.has(token); }
+    }
+
+    class MockElement {
+        constructor(tagName) {
+            this.tagName = String(tagName || 'div').toUpperCase();
+            this.children = [];
+            this.parentElement = null;
+            this.dataset = {};
+            this.style = {};
+            this.classList = new MockClassList(this);
+            this._className = '';
+            this.textContent = '';
+            this.innerText = '';
+            this.innerHTML = '';
+            this.listeners = new Map();
+            this.clientWidth = 600;
+            this.clientHeight = 800;
+        }
+        set className(val) {
+            this._className = String(val || '');
+            this.classList.set = new Set(this._className.split(/\s+/).filter(Boolean));
+        }
+        get className() {
+            return Array.from(this.classList.set).join(' ');
+        }
+        append(...nodes) {
+            nodes.forEach(n => {
+                if (!n) return;
+                n.parentElement = this;
+                this.children.push(n);
+            });
+        }
+        appendChild(n) {
+            if (n) {
+                n.parentElement = this;
+                this.children.push(n);
+            }
+            return n;
+        }
+        replaceChildren(...nodes) {
+            this.children.forEach(c => { if (c) c.parentElement = null; });
+            this.children = [];
+            this.append(...nodes);
+        }
+        setAttribute() {}
+        remove() {
+            if (!this.parentElement) return;
+            this.parentElement.children = this.parentElement.children.filter(c => c !== this);
+            this.parentElement = null;
+        }
+        contains(target) {
+            if (target === this) return true;
+            return this.children.some(c => typeof c.contains === 'function' && c.contains(target));
+        }
+        addEventListener(type, fn) {
+            if (!this.listeners.has(type)) this.listeners.set(type, []);
+            this.listeners.get(type).push(fn);
+        }
+        getContext() {
+            return { scale() {} };
+        }
+        getBoundingClientRect() {
+            return { left: 0, top: 0, width: 600, height: 800, right: 600, bottom: 800 };
+        }
+        scrollIntoView() {}
+        matchesSelector(sel) {
+            const parts = sel.split('.').filter(Boolean);
+            return parts.every(cls => this.classList.contains(cls));
+        }
+        querySelectorAll(selector) {
+            const results = [];
+            const walk = node => {
+                for (const child of node.children) {
+                    const tokens = selector.trim().split(/\s+/);
+                    const last = tokens[tokens.length - 1];
+                    const matchLast = last.startsWith('.')
+                        ? child.matchesSelector(last)
+                        : child.tagName.toLowerCase() === last.toLowerCase();
+                    if (matchLast) {
+                        if (tokens.length === 1) results.push(child);
+                        else {
+                            // match simple 2-part ancestor selectors such as '.pdf-toolbar button[data-pdf-tool]'
+                            const first = tokens[0];
+                            let p = child.parentElement;
+                            while (p) {
+                                if (first.startsWith('.') && p.matchesSelector(first)) {
+                                    results.push(child);
+                                    break;
+                                }
+                                p = p.parentElement;
+                            }
+                        }
+                    }
+                    walk(child);
+                }
+            };
+            walk(this);
+            return results;
+        }
+        querySelector(selector) {
+            return this.querySelectorAll(selector)[0] || null;
+        }
+    }
+
+    const container = new MockElement('div');
+    const searchCount = new MockElement('span');
+    const prevBtn = new MockElement('button');
+    const nextBtn = new MockElement('button');
+
+    const prevDoc = globalThis.document;
+    const prevPdfjs = globalThis.pdfjsLib;
+    const prevStorage = globalThis.SmartReaderStorage;
+
+    const getTextContentCounts = new Map();
+
+    globalThis.document = {
+        createElement: tag => new MockElement(tag),
+        addEventListener() {},
+        removeEventListener() {},
+        getElementById(id) {
+            if (id === 'pdf-reader-container') return container;
+            if (id === 'search-count') return searchCount;
+            if (id === 'search-prev-btn') return prevBtn;
+            if (id === 'search-next-btn') return nextBtn;
+            return null;
+        }
+    };
+
+    globalThis.pdfjsLib = {
+        getDocument: () => ({
+            promise: Promise.resolve({
+                numPages: pagesItems.length,
+                getPage: async pageNum => ({
+                    getViewport: ({ scale }) => ({ width: 500 * scale, height: 700 * scale }),
+                    render: () => ({ promise: Promise.resolve() }),
+                    getTextContent: async () => {
+                        getTextContentCounts.set(pageNum, (getTextContentCounts.get(pageNum) || 0) + 1);
+                        return { items: (pagesItems[pageNum - 1] || []).map(str => ({ str })) };
+                    }
+                }),
+                destroy: async () => {}
+            })
+        }),
+        renderTextLayer: ({ textContentSource, container: textLayer }) => {
+            (textContentSource?.items || []).forEach(it => {
+                const span = new MockElement('span');
+                span.textContent = it.str;
+                textLayer.appendChild(span);
+            });
+            return { promise: Promise.resolve() };
+        }
+    };
+
+    globalThis.SmartReaderStorage = {
+        getDefaultAssetsStore: () => ({
+            getPdfBlob: async () => ({ bytes: new Uint8Array([37, 80, 68, 70]) })
+        })
+    };
+
+    return {
+        container,
+        searchCount,
+        prevBtn,
+        nextBtn,
+        getTextContentCounts,
+        hasTextLayer,
+        restore() {
+            pdfViewer.close();
+            if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+            if (prevPdfjs === undefined) delete globalThis.pdfjsLib; else globalThis.pdfjsLib = prevPdfjs;
+            if (prevStorage === undefined) delete globalThis.SmartReaderStorage; else globalThis.SmartReaderStorage = prevStorage;
+        }
+    };
+}
+
+test('pdf-viewer cross-page search highlights spans, switches pages via next/prev, caches page text, and marks scanned PDFs', async () => {
+    const env = createMockPdfDomEnv([
+        ['First page with', 'target phrase'],
+        ['Second page also has', 'Target again']
+    ]);
+    try {
+        await pdfViewer.open({
+            id: 101,
+            renderMode: 'pdf',
+            pdfMeta: { sha256: 'abc123', hasTextLayer: true, lastPage: 1 }
+        });
+
+        assert.equal(pdfViewer.getState().currentPage, 1);
+        assert.equal(env.container.querySelector('.pdf-image-badge'), null);
+
+        const res = await pdfViewer.searchText('target');
+        assert.equal(res.total, 2);
+        assert.equal(res.currentIndex, 0);
+        assert.equal(env.searchCount.innerText, '1 / 2');
+        assert.equal(env.prevBtn.disabled, false);
+        assert.equal(env.nextBtn.disabled, false);
+
+        const p1Highlights = env.container.querySelectorAll('.pdf-search-highlight');
+        assert.equal(p1Highlights.length, 1);
+        assert.equal(p1Highlights[0].classList.contains('is-current'), true);
+
+        // Moving to next match jumps from page 1 to page 2
+        await pdfViewer.nextMatch();
+        assert.equal(pdfViewer.getState().currentPage, 2);
+        assert.equal(env.searchCount.innerText, '2 / 2');
+        const p2Highlights = env.container.querySelectorAll('.pdf-search-highlight');
+        assert.equal(p2Highlights.length, 1);
+        assert.equal(p2Highlights[0].classList.contains('is-current'), true);
+
+        // Previous match returns to page 1
+        await pdfViewer.prevMatch();
+        assert.equal(pdfViewer.getState().currentPage, 1);
+        assert.equal(env.searchCount.innerText, '1 / 2');
+
+        // Re-searching uses cached page text without calling getTextContent again for indexed pages
+        const p1CallsBefore = env.getTextContentCounts.get(1);
+        await pdfViewer.searchText('second');
+        assert.equal(env.getTextContentCounts.get(1), p1CallsBefore);
+        assert.equal(pdfViewer.getState().currentPage, 2);
+
+        pdfViewer.clearSearch();
+        assert.equal(env.container.querySelectorAll('.pdf-search-highlight').length, 0);
+        assert.equal(env.searchCount.innerText, '0 / 0');
+
+        // Scanned image PDF displays 画像PDF badge in toolbar
+        await pdfViewer.open({
+            id: 102,
+            renderMode: 'pdf',
+            pdfMeta: { sha256: 'scan123', hasTextLayer: false, lastPage: 1 }
+        });
+        const badge = env.container.querySelector('.pdf-image-badge');
+        assert.ok(badge, 'scanned PDF should render 画像PDF badge');
+        assert.equal(badge.textContent, '画像PDF');
+    } finally {
+        env.restore();
+    }
+});
+
+test('Phase 4 progressive disclosure HTML, CSS pointer-events, and app.js search/switch wiring are intact', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'pdf-viewer.css'), 'utf8');
+    const appJs = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+
+    assert.match(html, /id="file-import-mode-hint"/);
+    assert.match(html, /<div id="document-import-mode-box" class="pdf-import-mode-box" hidden>/);
+    assert.match(html, /id="reader-render-mode-switch"/);
+
+    assert.match(css, /\.pdf-page-slot\[data-tool-mode="select"\]\s+\.pdf-text-layer/);
+    assert.match(css, /\.pdf-page-slot\[data-tool-mode="select"\]\s+\.pdf-annotation-layer\s*\{\s*pointer-events:\s*none;/);
+    assert.match(css, /\.pdf-text-layer span\.pdf-search-highlight\.is-current/);
+    assert.match(css, /\.pdf-image-badge/);
+
+    assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.searchText\?/);
+    assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.nextMatch\?/);
+    assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.prevMatch\?/);
+    assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.clearSearch\?/);
+});

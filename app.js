@@ -1207,6 +1207,157 @@ function setFileUploadLabelText(text) {
     else label.textContent = text;
 }
 
+let pendingSelectedImportFile = null;
+
+function getImportLayoutModeSpec(ext) {
+    const format = String(ext || '').trim().toLowerCase().replace(/^\./, '');
+    if (format === 'pdf') {
+        return {
+            format: 'pdf',
+            supported: true,
+            defaultMode: 'viewer',
+            title: 'PDFの表示形式を選択',
+            viewerLabel: '元のレイアウトのまま読む',
+            viewerDesc: '図表・段組みをそのまま表示（テキスト層があれば選択・検索可）',
+            textLabel: '文字だけ取り出して記事にする',
+            textDesc: '文字サイズ変更・対訳・音声読み上げが使えます',
+            comingSoonNote: ''
+        };
+    }
+    if (format === 'epub') {
+        return {
+            format: 'epub',
+            supported: false,
+            defaultMode: 'text',
+            title: 'EPUBの表示形式',
+            viewerLabel: '元のレイアウトのまま読む',
+            viewerDesc: 'EPUBレイアウト表示（準備中）',
+            textLabel: '文字だけ取り出して記事にする',
+            textDesc: '文字サイズ変更・対訳・音声読み上げが使えます',
+            comingSoonNote: '※ EPUBのレイアウト表示は今後対応予定です（現在はテキスト抽出で読み込みます）'
+        };
+    }
+    return {
+        format: format || 'text',
+        supported: false,
+        defaultMode: 'text',
+        title: '表示形式を選択',
+        viewerLabel: '元のレイアウトのまま読む',
+        viewerDesc: '',
+        textLabel: '文字だけ取り出して記事にする',
+        textDesc: '',
+        comingSoonNote: ''
+    };
+}
+
+function inferArticleSourceFormat(article) {
+    if (!article || typeof article !== 'object') return 'text';
+    if (article.sourceFormat === 'pdf' || article.sourceFormat === 'epub' || article.sourceFormat === 'text') {
+        return article.sourceFormat;
+    }
+    if (article.renderMode === 'epub-layout') return 'epub';
+    if (article.renderMode === 'pdf' || article.sourceType === 'pdf' || article.pdfMeta) return 'pdf';
+    if (article.sourceType === 'epub' || /\.epub$/i.test(String(article.sourceName || ''))) return 'epub';
+    if (/\.pdf$/i.test(String(article.sourceName || ''))) return 'pdf';
+    return 'text';
+}
+
+function hasExtractedArticleText(article) {
+    if (!article || typeof article !== 'object') return false;
+    if (typeof article.content === 'string' && article.content.trim()) return true;
+    return Array.isArray(article.chapters) && article.chapters.some(ch => typeof ch?.content === 'string' && ch.content.trim());
+}
+
+function canSwitchRenderMode(article) {
+    if (!article || typeof article !== 'object') return false;
+    const format = inferArticleSourceFormat(article);
+    if (format === 'pdf') {
+        return !!(article.pdfMeta?.sha256) && hasExtractedArticleText(article);
+    }
+    if (format === 'epub') {
+        return !!article.epubMeta && hasExtractedArticleText(article);
+    }
+    return false;
+}
+
+window.SmartReaderImportLayout = Object.freeze({
+    getImportLayoutModeSpec,
+    inferArticleSourceFormat,
+    canSwitchRenderMode
+});
+
+function renderDocumentImportModeBox(formatOrExt = null, preferredMode = null) {
+    const hint = document.getElementById('file-import-mode-hint');
+    const box = document.getElementById('document-import-mode-box');
+    const titleEl = document.getElementById('document-import-mode-title');
+    const viewerLabelEl = document.getElementById('import-mode-viewer-label');
+    const viewerDescEl = document.getElementById('import-mode-viewer-desc');
+    const textLabelEl = document.getElementById('import-mode-text-label');
+    const textDescEl = document.getElementById('import-mode-text-desc');
+    const noteEl = document.getElementById('document-import-mode-note');
+    const viewerRadio = document.querySelector('input[name="pdf-import-mode"][value="viewer"]');
+    const textRadio = document.querySelector('input[name="pdf-import-mode"][value="text"]');
+
+    const clean = String(formatOrExt || '').trim().toLowerCase().replace(/^\./, '');
+    if (clean !== 'pdf' && clean !== 'epub') {
+        if (box) box.hidden = true;
+        if (hint) hint.hidden = false;
+        if (noteEl) {
+            noteEl.hidden = true;
+            noteEl.textContent = '';
+        }
+        return;
+    }
+
+    const spec = getImportLayoutModeSpec(clean);
+    if (hint) hint.hidden = true;
+    if (box) box.hidden = false;
+    if (titleEl) titleEl.textContent = spec.title;
+    if (viewerLabelEl) viewerLabelEl.textContent = spec.viewerLabel;
+    if (viewerDescEl) viewerDescEl.textContent = spec.viewerDesc;
+    if (textLabelEl) textLabelEl.textContent = spec.textLabel;
+    if (textDescEl) textDescEl.textContent = spec.textDesc;
+    if (noteEl) {
+        noteEl.hidden = !spec.comingSoonNote;
+        noteEl.textContent = spec.comingSoonNote || '';
+    }
+    if (viewerRadio) {
+        viewerRadio.disabled = !spec.supported;
+    }
+    const targetMode = spec.supported && (preferredMode || spec.defaultMode) === 'viewer' ? 'viewer' : 'text';
+    if (viewerRadio) viewerRadio.checked = targetMode === 'viewer';
+    if (textRadio) textRadio.checked = targetMode === 'text';
+}
+
+function syncRenderModeSwitchUi(article) {
+    const sw = document.getElementById('reader-render-mode-switch');
+    if (!sw) return;
+    const enabled = canSwitchRenderMode(article);
+    sw.hidden = !enabled;
+    if (!enabled) return;
+    const isViewerMode = article?.renderMode === 'pdf' || article?.renderMode === 'epub-layout';
+    const activeOption = isViewerMode ? 'viewer' : 'text';
+    sw.querySelectorAll('.reader-render-mode-btn').forEach(btn => {
+        const active = btn.dataset.renderModeOption === activeOption;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
+async function switchArticleRenderMode(targetOption) {
+    if (!currentArticle || !canSwitchRenderMode(currentArticle)) return;
+    const format = inferArticleSourceFormat(currentArticle);
+    const nextRenderMode = targetOption === 'viewer'
+        ? (format === 'epub' ? 'epub-layout' : 'pdf')
+        : 'text';
+    if (currentArticle.renderMode === nextRenderMode) return;
+    currentArticle.sourceFormat = format;
+    currentArticle.renderMode = nextRenderMode;
+    currentArticle.updatedAt = Date.now();
+    await saveToDB();
+    openArticle(currentArticle.id);
+}
+
 function syncInputAreaPdfMode(existingArticle = null) {
     const pdfData = pendingPdfImport || (existingArticle?.renderMode === 'pdf' ? existingArticle.pdfMeta : null);
     const banner = document.getElementById('pdf-attachment-banner');
@@ -1217,7 +1368,6 @@ function syncInputAreaPdfMode(existingArticle = null) {
     const chapterModeLabel = document.querySelector('.chapter-mode-option');
     const urlFetchBtn = document.getElementById('url-fetch-btn');
     const convertBtn = document.getElementById('convert-to-chapter-btn');
-    const pdfModeBox = document.querySelector('.pdf-import-mode-box');
 
     if (banner) banner.hidden = !pdfData;
     if (pdfData) {
@@ -1232,25 +1382,31 @@ function syncInputAreaPdfMode(existingArticle = null) {
         if (chapterModeLabel) chapterModeLabel.style.display = 'none';
         if (urlFetchBtn) urlFetchBtn.style.display = 'none';
         if (convertBtn) convertBtn.style.display = 'none';
-        if (pdfModeBox) pdfModeBox.style.display = existingArticle?.renderMode === 'pdf' && !pendingPdfImport ? 'none' : '';
+        if (existingArticle?.renderMode === 'pdf' && !pendingPdfImport) {
+            renderDocumentImportModeBox(null);
+        }
     } else {
         if (clearBtn) clearBtn.hidden = true;
         if (bodySection) bodySection.hidden = false;
         if (chapterModeLabel) chapterModeLabel.style.display = '';
         if (urlFetchBtn) urlFetchBtn.style.display = '';
-        if (pdfModeBox) pdfModeBox.style.display = '';
         if (convertBtn) {
             convertBtn.style.display = (existingArticle && !hasStoredChapters(existingArticle)) ? 'inline-block' : 'none';
+        }
+        if (!pendingSelectedImportFile) {
+            renderDocumentImportModeBox(null);
         }
     }
 }
 
 function clearPendingPdfAttachment() {
     pendingPdfImport = null;
+    pendingSelectedImportFile = null;
     const fileInput = document.getElementById('file-input');
     if (fileInput) fileInput.value = '';
     setFileImportStatus('');
     setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
+    renderDocumentImportModeBox(null);
     const existingArticle = editingId ? libraryItems.find(i => i.id === editingId) : null;
     syncInputAreaPdfMode(existingArticle || null);
 }
@@ -1312,6 +1468,7 @@ async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
         name: String(titleValue || '').trim() || file.name.replace(/\.[^/.]+$/, '') || 'PDF',
         parentId: currentFolderId,
         renderMode: 'pdf',
+        sourceFormat: 'pdf',
         sourceType: 'pdf',
         sourceName: file.name,
         content: '',
@@ -1338,22 +1495,37 @@ async function importPdfAsViewerArticle(file, titleValue = '', urlValue = '') {
     return article;
 }
 
-async function handleFileUpload(event) {
-    const file = event.target.files[0];
+async function processSelectedImportFile(file, chosenMode, inputEl = null) {
     if (!file) return;
     const titleInput = document.getElementById('text-title');
     const bodyInput = document.getElementById('text-input');
-    const isPdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
-    const pdfMode = document.querySelector('input[name="pdf-import-mode"]:checked')?.value || 'viewer';
+    const ext = String(file.name || '').split('.').pop()?.toLowerCase() || '';
+    const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+    const isEpub = ext === 'epub';
+    const spec = getImportLayoutModeSpec(isPdf ? 'pdf' : (isEpub ? 'epub' : ext));
+    const effectiveMode = spec.supported && chosenMode ? chosenMode : spec.defaultMode;
+
+    if (isPdf) {
+        renderDocumentImportModeBox('pdf', effectiveMode);
+    } else if (isEpub) {
+        renderDocumentImportModeBox('epub', 'text');
+    } else {
+        renderDocumentImportModeBox(null);
+    }
 
     setFileUploadLabelText('読み込み中...');
     setFileImportStatus('');
 
-    if (isPdf && pdfMode === 'viewer' && window.SmartReaderPdfViewer) {
+    if (isPdf && effectiveMode === 'viewer' && window.SmartReaderPdfViewer) {
         try {
+            pendingImportedDocument = null;
+            if (bodyInput) {
+                bodyInput.value = '';
+                bodyInput.readOnly = false;
+            }
             await stagePdfForViewer(file);
             setFileUploadLabelText('PDFを選択済み（別のファイルに変更可）');
-            event.target.value = '';
+            if (inputEl) inputEl.value = '';
             return;
         } catch (err) {
             console.error(err);
@@ -1369,19 +1541,22 @@ async function handleFileUpload(event) {
         pendingPdfImport = null;
         const documentData = await SmartReaderImporters.parseImportedFile(file);
         pendingImportedDocument = documentData;
-        if (!titleInput.value) titleInput.value = documentData.title || file.name.replace(/\.[^/.]+$/, "");
-        bodyInput.value = getImportedDocumentText(documentData);
-        bodyInput.readOnly = true;
+        if (titleInput && !titleInput.value) titleInput.value = documentData.title || file.name.replace(/\.[^/.]+$/, "");
+        if (bodyInput) {
+            bodyInput.value = getImportedDocumentText(documentData);
+            bodyInput.readOnly = true;
+        }
+        const existingArticle = editingId ? libraryItems.find(i => i.id === editingId) : null;
+        syncInputAreaPdfMode(existingArticle || null);
         setFileUploadLabelText('読み込み完了');
         openImportReview(documentData);
     } catch (e) {
         if (isPdf && e?.code === 'PDF_NO_TEXT' && window.SmartReaderPdfViewer) {
             try {
-                const viewerRadio = document.querySelector('input[name="pdf-import-mode"][value="viewer"]');
-                if (viewerRadio) viewerRadio.checked = true;
-                await stagePdfForViewer(file, 'テキスト層のないPDFのため「PDFの見た目のまま読む」に切り替えました。「保存して読む」で保存できます。');
+                renderDocumentImportModeBox('pdf', 'viewer');
+                await stagePdfForViewer(file, 'テキスト層のないPDFのため「元のレイアウトのまま読む」に切り替えました。「保存して読む」で保存できます。');
                 setFileUploadLabelText('PDFを選択済み（別のファイルに変更可）');
-                event.target.value = '';
+                if (inputEl) inputEl.value = '';
                 return;
             } catch (_) {}
         }
@@ -1389,10 +1564,27 @@ async function handleFileUpload(event) {
         pendingImportedDocument = null;
         const message = e?.message || 'ファイルの読み込みに失敗しました。';
         alert(message);
-        bodyInput.readOnly = false;
+        if (bodyInput) bodyInput.readOnly = false;
         setFileUploadLabelText('EPUB / PDF / HTML / TXT ファイルを読み込む');
         setFileImportStatus(message, true);
     }
+}
+
+async function handleImportLayoutModeChange(mode) {
+    if (!pendingSelectedImportFile) return;
+    const ext = String(pendingSelectedImportFile.name || '').split('.').pop()?.toLowerCase() || '';
+    if (ext !== 'pdf' && pendingSelectedImportFile.type !== 'application/pdf') return;
+    await processSelectedImportFile(pendingSelectedImportFile, mode, null);
+}
+
+async function handleFileUpload(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    pendingSelectedImportFile = file;
+    const ext = String(file.name || '').split('.').pop()?.toLowerCase() || '';
+    const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+    const spec = getImportLayoutModeSpec(isPdf ? 'pdf' : (ext === 'epub' ? 'epub' : ext));
+    await processSelectedImportFile(file, spec.defaultMode, event.target);
 }
 
 function readText(file) { 
@@ -1704,6 +1896,7 @@ function showLibrary() {
     editingId = null; // 本棚に戻る際は編集IDをリセット
     pendingImportedDocument = null;
     pendingPdfImport = null;
+    pendingSelectedImportFile = null;
     importReviewState = null;
     resetImportReviewSearch();
     document.getElementById('library-section').style.display = 'block';
@@ -1934,6 +2127,7 @@ function showInputArea() {
     editingId = null;
     pendingImportedDocument = null;
     pendingPdfImport = null;
+    pendingSelectedImportFile = null;
     importReviewState = null;
     resetImportReviewSearch();
     closeBodyEditor(false);
@@ -1963,6 +2157,7 @@ function editCurrentArticle() {
     editingId = currentArticle.id; 
     pendingImportedDocument = null;
     pendingPdfImport = null;
+    pendingSelectedImportFile = null;
     hideAllSections(); 
     updateInputDestination(currentArticle.parentId ?? null);
     document.getElementById('input-title-label').innerText = currentArticle.renderMode === 'pdf' ? "PDF記事を編集" : "記事を編集";
@@ -2015,6 +2210,7 @@ async function saveNewArticle() {
             editingArticle.name = name;
             editingArticle.url = url;
             editingArticle.renderMode = 'pdf';
+            editingArticle.sourceFormat = 'pdf';
             editingArticle.sourceType = 'pdf';
             editingArticle.updatedAt = now;
             if (pendingPdfImport) {
@@ -2040,6 +2236,7 @@ async function saveNewArticle() {
                 name: pdfName,
                 parentId: currentFolderId,
                 renderMode: 'pdf',
+                sourceFormat: 'pdf',
                 sourceType: 'pdf',
                 sourceName: pendingPdfImport.fileName,
                 content: '',
@@ -2065,6 +2262,7 @@ async function saveNewArticle() {
         }
         pendingPdfImport = null;
         pendingImportedDocument = null;
+        if (typeof pendingSelectedImportFile !== 'undefined') pendingSelectedImportFile = null;
         await saveToDB();
         openArticle(editingId);
         return;
@@ -2087,6 +2285,8 @@ async function saveNewArticle() {
                 art.chapters = imported.chapters;
                 art.sourceType = imported.sourceType;
                 art.sourceName = imported.sourceName;
+                art.sourceFormat = imported.sourceType === 'epub' ? 'epub' : (imported.sourceType === 'pdf' ? 'pdf' : 'text');
+                art.renderMode = 'text';
             }
             if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, art.parentId, ['updatedAt'], now);
         }
@@ -2110,12 +2310,17 @@ async function saveNewArticle() {
             newArt.chapters = imported.chapters;
             newArt.sourceType = imported.sourceType;
             newArt.sourceName = imported.sourceName;
+            newArt.sourceFormat = imported.sourceType === 'epub' ? 'epub' : (imported.sourceType === 'pdf' ? 'pdf' : 'text');
+            newArt.renderMode = 'text';
+        } else {
+            newArt.sourceFormat = 'text';
         }
         libraryItems.push(newArt);
         editingId = newArt.id;
         if (typeof touchFolderAncestors === 'function') touchFolderAncestors(libraryItems, currentFolderId, ['updatedAt'], now);
     }
     pendingImportedDocument = null;
+    if (typeof pendingSelectedImportFile !== 'undefined') pendingSelectedImportFile = null;
     await saveToDB(); 
     openArticle(editingId);
 }
@@ -2703,6 +2908,7 @@ function openArticle(id, origin = null) {
 
     const isPdfArticle = currentArticle.renderMode === 'pdf';
     document.body.classList.toggle('pdf-reader-active', isPdfArticle);
+    syncRenderModeSwitchUi(currentArticle);
     const bilingualBtn = document.getElementById('bilingual-toggle-btn');
     if (bilingualBtn) bilingualBtn.style.display = isPdfArticle ? 'none' : '';
     window.SmartReaderBilingual?.toggle?.(false);
@@ -2712,7 +2918,18 @@ function openArticle(id, origin = null) {
     const statusBarEl = document.getElementById('reading-status-bar');
     if (isPdfArticle) {
         if (textDisplayEl) textDisplayEl.style.display = 'none';
-        if (searchBarEl) searchBarEl.style.display = 'none';
+        const hasPdfTextLayer = currentArticle?.pdfMeta?.hasTextLayer !== false;
+        if (searchBarEl) searchBarEl.style.display = hasPdfTextLayer ? '' : 'none';
+        const searchInputEl = document.getElementById('reader-search-input');
+        if (searchInputEl && readerSearchState.articleId !== currentArticle.id) {
+            searchInputEl.value = '';
+            readerSearchState.query = '';
+        }
+        readerSearchState.articleId = currentArticle.id;
+        readerSearchState.matches = [];
+        readerSearchState.results = [];
+        readerSearchState.currentIndex = -1;
+        updateSearchCount();
         if (statusBarEl) statusBarEl.style.display = 'none';
         const chNav = document.getElementById('chapter-navigation');
         if (chNav) chNav.style.display = 'none';
@@ -4892,6 +5109,21 @@ function clearReaderSearch({ blur = false } = {}) {
         }
         return;
     }
+    if (currentArticle?.renderMode === 'pdf') {
+        readerSearchState.query = '';
+        readerSearchState.currentIndex = -1;
+        readerSearchState.matches = [];
+        readerSearchState.results = [];
+        readerSearchState.articleId = currentArticle?.id || null;
+        const input = document.getElementById('reader-search-input');
+        if (input) input.value = '';
+        window.SmartReaderPdfViewer?.clearSearch?.();
+        if (input) {
+            if (blur) input.blur();
+            else input.focus();
+        }
+        return;
+    }
     const position = captureReadingPosition();
     readerSearchState.query = '';
     readerSearchState.currentIndex = -1;
@@ -5082,6 +5314,11 @@ function nextSearchResult() {
         document.getElementById('reader-search-input')?.focus({ preventScroll: true });
         return;
     }
+    if (currentArticle?.renderMode === 'pdf') {
+        void window.SmartReaderPdfViewer?.nextMatch?.();
+        document.getElementById('reader-search-input')?.focus({ preventScroll: true });
+        return;
+    }
     if ((isBookWideSearchActive() ? readerSearchState.results : readerSearchState.matches).length === 0) return;
     setActiveSearchResult(readerSearchState.currentIndex + 1);
     document.getElementById('reader-search-input')?.focus({ preventScroll: true });
@@ -5090,6 +5327,11 @@ function nextSearchResult() {
 function previousSearchResult() {
     if (window.SmartReaderBilingual?.isOpen?.()) {
         window.SmartReaderBilingual.prevMatch?.();
+        document.getElementById('reader-search-input')?.focus({ preventScroll: true });
+        return;
+    }
+    if (currentArticle?.renderMode === 'pdf') {
+        void window.SmartReaderPdfViewer?.prevMatch?.();
         document.getElementById('reader-search-input')?.focus({ preventScroll: true });
         return;
     }
@@ -5112,6 +5354,18 @@ function searchInText() {
         readerSearchState.caseSensitive = !!caseSensitive?.checked;
         readerSearchState.articleId = currentArticle?.id || null;
         window.SmartReaderBilingual.search?.(query, {
+            wholeWord: readerSearchState.wholeWord,
+            caseSensitive: readerSearchState.caseSensitive
+        });
+        return;
+    }
+    if (currentArticle?.renderMode === 'pdf') {
+        const query = input ? input.value.trim() : '';
+        readerSearchState.query = query;
+        readerSearchState.wholeWord = !!wholeWord?.checked;
+        readerSearchState.caseSensitive = !!caseSensitive?.checked;
+        readerSearchState.articleId = currentArticle?.id || null;
+        void window.SmartReaderPdfViewer?.searchText?.(query, {
             wholeWord: readerSearchState.wholeWord,
             caseSensitive: readerSearchState.caseSensitive
         });

@@ -33,6 +33,10 @@
         <div id="article-meta" style="display:none;">
             <a id="display-url" href="#" target="_blank" rel="noopener noreferrer" aria-label="元記事を開く" title="元記事を開く"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 3l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21l1.7-1.7"/></svg></a>
             <button id="reader-edit-article" onclick="editCurrentArticle()" class="small-edit-btn">編集</button>
+            <div id="reader-render-mode-switch" class="reader-render-mode-switch" role="group" aria-label="表示モード切替" hidden>
+                <button type="button" class="reader-render-mode-btn" data-render-mode-option="viewer" onclick="switchArticleRenderMode('viewer')" aria-pressed="false">レイアウト</button>
+                <button type="button" class="reader-render-mode-btn" data-render-mode-option="text" onclick="switchArticleRenderMode('text')" aria-pressed="false">テキスト</button>
+            </div>
             <button type="button" id="bilingual-toggle-btn" onclick="window.SmartReaderBilingual?.toggle?.()" class="small-edit-btn">対訳</button>
             <button type="button" id="reader-fullscreen-toggle-btn" onclick="window.SmartReaderLayout?.toggleReaderFullscreen?.()" class="small-edit-btn">全画面</button>
             <button type="button" id="reader-save-discover" onclick="saveCurrentDiscoverToLibrary()" class="small-edit-btn" style="display:none;">Libraryに保存</button>
@@ -266,22 +270,24 @@
                     <input type="file" id="file-input" accept=".epub,.pdf,.html,.htm,.txt" onchange="handleFileUpload(event)">
                 </label>
             </div>
-            <div class="pdf-import-mode-box">
-                <div class="pdf-import-mode-title">PDFを選んだときの開き方</div>
+            <p id="file-import-mode-hint" class="file-import-mode-hint">※ PDF・EPUBはファイル選択後に表示形式を選べます</p>
+            <div id="document-import-mode-box" class="pdf-import-mode-box" hidden>
+                <div id="document-import-mode-title" class="pdf-import-mode-title">表示形式を選択</div>
                 <label class="pdf-import-mode-option">
-                    <input type="radio" name="pdf-import-mode" value="viewer" checked>
+                    <input type="radio" name="pdf-import-mode" value="viewer" checked onchange="handleImportLayoutModeChange(this.value)">
                     <span>
-                        <strong>PDFの見た目のまま読む</strong>
-                        <small>図表・レイアウト・スキャンPDFをそのまま表示します</small>
+                        <strong id="import-mode-viewer-label">元のレイアウトのまま読む</strong>
+                        <small id="import-mode-viewer-desc">図表・段組みをそのまま表示（テキスト層があれば選択・検索可）</small>
                     </span>
                 </label>
                 <label class="pdf-import-mode-option">
-                    <input type="radio" name="pdf-import-mode" value="text">
+                    <input type="radio" name="pdf-import-mode" value="text" onchange="handleImportLayoutModeChange(this.value)">
                     <span>
-                        <strong>文字だけ取り出して記事にする</strong>
-                        <small>文字サイズ変更・単語ハイライト・対訳表示が使えます</small>
+                        <strong id="import-mode-text-label">文字だけ取り出して記事にする</strong>
+                        <small id="import-mode-text-desc">文字サイズ変更・対訳・音声読み上げが使えます</small>
                     </span>
                 </label>
+                <p id="document-import-mode-note" class="document-import-mode-note" hidden></p>
             </div>
             <div id="file-import-message" class="file-import-message" role="status" aria-live="polite"></div>
             <div id="pdf-attachment-banner" class="pdf-attachment-banner" hidden>

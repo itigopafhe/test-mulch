@@ -135,11 +135,91 @@
         toolMode: 'select', // 'select' | 'draw-modal' | 'draw-pending'
         flashTarget: null,
         renderToken: 0,
-        isFullscreen: false
+        isFullscreen: false,
+        pageTextCache: new Map(),
+        searchState: {
+            query: '',
+            options: { wholeWord: false, caseSensitive: false },
+            matches: [],
+            currentIndex: -1
+        }
     };
 
     function getContainer() {
         return typeof document !== 'undefined' ? document.getElementById('pdf-reader-container') : null;
+    }
+
+    function normalizePdfSelectedText(rawText) {
+        let text = String(rawText || '');
+        if (!text) return '';
+        text = text.replace(/([A-Za-z\u00C0-\u024F])-\s*[\r\n]+\s*([A-Za-z\u00C0-\u024F])/g, '$1$2');
+        text = text.replace(/([\u3000-\u303F\u3040-\u30FF\u4E00-\u9FFF\uFF00-\uFFEF])\s*[\r\n]+\s*([\u3000-\u303F\u3040-\u30FF\u4E00-\u9FFF\uFF00-\uFFEF])/g, '$1$2');
+        text = text.replace(/\r?\n+/g, ' ');
+        text = text.replace(/[ \t\f\v]+/g, ' ');
+        return text.trim();
+    }
+
+    function isWordCharFallback(char) {
+        return !!char && /[\p{L}\p{M}\p{N}]/u.test(char);
+    }
+
+    function matchesWholeWord(text, index, length) {
+        if (typeof globalThis !== 'undefined' && typeof globalThis.SmartReaderLanguageProfile?.wholeWord === 'function') {
+            return globalThis.SmartReaderLanguageProfile.wholeWord(text, index, length);
+        }
+        const before = index > 0 ? text[index - 1] : '';
+        const after = index + length < text.length ? text[index + length] : '';
+        return !isWordCharFallback(before) && !isWordCharFallback(after);
+    }
+
+    function findMatchesInText(text, query, options = {}) {
+        const source = String(text || '');
+        const rawNeedle = String(query || '').trim();
+        if (!source || !rawNeedle) return [];
+        const caseSensitive = !!options.caseSensitive;
+        const wholeWord = !!options.wholeWord;
+        const haystack = caseSensitive ? source : source.toLocaleLowerCase();
+        const needle = caseSensitive ? rawNeedle : rawNeedle.toLocaleLowerCase();
+        const matches = [];
+        let start = 0;
+        while (start < haystack.length) {
+            const index = haystack.indexOf(needle, start);
+            if (index === -1) break;
+            if (!wholeWord || matchesWholeWord(source, index, needle.length)) {
+                matches.push({
+                    index,
+                    length: needle.length,
+                    text: source.slice(index, index + needle.length)
+                });
+            }
+            start = index + Math.max(needle.length, 1);
+        }
+        return matches;
+    }
+
+    function buildPageTextIndex(items) {
+        const list = Array.isArray(items) ? items : [];
+        let fullText = '';
+        const spans = [];
+        let prevEndedWithSpace = true;
+        list.forEach(item => {
+            const str = typeof item === 'string' ? item : String(item?.str || '');
+            if (!str) return;
+            const startsWithSpace = /^\s/.test(str);
+            if (fullText.length > 0 && !prevEndedWithSpace && !startsWithSpace) {
+                fullText += ' ';
+            }
+            const start = fullText.length;
+            fullText += str;
+            const end = fullText.length;
+            spans.push({ start, end, str });
+            prevEndedWithSpace = /\s$/.test(str) || !!item?.hasEOL;
+            if (item?.hasEOL && !/\s$/.test(fullText)) {
+                fullText += ' ';
+                prevEndedWithSpace = true;
+            }
+        });
+        return { fullText, spans };
     }
 
     function getAssetsStore() {
@@ -147,7 +227,7 @@
     }
 
     function updateSelectionCaptureForPdf(pageNumber, text, rects) {
-        const clean = String(text || '').trim();
+        const clean = normalizePdfSelectedText(text);
         const anchor = createPdfAnchor({
             kind: 'pdf-text',
             page: pageNumber,
@@ -306,6 +386,13 @@
             toolGroup.appendChild(btn);
         });
         row2.appendChild(toolGroup);
+        if (state.article?.pdfMeta?.hasTextLayer === false) {
+            const imageBadge = document.createElement('span');
+            imageBadge.className = 'pdf-image-badge';
+            imageBadge.textContent = '画像PDF';
+            imageBadge.title = 'テキスト層がない画像PDFのため、テキスト選択・検索は利用できません';
+            row2.appendChild(imageBadge);
+        }
 
         bar.append(row1, row2);
         container.appendChild(bar);
@@ -424,17 +511,66 @@
         pageSlot.addEventListener('pointerup', e => { void finishDraw(e, false); });
         pageSlot.addEventListener('pointercancel', e => { void finishDraw(e, true); });
 
-        // Text layer selection capture
-        pageSlot.addEventListener('pointerup', () => {
-            if (state.toolMode !== 'select') return;
-            const selection = globalThis.getSelection?.();
-            const text = selection ? selection.toString().trim() : '';
-            if (!text || !selection?.rangeCount) return;
-            const range = selection.getRangeAt(0);
-            if (!pageSlot.contains(range.commonAncestorContainer)) return;
-            const rects = mergeTextRects(range.getClientRects(), pageSlot.getBoundingClientRect());
-            updateSelectionCaptureForPdf(pageNumber, text, rects);
+        // Stabilized text layer selection capture across desktop & mobile
+        pageSlot.addEventListener('mouseup', () => {
+            captureTextLayerSelection(pageSlot);
         });
+        pageSlot.addEventListener('touchend', () => {
+            if (typeof setTimeout === 'function') {
+                setTimeout(() => captureTextLayerSelection(pageSlot), 0);
+            } else {
+                captureTextLayerSelection(pageSlot);
+            }
+        }, { passive: true });
+    }
+
+    function captureTextLayerSelection(preferredPageSlot = null) {
+        if (state.toolMode !== 'select') return null;
+        const container = getContainer();
+        if (!container || container.hidden) return null;
+        const selection = globalThis.getSelection?.();
+        if (!selection || !selection.rangeCount || selection.isCollapsed) return null;
+        const range = selection.getRangeAt(0);
+        const common = range.commonAncestorContainer;
+        const commonEl = common?.nodeType === 1 ? common : common?.parentElement;
+        const textLayer = commonEl?.closest?.('.pdf-text-layer');
+        const pageSlot = preferredPageSlot || textLayer?.closest?.('.pdf-page-slot') || commonEl?.closest?.('.pdf-page-slot');
+        if (!pageSlot || !container.contains(pageSlot)) return null;
+        if (!pageSlot.contains(range.commonAncestorContainer)) return null;
+        const text = normalizePdfSelectedText(selection.toString());
+        if (!text) return null;
+        const pageNumber = Number.parseInt(pageSlot.dataset?.pageNumber, 10) || state.currentPage;
+        const clientRects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
+        const slotRect = typeof pageSlot.getBoundingClientRect === 'function' ? pageSlot.getBoundingClientRect() : null;
+        const rects = slotRect ? mergeTextRects(clientRects, slotRect) : [];
+        return updateSelectionCaptureForPdf(pageNumber, text, rects);
+    }
+
+    let selectionChangeTimer = null;
+    let selectionChangeBound = false;
+
+    function handlePdfSelectionChange() {
+        if (state.toolMode !== 'select' || !state.pdfDoc) return;
+        if (typeof setTimeout !== 'function') return;
+        clearTimeout(selectionChangeTimer);
+        selectionChangeTimer = setTimeout(() => {
+            selectionChangeTimer = null;
+            captureTextLayerSelection();
+        }, 120);
+    }
+
+    function bindSelectionCapture() {
+        if (selectionChangeBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+        document.addEventListener('selectionchange', handlePdfSelectionChange);
+        selectionChangeBound = true;
+    }
+
+    function unbindSelectionCapture() {
+        clearTimeout(selectionChangeTimer);
+        selectionChangeTimer = null;
+        if (!selectionChangeBound || typeof document === 'undefined' || typeof document.removeEventListener !== 'function') return;
+        document.removeEventListener('selectionchange', handlePdfSelectionChange);
+        selectionChangeBound = false;
     }
 
     async function renderSinglePdfPage(stageEl, pageNumber, token) {
@@ -453,6 +589,7 @@
         const pageSlot = document.createElement('div');
         pageSlot.className = 'pdf-page-slot';
         pageSlot.dataset.pageNumber = String(pageNumber);
+        pageSlot.dataset.toolMode = state.toolMode === 'select' ? 'select' : 'draw';
         pageSlot.style.width = `${Math.floor(viewport.width)}px`;
         pageSlot.style.height = `${Math.floor(viewport.height)}px`;
 
@@ -482,6 +619,9 @@
 
         try {
             const textContent = await page.getTextContent();
+            if (!state.pageTextCache.has(pageNumber)) {
+                state.pageTextCache.set(pageNumber, buildPageTextIndex(textContent?.items));
+            }
             if (typeof pdfjsLib.renderTextLayer === 'function') {
                 const task = pdfjsLib.renderTextLayer({
                     textContentSource: textContent,
@@ -494,6 +634,7 @@
         } catch (_) {}
 
         renderAnnotationOverlay(overlayLayer, pageNumber);
+        applySearchHighlightsToPage(pageSlot, pageNumber);
         attachOverlayInteraction(pageSlot, overlayLayer, pageNumber);
     }
 
@@ -641,12 +782,207 @@
         }, 180);
     }
 
+    let searchToken = 0;
+
+    function updateSearchCountUi() {
+        if (typeof document === 'undefined') return;
+        const total = state.searchState.matches.length;
+        const current = total > 0 && state.searchState.currentIndex >= 0
+            ? state.searchState.currentIndex + 1
+            : 0;
+        const countEl = document.getElementById('search-count');
+        if (countEl) countEl.innerText = `${current} / ${total}`;
+        const prevBtn = document.getElementById('search-prev-btn');
+        const nextBtn = document.getElementById('search-next-btn');
+        if (prevBtn) prevBtn.disabled = total === 0;
+        if (nextBtn) nextBtn.disabled = total === 0;
+    }
+
+    function applySearchHighlightsToPage(pageSlot, pageNumber) {
+        if (!pageSlot) return;
+        const textLayer = pageSlot.querySelector('.pdf-text-layer');
+        if (!textLayer) return;
+        const spans = Array.from(textLayer.querySelectorAll('span'));
+        spans.forEach(span => {
+            span.classList.remove('pdf-search-highlight', 'is-current');
+        });
+        const { query, options, matches, currentIndex } = state.searchState;
+        if (!query || !matches.length || !spans.length) return;
+
+        const pageMatches = matches.filter(m => m.pageNumber === pageNumber);
+        if (!pageMatches.length) return;
+
+        const activeMatch = currentIndex >= 0 ? matches[currentIndex] : null;
+        const renderedIndex = buildPageTextIndex(spans.map(s => ({ str: s.textContent || '' })));
+        const renderedHits = findMatchesInText(renderedIndex.fullText, query, options);
+
+        renderedHits.forEach((hit, idx) => {
+            const hitStart = hit.index;
+            const hitEnd = hit.index + hit.length;
+            const logicalMatch = pageMatches[idx];
+            const isCurrent = !!activeMatch
+                && activeMatch.pageNumber === pageNumber
+                && (logicalMatch
+                    ? activeMatch.matchIndexInPage === logicalMatch.matchIndexInPage
+                    : activeMatch.matchIndexInPage === idx);
+            renderedIndex.spans.forEach((spanInfo, spanIdx) => {
+                if (spanInfo.end > hitStart && spanInfo.start < hitEnd) {
+                    const spanEl = spans[spanIdx];
+                    if (!spanEl) return;
+                    spanEl.classList.add('pdf-search-highlight');
+                    if (isCurrent) spanEl.classList.add('is-current');
+                }
+            });
+        });
+    }
+
+    function applySearchHighlights() {
+        const container = getContainer();
+        if (!container) return;
+        container.querySelectorAll('.pdf-page-slot').forEach(slot => {
+            const pageNumber = Number.parseInt(slot.dataset?.pageNumber, 10);
+            if (Number.isFinite(pageNumber)) applySearchHighlightsToPage(slot, pageNumber);
+        });
+    }
+
+    async function ensurePageTextIndexed(pageNumber) {
+        if (state.pageTextCache.has(pageNumber)) return state.pageTextCache.get(pageNumber);
+        if (!state.pdfDoc || typeof state.pdfDoc.getPage !== 'function') return { fullText: '', spans: [] };
+        try {
+            const page = await state.pdfDoc.getPage(pageNumber);
+            const tc = await page.getTextContent();
+            const indexed = buildPageTextIndex(tc?.items);
+            state.pageTextCache.set(pageNumber, indexed);
+            return indexed;
+        } catch (_) {
+            const empty = { fullText: '', spans: [] };
+            state.pageTextCache.set(pageNumber, empty);
+            return empty;
+        }
+    }
+
+    async function activateSearchMatch(index, shouldScroll = true) {
+        const matches = state.searchState.matches;
+        if (!matches.length) {
+            state.searchState.currentIndex = -1;
+            applySearchHighlights();
+            updateSearchCountUi();
+            return null;
+        }
+        const normalizedIndex = ((index % matches.length) + matches.length) % matches.length;
+        state.searchState.currentIndex = normalizedIndex;
+        const target = matches[normalizedIndex];
+        if (target.pageNumber !== state.currentPage) {
+            await goToPage(target.pageNumber);
+        } else {
+            applySearchHighlights();
+        }
+        updateSearchCountUi();
+        if (shouldScroll) {
+            const currentHighlight = getContainer()?.querySelector('.pdf-search-highlight.is-current');
+            currentHighlight?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        }
+        return target;
+    }
+
+    async function searchText(query, options = {}) {
+        const token = ++searchToken;
+        const cleanQuery = String(query || '').trim();
+        const opts = {
+            wholeWord: !!options.wholeWord,
+            caseSensitive: !!options.caseSensitive
+        };
+        if (!cleanQuery || !state.pdfDoc || state.article?.pdfMeta?.hasTextLayer === false) {
+            state.searchState = { query: cleanQuery, options: opts, matches: [], currentIndex: -1 };
+            applySearchHighlights();
+            updateSearchCountUi();
+            return { query: cleanQuery, matches: [], currentIndex: -1, total: 0 };
+        }
+
+        const collected = [];
+        const totalPages = Math.max(0, state.numPages || state.pdfDoc.numPages || 0);
+        for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
+            const pageIndex = await ensurePageTextIndexed(pageNumber);
+            if (token !== searchToken) return null;
+            const hits = findMatchesInText(pageIndex.fullText, cleanQuery, opts);
+            hits.forEach((hit, matchIndexInPage) => {
+                collected.push({
+                    pageNumber,
+                    matchIndexInPage,
+                    text: hit.text,
+                    start: hit.index,
+                    end: hit.index + hit.length
+                });
+            });
+        }
+        if (token !== searchToken) return null;
+
+        state.searchState = {
+            query: cleanQuery,
+            options: opts,
+            matches: collected,
+            currentIndex: collected.length ? 0 : -1
+        };
+
+        if (collected.length > 0) {
+            await activateSearchMatch(0, true);
+        } else {
+            applySearchHighlights();
+            updateSearchCountUi();
+        }
+        return {
+            query: cleanQuery,
+            matches: state.searchState.matches.slice(),
+            currentIndex: state.searchState.currentIndex,
+            total: state.searchState.matches.length
+        };
+    }
+
+    async function nextMatch() {
+        const total = state.searchState.matches.length;
+        if (!total) return null;
+        const nextIdx = state.searchState.currentIndex < 0
+            ? 0
+            : (state.searchState.currentIndex + 1) % total;
+        return await activateSearchMatch(nextIdx, true);
+    }
+
+    async function prevMatch() {
+        const total = state.searchState.matches.length;
+        if (!total) return null;
+        const prevIdx = state.searchState.currentIndex <= 0
+            ? total - 1
+            : state.searchState.currentIndex - 1;
+        return await activateSearchMatch(prevIdx, true);
+    }
+
+    function clearSearch() {
+        searchToken += 1;
+        state.searchState = {
+            query: '',
+            options: { wholeWord: false, caseSensitive: false },
+            matches: [],
+            currentIndex: -1
+        };
+        applySearchHighlights();
+        updateSearchCountUi();
+    }
+
     async function open(article) {
         state.article = article;
+        state.pageTextCache.clear();
+        searchToken += 1;
+        state.searchState = {
+            query: '',
+            options: { wholeWord: false, caseSensitive: false },
+            matches: [],
+            currentIndex: -1
+        };
         const container = getContainer();
         if (!container) return;
         container.hidden = false;
         container.style.display = 'flex';
+        bindSelectionCapture();
         if (!resizeBound && typeof globalThis.addEventListener === 'function') {
             globalThis.addEventListener('resize', handleViewportResize);
             resizeBound = true;
@@ -670,6 +1006,15 @@
     function close() {
         clearTimeout(resizeTimer);
         resizeTimer = null;
+        unbindSelectionCapture();
+        searchToken += 1;
+        state.pageTextCache.clear();
+        state.searchState = {
+            query: '',
+            options: { wholeWord: false, caseSensitive: false },
+            matches: [],
+            currentIndex: -1
+        };
         if (resizeBound && typeof globalThis.removeEventListener === 'function') {
             globalThis.removeEventListener('resize', handleViewportResize);
             resizeBound = false;
@@ -717,6 +1062,10 @@
         state.toolMode = ['draw-modal', 'draw-pending'].includes(mode) ? mode : 'select';
         const container = getContainer();
         if (!container) return;
+        const slotMode = state.toolMode === 'select' ? 'select' : 'draw';
+        container.querySelectorAll('.pdf-page-slot').forEach(slot => {
+            slot.dataset.toolMode = slotMode;
+        });
         container.querySelectorAll('.pdf-annotation-layer').forEach(layer => {
             layer.classList.toggle('is-draw-active', state.toolMode !== 'select');
         });
@@ -773,6 +1122,19 @@
         setToolMode,
         toggleFullscreen,
         jumpToAnchor,
+        normalizePdfSelectedText,
+        buildPageTextIndex,
+        findMatchesInText,
+        updateSelectionCaptureForPdf,
+        searchText,
+        nextMatch,
+        prevMatch,
+        clearSearch,
+        applySearchHighlights,
+        getSearchState: () => ({
+            ...state.searchState,
+            matches: state.searchState.matches.slice()
+        }),
         getState: () => ({ ...state })
     });
 });
