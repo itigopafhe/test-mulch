@@ -630,25 +630,6 @@ body.learning-ui #library-section .library-sort-dir-btn svg {
 body.learning-ui #library-section .library-sort-dir-btn.is-asc svg {
     transform: rotate(180deg);
 }
-body.learning-ui #library-section .library-view-toggle-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: #6e5c4c;
-    cursor: pointer;
-}
-body.learning-ui #library-section .library-view-toggle-btn:hover {
-    background: #efe7dd;
-    border-color: #e4d8ca;
-}
 
 body.learning-ui #library-section .library-sort-popover {
     position: absolute;

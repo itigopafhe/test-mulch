@@ -577,3 +577,18 @@
     padding: 4px 8px;
     border-radius: 8px;
 }
+
+#library-section .library-sort-trigger-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #6e5c4c;
+}
+
+#library-section .library-sort-popover {
+    min-width: 218px;
+}
+
+#library-section .library-popover-item {
+    white-space: nowrap;
+}

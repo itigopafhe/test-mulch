@@ -39,11 +39,14 @@ test('Library uses 記事追加 label, slim sort bar/popover, and scoped mobile 
   assert.match(librarySection, /id="library-add-menu"/);
 });
 
-function loadLibrarySortHelpers() {
+function loadLibrarySortHelpers(localStorageMock = null) {
   const start = app.indexOf("const LIBRARY_VIEW_STORAGE_KEY = 'smart_reader_library_view_v1';");
   const end = app.indexOf('window.SmartReaderLibrarySort = Object.freeze', start);
   assert.ok(start >= 0 && end > start, 'Library sort block exists in app.js');
-  const ctx = vm.createContext({ window: {}, Intl });
+  const ctx = vm.createContext({
+    window: localStorageMock ? { localStorage: localStorageMock } : {},
+    Intl
+  });
   vm.runInContext(app.slice(start, end), ctx);
   return ctx;
 }
@@ -110,4 +113,56 @@ test('Library list view collapses card actions behind a right-edge ... menu trig
   assert.match(readerLayout, /#library-list\.is-list-view \.item-card\s*\{[^}]*overflow:\s*visible\s*!important;/);
   assert.match(readerLayout, /#library-list\.is-list-view \.card-actions\s*\{\s*display:\s*none\s*!important;/);
   assert.match(readerLayout, /#library-list\.is-list-view \.item-card\.is-menu-open \.card-actions\s*\{/);
+});
+
+test('Library sort menu consolidates view toggle and supports foldersFirst persistence and mixed sorting', () => {
+  const librarySection = index.slice(index.indexOf('<div id="library-section">'), index.indexOf('<div id="discover-section"'));
+  assert.doesNotMatch(librarySection, /id="library-view-toggle-btn"/);
+  assert.match(librarySection, /id="library-view-mode-icon"/);
+  assert.match(librarySection, /id="library-folders-first-toggle"[^>]*role="menuitemcheckbox"[^>]*aria-checked="true"/);
+
+  // Legacy saved state without foldersFirst defaults to true; explicit false is preserved
+  const store = new Map([
+    ['smart_reader_library_view_v1', JSON.stringify({ sortBy: 'updated', sortDir: 'asc', viewMode: 'list' })]
+  ]);
+  const mockStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value))
+  };
+  const legacyHelpers = loadLibrarySortHelpers(mockStorage);
+  assert.deepEqual({ ...legacyHelpers.loadLibraryViewState() }, {
+    sortBy: 'updated',
+    sortDir: 'asc',
+    viewMode: 'list',
+    foldersFirst: true
+  });
+
+  store.set('smart_reader_library_view_v1', JSON.stringify({ sortBy: 'name', sortDir: 'asc', viewMode: 'grid', foldersFirst: false }));
+  const disabledHelpers = loadLibrarySortHelpers(mockStorage);
+  assert.equal(disabledHelpers.loadLibraryViewState().foldersFirst, false);
+
+  // Mixed sorting when foldersFirst is false across viewed, updated, created, and name
+  const items = [
+    { id: 1700000000100, type: 'article', name: '第10章', updatedAt: 200, lastOpenedAt: 400 },
+    { id: 1700000000300, type: 'article', name: '第2章', updatedAt: 500, lastOpenedAt: 0 },
+    { id: 1700000000200, type: 'folder', name: 'B Folder', updatedAt: 300, lastOpenedAt: 50 },
+    { id: 1700000000400, type: 'folder', name: 'A Folder', updatedAt: 100, lastOpenedAt: 900 }
+  ];
+
+  assert.deepEqual(
+    Array.from(disabledHelpers.sortLibraryItems(items, { sortBy: 'viewed', sortDir: 'desc', foldersFirst: false }), i => i.name),
+    ['A Folder', '第10章', 'B Folder', '第2章']
+  );
+  assert.deepEqual(
+    Array.from(disabledHelpers.sortLibraryItems(items, { sortBy: 'updated', sortDir: 'desc', foldersFirst: false }), i => i.name),
+    ['第2章', 'B Folder', '第10章', 'A Folder']
+  );
+  assert.deepEqual(
+    Array.from(disabledHelpers.sortLibraryItems(items, { sortBy: 'created', sortDir: 'desc', foldersFirst: false }), i => i.name),
+    ['A Folder', '第2章', 'B Folder', '第10章']
+  );
+  assert.deepEqual(
+    Array.from(disabledHelpers.sortLibraryItems(items, { sortBy: 'name', sortDir: 'asc', foldersFirst: false }), i => i.name),
+    ['A Folder', 'B Folder', '第2章', '第10章']
+  );
 });

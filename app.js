@@ -1422,7 +1422,7 @@ const LIBRARY_LIST_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width
 const libraryNameCollator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
 
 function loadLibraryViewState() {
-    const fallback = { sortBy: 'viewed', sortDir: 'desc', viewMode: 'grid' };
+    const fallback = { sortBy: 'viewed', sortDir: 'desc', viewMode: 'grid', foldersFirst: true };
     try {
         const raw = window.localStorage?.getItem(LIBRARY_VIEW_STORAGE_KEY);
         if (!raw) return fallback;
@@ -1430,7 +1430,8 @@ function loadLibraryViewState() {
         return {
             sortBy: LIBRARY_SORT_LABELS[parsed?.sortBy] ? parsed.sortBy : 'viewed',
             sortDir: parsed?.sortDir === 'asc' ? 'asc' : 'desc',
-            viewMode: parsed?.viewMode === 'list' ? 'list' : 'grid'
+            viewMode: parsed?.viewMode === 'list' ? 'list' : 'grid',
+            foldersFirst: parsed?.foldersFirst !== false
         };
     } catch (_) {
         return fallback;
@@ -1476,7 +1477,8 @@ function sortLibraryItems(items, state = libraryViewState) {
     return list.sort((a, b) => {
         const aFolder = a?.type === 'folder';
         const bFolder = b?.type === 'folder';
-        if (aFolder !== bFolder) return aFolder ? -1 : 1;
+        const foldersFirst = state?.foldersFirst !== false;
+        if (foldersFirst && aFolder !== bFolder) return aFolder ? -1 : 1;
 
         if (sortBy === 'name') {
             return libraryNameCollator.compare(String(a?.name || ''), String(b?.name || '')) * dir;
@@ -1573,6 +1575,12 @@ function attachLibraryRowMenu(card) {
 }
 
 function syncLibraryViewBar() {
+    const isList = libraryViewState.viewMode === 'list';
+    const modeIcon = document.getElementById('library-view-mode-icon');
+    if (modeIcon) {
+        modeIcon.innerHTML = isList ? LIBRARY_LIST_ICON_SVG : LIBRARY_GRID_ICON_SVG;
+    }
+
     const label = document.getElementById('library-sort-label');
     if (label) label.textContent = LIBRARY_SORT_LABELS[libraryViewState.sortBy] || '閲覧順';
 
@@ -1601,15 +1609,17 @@ function syncLibraryViewBar() {
         if (dirEl) dirEl.textContent = active ? (libraryViewState.sortDir === 'asc' ? '⌃' : '⌄') : '';
     });
 
-    const toggleBtn = document.getElementById('library-view-toggle-btn');
-    if (toggleBtn) {
-        const isList = libraryViewState.viewMode === 'list';
-        toggleBtn.innerHTML = isList ? LIBRARY_GRID_ICON_SVG : LIBRARY_LIST_ICON_SVG;
-        toggleBtn.setAttribute('aria-label', isList ? 'グリッド表示に切り替え' : 'リスト表示に切り替え');
+    const foldersFirstBtn = document.getElementById('library-folders-first-toggle');
+    if (foldersFirstBtn) {
+        const active = libraryViewState.foldersFirst !== false;
+        foldersFirstBtn.classList.toggle('is-active', active);
+        foldersFirstBtn.setAttribute('aria-checked', String(active));
+        const check = foldersFirstBtn.querySelector('.library-popover-check');
+        if (check) check.textContent = active ? '✓' : '';
     }
 
     const listEl = document.getElementById('library-list');
-    if (listEl) listEl.classList.toggle('is-list-view', libraryViewState.viewMode === 'list');
+    if (listEl) listEl.classList.toggle('is-list-view', isList);
 }
 
 function toggleLibrarySortPopover(event) {
@@ -1666,8 +1676,11 @@ function setLibraryViewMode(mode) {
     syncLibraryViewBar();
 }
 
-function toggleLibraryViewMode() {
-    setLibraryViewMode(libraryViewState.viewMode === 'list' ? 'grid' : 'list');
+function toggleLibraryFoldersFirst(event) {
+    event?.stopPropagation?.();
+    libraryViewState.foldersFirst = libraryViewState.foldersFirst === false;
+    persistLibraryViewState();
+    showLibrary();
 }
 
 if (typeof document !== 'undefined') {
