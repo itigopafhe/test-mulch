@@ -530,7 +530,7 @@ function createMockPdfDomEnv(pagesItems, hasTextLayer = true) {
 
 test('pdf-viewer cross-page search highlights spans, switches pages via next/prev, caches page text, and marks scanned PDFs', async () => {
     const env = createMockPdfDomEnv([
-        ['First page with', 'target phrase'],
+        ['', 'First page with', 'target phrase'],
         ['Second page also has', 'Target again']
     ]);
     try {
@@ -553,6 +553,7 @@ test('pdf-viewer cross-page search highlights spans, switches pages via next/pre
         const p1Highlights = env.container.querySelectorAll('.pdf-search-highlight');
         assert.equal(p1Highlights.length, 1);
         assert.equal(p1Highlights[0].classList.contains('is-current'), true);
+        assert.equal(p1Highlights[0].textContent, 'target phrase');
 
         // Moving to next match jumps from page 1 to page 2
         await pdfViewer.nextMatch();

@@ -202,7 +202,7 @@
         let fullText = '';
         const spans = [];
         let prevEndedWithSpace = true;
-        list.forEach(item => {
+        list.forEach((item, itemIndex) => {
             const str = typeof item === 'string' ? item : String(item?.str || '');
             if (!str) return;
             const startsWithSpace = /^\s/.test(str);
@@ -212,7 +212,7 @@
             const start = fullText.length;
             fullText += str;
             const end = fullText.length;
-            spans.push({ start, end, str });
+            spans.push({ start, end, str, itemIndex });
             prevEndedWithSpace = /\s$/.test(str) || !!item?.hasEOL;
             if (item?.hasEOL && !/\s$/.test(fullText)) {
                 fullText += ' ';
@@ -825,9 +825,9 @@
                 && (logicalMatch
                     ? activeMatch.matchIndexInPage === logicalMatch.matchIndexInPage
                     : activeMatch.matchIndexInPage === idx);
-            renderedIndex.spans.forEach((spanInfo, spanIdx) => {
+            renderedIndex.spans.forEach(spanInfo => {
                 if (spanInfo.end > hitStart && spanInfo.start < hitEnd) {
-                    const spanEl = spans[spanIdx];
+                    const spanEl = spans[spanInfo.itemIndex];
                     if (!spanEl) return;
                     spanEl.classList.add('pdf-search-highlight');
                     if (isCurrent) spanEl.classList.add('is-current');
