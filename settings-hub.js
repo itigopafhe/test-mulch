@@ -109,15 +109,41 @@
         return next;
     }
 
+    function createGearIconSvg() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '18');
+        svg.setAttribute('height', '18');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.9');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+
+        const circle = document.createElementNS(ns, 'circle');
+        circle.setAttribute('cx', '12');
+        circle.setAttribute('cy', '12');
+        circle.setAttribute('r', '3');
+
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z');
+
+        svg.append(circle, path);
+        return svg;
+    }
+
     function ensureButton() {
         if (document.getElementById(BUTTON_ID)) return;
-        const header = document.querySelector('.app-header');
-        if (!header) return;
-        const element = button('⚙', 'settings-hub-open-button', openSettings);
+        const container = document.querySelector('.app-header .header-right-actions') || document.querySelector('.app-header');
+        if (!container) return;
+        const element = button('', 'settings-hub-open-button', openSettings);
         element.id = BUTTON_ID;
         element.title = '設定';
         element.setAttribute('aria-label', 'Smart Readerの設定');
-        header.appendChild(element);
+        element.appendChild(createGearIconSvg());
+        container.appendChild(element);
     }
 
     function menuRow(label, valueText, handler) {
@@ -328,9 +354,64 @@
         block.appendChild(list);
         const createButton = button('＋ 新しい学習スペース', 'btn-sub', () => {
             closeSettings();
-            document.querySelector('.workspace-add-button')?.click();
+            if (typeof window.SmartReaderWorkspaceUI?.openCreateModal === 'function') {
+                window.SmartReaderWorkspaceUI.openCreateModal();
+            } else {
+                document.querySelector('.workspace-add-button')?.click();
+            }
         });
         block.appendChild(createButton);
+        return block;
+    }
+
+    function createWorkspaceTopCard() {
+        const block = document.createElement('section');
+        block.id = 'settings-hub-workspace-top';
+        block.className = 'settings-hub-section settings-hub-workspace-top';
+
+        const header = document.createElement('div');
+        header.className = 'settings-hub-workspace-top-header';
+        const heading = document.createElement('h3');
+        heading.textContent = '学習スペース';
+        const newButton = button('＋ 新規作成', 'btn-sub settings-hub-workspace-new-btn', () => {
+            closeSettings();
+            if (typeof window.SmartReaderWorkspaceUI?.openCreateModal === 'function') {
+                window.SmartReaderWorkspaceUI.openCreateModal();
+            } else {
+                document.querySelector('.workspace-add-button')?.click();
+            }
+        });
+        header.append(heading, newButton);
+        block.appendChild(header);
+
+        const list = document.createElement('div');
+        list.className = 'settings-hub-workspace-list';
+        const state = workspaceState();
+        const items = state?.workspaces || [];
+        items.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'settings-hub-workspace-row';
+            if (item.id === state?.activeWorkspaceId) row.classList.add('is-active');
+            const text = document.createElement('div');
+            const name = document.createElement('strong');
+            name.textContent = item.name || 'スペース';
+            const meta = document.createElement('span');
+            meta.textContent = workspaceKindLabel(item);
+            text.append(name, meta);
+            row.appendChild(text);
+            if (item.id === state?.activeWorkspaceId) {
+                const badge = document.createElement('span');
+                badge.className = 'settings-hub-active-badge';
+                badge.textContent = '使用中';
+                row.appendChild(badge);
+            } else {
+                const switchButton = button('切替', 'btn-sub settings-hub-workspace-switch-btn', () => void switchWorkspaceFromSettings(item, switchButton));
+                switchButton.setAttribute('aria-label', `「${item.name || 'スペース'}」に切り替える`);
+                row.appendChild(switchButton);
+            }
+            list.appendChild(row);
+        });
+        block.appendChild(list);
         return block;
     }
 
@@ -621,11 +702,12 @@
         const displayValue = `${currentReaderSetting('fontSize', 18)}px / 行間 ${currentReaderSetting('lineHeight', 1.8)}`;
 
         body.replaceChildren(
+            createWorkspaceTopCard(),
             createAccountCard(),
             menuGroup('学習と表示', [
                 menuRow('画面設定', displayValue, () => renderSubView('doc', '', createDisplaySection())),
                 menuRow('言語', explanationLabel, () => renderSubView('doc', '', createLanguageSection())),
-                menuRow('学習スペース', activeWorkspace?.name || '標準', () => renderSubView('workspaces', '学習スペース管理', createWorkspaceSection()))
+                menuRow('学習スペース管理', activeWorkspace?.name || '標準', () => renderSubView('workspaces', '学習スペース管理', createWorkspaceSection()))
             ]),
             menuGroup('データと連携', [
                 menuRow('バックアップ', '保存・復元', () => renderSubView('backup', 'バックアップとデータ', createBackupSection(), createStorageSummarySection())),
@@ -651,6 +733,16 @@
         overlay.hidden = false;
         document.body.classList.add('settings-hub-open');
         overlay.querySelector('.settings-hub-close-button')?.focus();
+    }
+
+    function openWorkspaces() {
+        openSettings();
+        const topCard = document.getElementById('settings-hub-workspace-top');
+        if (topCard) {
+            topCard.scrollIntoView?.({ block: 'start' });
+            topCard.classList.add('is-highlighted');
+            setTimeout(() => topCard.classList.remove('is-highlighted'), 900);
+        }
     }
 
     function openExtensionGuide() {
@@ -691,5 +783,5 @@
         applyTheme();
     }
 
-    window.SmartReaderSettingsHub = Object.freeze({ open: openSettings, close: closeSettings, openExtensionGuide, applyTheme });
+    window.SmartReaderSettingsHub = Object.freeze({ open: openSettings, openWorkspaces, close: closeSettings, openExtensionGuide, applyTheme });
 })();

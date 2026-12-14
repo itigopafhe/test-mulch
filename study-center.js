@@ -900,18 +900,20 @@
     }
 
     function updateNavBadge(model = reviewModel()) {
-        const button = document.getElementById(NAV_BUTTON_ID);
-        if (!button) return;
-        let badge = button.querySelector('.study-center-nav-badge');
         const count = model.urgent.length || model.dueNow.length;
-        if (!badge) {
-            badge = document.createElement('span');
-            badge.className = 'study-center-nav-badge';
-            button.appendChild(badge);
-        }
-        badge.textContent = String(count);
-        badge.hidden = count === 0;
-        badge.classList.toggle('urgent', model.urgent.length > 0);
+        const hosts = document.querySelectorAll('.study-center-entry-button, [data-study-badge-host], #' + NAV_BUTTON_ID);
+        hosts.forEach(host => {
+            const container = host.querySelector('.mobile-tabbar-icon') || host;
+            let badge = host.querySelector('.study-center-nav-badge');
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'study-center-nav-badge';
+                container.appendChild(badge);
+            }
+            badge.textContent = String(count);
+            badge.hidden = count === 0;
+            badge.classList.toggle('urgent', model.urgent.length > 0);
+        });
     }
 
     function hideStudySection() {
@@ -937,6 +939,7 @@
     function showStudyCenter() {
         try { if (typeof flushReadingPositionSave === 'function') flushReadingPositionSave(); } catch (_) {}
         if (typeof window.hideAllSections === 'function') window.hideAllSections();
+        window.SmartReaderMainNavigation?.setActiveTab?.('study');
         const sidePanel = document.getElementById('side-panel');
         sidePanel?.classList.remove('is-open');
         const add = document.getElementById('add-btn');

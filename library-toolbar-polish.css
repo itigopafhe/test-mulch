@@ -850,3 +850,96 @@ body.learning-ui #library-section .library-search-options {
 #library-section .library-popover-item {
     white-space: nowrap;
 }
+
+/* Slim 1-line Resume Bar, Sort Row Count, Full-Width On-Demand Search & Mobile Bottom Clearance */
+#library-section #recent-article {
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sr-radius-sm, 8px);
+    background: transparent;
+}
+
+#library-section #recent-article .learning-resume-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-sm, 8px);
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-text, #2f2923);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#library-section #recent-article .learning-resume-bar:hover,
+#library-section #recent-article .learning-resume-bar:active {
+    background: var(--sr-surface-hover, #f2ece3);
+    border-color: var(--sr-border-strong, #cfc3b4);
+}
+
+#library-section #recent-article .learning-resume-bar svg {
+    flex: 0 0 auto;
+    color: var(--sr-primary, #6f533c);
+}
+
+#library-section #recent-article .learning-resume-label {
+    flex: 0 0 auto;
+    color: var(--sr-primary, #6f533c);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+#library-section #recent-article .learning-resume-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sr-text, #2f2923);
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+#library-section #recent-article .learning-resume-chevron {
+    flex: 0 0 auto;
+    color: var(--sr-text-muted, #6e6256);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+#library-section .library-item-count {
+    flex: 0 0 auto;
+    color: var(--sr-text-muted, #6e6256);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#library-section #global-search-clear-btn[hidden] {
+    display: none !important;
+}
+
+body.learning-ui #library-section .library-search-wrap[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 767px) {
+    body.learning-ui #library-section {
+        padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+    }
+    body.learning-ui #discover-section .discover-inner,
+    body.learning-ui #vocabulary-section,
+    body.learning-ui #problems-section,
+    body.learning-ui #study-center-section .study-center-shell {
+        padding-bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+    }
+}

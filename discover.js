@@ -18,6 +18,7 @@ const summary=(items,empty='すべて')=>items.length?items.join(', '):empty;
 function showDiscover(){
  if(typeof flushReadingPositionSave==='function')flushReadingPositionSave();
  if(typeof hideAllSections==='function')hideAllSections();
+ window.SmartReaderMainNavigation?.setActiveTab?.('discover');
  section().style.display='block';state.article=null;render();
 }
 window.showDiscover=showDiscover;
