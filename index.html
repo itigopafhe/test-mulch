@@ -520,20 +520,63 @@
             <div id="text-display" onclick="handleReaderClick(event)" onkeydown="handleReaderKeydown(event)"></div>
             <div id="bilingual-reader-pane" class="bilingual-reader-pane" hidden></div>
             <div id="pdf-reader-container" class="pdf-reader-container" hidden style="display:none;"></div>
-            <div id="chinese-reader-options" hidden>
-                <div class="reader-display-options"><label><input id="chinese-reader-pinyin-visible" type="checkbox" checked onchange="setChinesePinyinVisibility(this.checked)"> 拼音を表示</label></div>
-                <label class="reader-sentence-audio-option" title="各文の再生ボタンを表示"><input id="reader-sentence-audio-visible" type="checkbox" onchange="setReaderSentenceAudioVisibility(this.checked)" aria-label="各文の再生ボタンを表示"> 🔊表示</label>
+            <div id="reader-selection-popover" class="reader-selection-popover" role="toolbar" aria-label="選択テキスト操作" hidden>
+                <button type="button" id="reader-selection-play-btn" class="reader-selection-action-btn reader-selection-action-play" onpointerdown="handleReaderSelectionPlayPointerDown(event)" onclick="playReaderFromSelection()" aria-label="ここから再生">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    <span>ここから再生</span>
+                </button>
+                <button type="button" id="reader-selection-add-btn" class="reader-selection-action-btn" onpointerdown="handleReaderSelectionActionPointerDown(event)" onclick="openUnifiedModal(); hideReaderSelectionPopover();" aria-label="単語・ノートに追加">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <span>追加</span>
+                </button>
+                <button type="button" id="reader-selection-mark-btn" class="reader-selection-action-btn" onpointerdown="handleReaderSelectionActionPointerDown(event)" onclick="quickAddPendingMarker(); hideReaderSelectionPopover();" aria-label="仮マーク">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                    <span>仮マーク</span>
+                </button>
+            </div>
+            <div id="chinese-reader-options" class="reader-audio-bar" hidden>
                 <div class="reader-audio-controls" role="group" aria-label="音声再生">
-                <button type="button" onclick="SmartReaderChinese.playAllSentences(document.getElementById('text-display'))">▶ 連続再生</button>
-                <button id="chinese-selection-audio" type="button" aria-label="選択範囲を再生" aria-pressed="false" disabled title="本文の単語や句を長押しで選択して再生">選択範囲</button>
-                <button type="button" onclick="SmartReaderChinese.stopSentenceAudio()">■ 停止</button>
-                <details class="reader-audio-settings"><summary>音声設定</summary><div>
-                <label>速度 <select id="chinese-speech-rate" onchange="setChineseSpeechRate(this.value)">
-                    <option value="0.7">0.7×</option><option value="0.85" selected>0.85×</option>
-                    <option value="1">1.0×</option><option value="1.2">1.2×</option>
-                </select></label>
-                <p>本文やノートの単語・句を選択すると、その範囲だけを再生できます。</p>
-                </div></details></div>
+                    <div class="reader-audio-progress-row">
+                        <div class="reader-audio-progress-slot" role="progressbar" aria-label="読み上げ進捗" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                            <div class="reader-audio-progress-track">
+                                <div id="reader-audio-progress-fill" class="reader-audio-progress-fill"></div>
+                            </div>
+                        </div>
+                        <span id="reader-audio-progress-text" class="reader-audio-progress-text">0 / 0 文</span>
+                    </div>
+                    <div class="reader-audio-transport-row">
+                        <button type="button" id="reader-audio-prev-btn" class="reader-audio-btn reader-audio-expanded-only" onclick="SmartReaderChinese.playPrevSentence(document.getElementById('text-display'))" aria-label="前の文" title="前の文">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20" fill="currentColor"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+                        </button>
+                        <button type="button" id="reader-audio-play-btn" class="reader-audio-btn reader-audio-play-btn" onclick="SmartReaderChinese.togglePlayPause(document.getElementById('text-display'))" aria-label="連続再生" aria-pressed="false" title="連続再生 / 一時停止">
+                            <span class="reader-audio-play-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
+                        </button>
+                        <button type="button" id="reader-audio-next-btn" class="reader-audio-btn reader-audio-expanded-only" onclick="SmartReaderChinese.playNextSentence(document.getElementById('text-display'))" aria-label="次の文" title="次の文">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                        </button>
+                        <span id="reader-audio-rate-badge" class="reader-audio-rate-badge reader-audio-collapsed-only" aria-label="再生速度">0.85×</span>
+                        <label class="reader-audio-rate-select-wrap reader-audio-expanded-only">
+                            <span class="reader-audio-rate-label">速度</span>
+                            <select id="chinese-speech-rate" class="reader-audio-rate-select" aria-label="再生速度" onchange="setChineseSpeechRate(this.value)">
+                                <option value="0.7">0.7×</option><option value="0.85" selected>0.85×</option>
+                                <option value="1">1.0×</option><option value="1.2">1.2×</option>
+                            </select>
+                        </label>
+                        <div class="reader-audio-settings-wrap reader-audio-expanded-only">
+                            <button type="button" id="reader-audio-settings-toggle" class="reader-audio-btn" onclick="toggleReaderAudioSettings(event)" aria-label="音声・表示設定" aria-expanded="false" aria-controls="reader-audio-settings-popover" title="音声・表示設定">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            </button>
+                            <div id="reader-audio-settings-popover" class="reader-audio-settings-popover" role="dialog" aria-label="音声と表示の設定" hidden>
+                                <div class="reader-display-options"><label><input id="chinese-reader-pinyin-visible" type="checkbox" checked onchange="setChinesePinyinVisibility(this.checked)"> 拼音を表示</label></div>
+                                <label class="reader-sentence-audio-option" title="各文の再生ボタンを表示"><input id="reader-sentence-audio-visible" type="checkbox" onchange="setReaderSentenceAudioVisibility(this.checked)" aria-label="各文の再生ボタンを表示"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span>各文ボタンを表示</span></label>
+                                <p class="reader-audio-settings-hint">本文を選択して「ここから再生」を押すと、その文から連続再生できます。</p>
+                            </div>
+                        </div>
+                        <button type="button" id="reader-audio-collapse-btn" class="reader-audio-btn reader-audio-collapse-btn" onclick="toggleReaderAudioBarCollapsed()" aria-expanded="true" aria-controls="chinese-reader-options" aria-label="音声バーを折り畳む" title="折り畳む / 展開">
+                            <svg class="reader-audio-collapse-chevron" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                </div>
                 <span id="chinese-audio-status" role="status" aria-live="polite"></span>
             </div>
 

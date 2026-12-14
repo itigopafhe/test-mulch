@@ -18,7 +18,7 @@ test('sentence audio buttons are hidden by default and reserve no inline width',
 test('compact toggle is outside Chinese-only pinyin options and uses cache-busted assets', () => {
     assert.match(html, /class="reader-display-options"[^>]*>[\s\S]*?<\/div>\s*<label class="reader-sentence-audio-option"/);
     assert.match(html, /id="reader-sentence-audio-visible"[^>]*onchange="setReaderSentenceAudioVisibility\(this.checked\)"/);
-    assert.match(html, /🔊表示/);
+    assert.match(html, /各文ボタンを表示/);
     assert.match(html, /chinese-learning\.css\?v=10/);
     assert.match(html, /reader-sentence-overlay\.js\?v=1/);
     assert.match(html, /app\.js\?v=4\.\d+/);

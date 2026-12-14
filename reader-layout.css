@@ -132,7 +132,7 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         font-size: 0.78em;
     }
     body.reader-mode-active #chinese-reader-options {
-        padding: 4px 8px;
+        padding: 5px 10px;
         gap: 4px;
         font-size: 0.8em;
     }
@@ -896,4 +896,318 @@ body.learning-ui #library-section #library-list.is-list-view .item-card.is-menu-
         background: #f4ede4;
         color: var(--sr-primary, #6f533c);
     }
+}
+
+/* ==========================================================================
+   Phase 6: Collapsible Reader Audio Bar & Text Selection Action Popover
+   ========================================================================== */
+#reader-wrapper #chinese-reader-options.reader-audio-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0;
+    padding: 7px 14px;
+    border-bottom: 1px solid var(--sr-border, #e4dcd2);
+    background: var(--sr-surface-subtle, #faf7f2);
+    color: var(--sr-text, #2f2923);
+    font-size: 0.82rem;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+/* Dedicated slot so a range seekbar can drop in later without layout changes. */
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-progress-slot {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-progress-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--sr-border, #e4dcd2);
+    overflow: hidden;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--sr-primary, #6f533c);
+    transition: width 0.2s ease;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-progress-text {
+    flex: 0 0 auto;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--sr-text-muted, #6e6256);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-transport-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-sm, 8px);
+    background: var(--sr-surface, #ffffff);
+    color: var(--sr-text, #2f2923);
+    box-shadow: none;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-btn:hover:not(:disabled) {
+    background: var(--sr-surface-hover, #f2ece3);
+    border-color: var(--sr-border-strong, #cfc3b4);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-play-btn {
+    min-width: 36px;
+    border-color: var(--sr-primary, #6f533c);
+    background: var(--sr-primary, #6f533c);
+    color: var(--sr-surface, #ffffff);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-play-btn:hover:not(:disabled) {
+    border-color: var(--sr-primary-hover, #5c4430);
+    background: var(--sr-primary-hover, #5c4430);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-play-btn.is-paused {
+    border-color: var(--sr-accent, #4f7e88);
+    background: var(--sr-accent, #4f7e88);
+    color: var(--sr-surface, #ffffff);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-play-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-rate-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    color: var(--sr-text-muted, #6e6256);
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-rate-select {
+    min-height: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-sm, 8px);
+    background: var(--sr-surface, #ffffff);
+    color: var(--sr-text, #2f2923);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-settings-wrap {
+    position: relative;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-settings-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 220;
+    width: min(260px, calc(100vw - 24px));
+    padding: 10px 12px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: var(--sr-radius-md, 12px);
+    background: var(--sr-surface, #ffffff);
+    box-shadow: var(--sr-shadow-md, 0 10px 28px rgba(47, 41, 35, 0.14));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--sr-text, #2f2923);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-settings-popover[hidden] {
+    display: none !important;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-settings-popover label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--sr-text, #2f2923);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-settings-hint {
+    margin: 2px 0 0;
+    padding-top: 6px;
+    border-top: 1px solid var(--sr-border, #e4dcd2);
+    font-size: 0.72rem;
+    line-height: 1.45;
+    color: var(--sr-text-muted, #6e6256);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-collapse-chevron {
+    transition: transform 0.18s ease;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar .reader-audio-collapsed-only {
+    display: none !important;
+}
+
+/* Collapsed mini single-row mode */
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed {
+    padding: 5px 12px;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-controls {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-progress-row,
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-transport-row {
+    display: contents;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-play-btn {
+    order: 1;
+    min-width: 32px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 7px;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-progress-slot {
+    order: 2;
+    flex: 1 1 auto;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-rate-badge {
+    display: inline-flex !important;
+    align-items: center;
+    order: 3;
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border: 1px solid var(--sr-border, #e4dcd2);
+    border-radius: 999px;
+    background: var(--sr-surface, #ffffff);
+    color: var(--sr-text-muted, #6e6256);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-collapse-btn {
+    order: 4;
+    min-width: 30px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 6px;
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-collapse-chevron {
+    transform: rotate(180deg);
+}
+
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed .reader-audio-expanded-only,
+#reader-wrapper #chinese-reader-options.reader-audio-bar.is-collapsed #reader-audio-progress-text {
+    display: none !important;
+}
+
+/* Text selection floating action bar ("ここから再生", "追加", "仮マーク") */
+.reader-selection-popover {
+    position: fixed;
+    z-index: 2050;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 5px;
+    border: 1px solid var(--sr-border-strong, #cfc3b4);
+    border-radius: 999px;
+    background: var(--sr-surface, #ffffff);
+    box-shadow: var(--sr-shadow-md, 0 10px 28px rgba(47, 41, 35, 0.14));
+}
+
+.reader-selection-popover[hidden] {
+    display: none !important;
+}
+
+.reader-selection-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--sr-text, #2f2923);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.reader-selection-action-btn:hover,
+.reader-selection-action-btn:active {
+    background: var(--sr-surface-hover, #f2ece3);
+}
+
+.reader-selection-action-play {
+    color: var(--sr-primary, #6f533c);
+}
+
+.reader-selection-action-btn[hidden] {
+    display: none !important;
 }

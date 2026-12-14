@@ -56,7 +56,7 @@ const db = localforage.createInstance({ name: "ProjectA_DB_v3" });
 const storageAdapter = window.SmartReaderStorage?.createAdapter
     ? window.SmartReaderStorage.createAdapter({ lightDb: db })
     : null;
-const DEFAULT_READER_SETTINGS = Object.freeze({ fontSize: 18, lineHeight: 1.8, sentenceAudioButtonsVisible: false });
+const DEFAULT_READER_SETTINGS = Object.freeze({ fontSize: 18, lineHeight: 1.8, sentenceAudioButtonsVisible: false, audioBarCollapsed: false });
 
 let libraryItems = [], currentFolderId = null, currentArticle = null;
 let discoverReaderItems = [];
@@ -220,7 +220,7 @@ async function init() {
 
     const savedSet = await db.getItem('reader_settings');
     if (savedSet) { 
-        readerSettings = savedSet; 
+        readerSettings = { ...DEFAULT_READER_SETTINGS, ...savedSet }; 
         applySettings(); 
     }
 
@@ -251,12 +251,25 @@ function setupEventListeners() {
     
     const textDisplay = document.getElementById('text-display');
     if (textDisplay) {
-        textDisplay.onscroll = updateProgress;
+        textDisplay.onscroll = () => {
+            hideReaderSelectionPopover();
+            updateProgress();
+        };
     }
 
     document.addEventListener('click', event => {
         const navigation = document.getElementById('chapter-navigation');
         if (navigation && !navigation.contains(event.target)) closeChapterDropdown();
+        if (!event.target?.closest?.('.reader-audio-settings-wrap')) closeReaderAudioSettings();
+        if (!event.target?.closest?.('#reader-selection-popover') && !hasActiveReaderTextSelection()) {
+            hideReaderSelectionPopover();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            closeReaderAudioSettings();
+            hideReaderSelectionPopover();
+        }
     });
 
     setupImportReviewControls();
@@ -272,10 +285,17 @@ function toggleAnkiMode() {
 }
 
 // 選択テキスト保持
+let readerSelectionPopoverTimer = null;
+let pendingReaderSelectionSentenceIndex = -1;
+
 document.addEventListener('selectionchange', () => {
     const selection = window.getSelection();
     const text = selection ? selection.toString().trim() : '';
-    if (!text) return;
+    if (!text) {
+        clearTimeout(readerSelectionPopoverTimer);
+        hideReaderSelectionPopover();
+        return;
+    }
     selectedText = text;
 
     const display = document.getElementById('text-display');
@@ -284,8 +304,14 @@ document.addEventListener('selectionchange', () => {
         selectedReaderCapture = captureReaderSelection(range, text);
         // 長押し選択直後に発生する合成clickを、単語ジャンプとして扱わない。
         readerSelectionSuppressUntil = Date.now() + 700;
+        clearTimeout(readerSelectionPopoverTimer);
+        readerSelectionPopoverTimer = setTimeout(() => {
+            updateReaderSelectionPopover();
+        }, 140);
     } else {
         selectedReaderCapture = null;
+        clearTimeout(readerSelectionPopoverTimer);
+        hideReaderSelectionPopover();
     }
 });
 
@@ -3459,6 +3485,7 @@ function renderArticleText() {
     window.SmartReaderChinese?.decorateReader(display, currentArticle, showPinyin);
     window.SmartReaderChinese?.syncReaderControls(currentArticle, showPinyin);
     syncReaderSentenceAudioVisibility();
+    if (typeof syncReaderAudioBarCollapsed === 'function') syncReaderAudioBarCollapsed();
     window.SmartReaderChinese?.setSpeechRate(readerSettings.speechRate || 0.85);
     const rate=document.getElementById('chinese-speech-rate');
     if (rate) rate.value=String(readerSettings.speechRate || 0.85);
@@ -3495,6 +3522,115 @@ function setChinesePinyinVisibility(visible) {
 async function setChineseSpeechRate(value) {
     readerSettings.speechRate=window.SmartReaderChinese.setSpeechRate(value);
     await db.setItem('reader_settings',readerSettings);
+}
+
+function closeReaderAudioSettings() {
+    const popover = document.getElementById('reader-audio-settings-popover');
+    const toggle = document.getElementById('reader-audio-settings-toggle');
+    if (popover) popover.hidden = true;
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+}
+
+function toggleReaderAudioSettings(event) {
+    event?.stopPropagation?.();
+    const popover = document.getElementById('reader-audio-settings-popover');
+    const toggle = document.getElementById('reader-audio-settings-toggle');
+    if (!popover) return;
+    const willOpen = !!popover.hidden;
+    popover.hidden = !willOpen;
+    if (toggle) toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+function syncReaderAudioBarCollapsed() {
+    const bar = document.getElementById('chinese-reader-options');
+    const btn = document.getElementById('reader-audio-collapse-btn');
+    const collapsed = !!readerSettings?.audioBarCollapsed;
+    if (bar) bar.classList.toggle('is-collapsed', collapsed);
+    if (btn) {
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        btn.setAttribute('aria-label', collapsed ? '音声バーを展開' : '音声バーを折り畳む');
+        btn.title = collapsed ? '展開' : '折り畳む';
+    }
+    if (collapsed) closeReaderAudioSettings();
+}
+
+function toggleReaderAudioBarCollapsed() {
+    readerSettings.audioBarCollapsed = !readerSettings?.audioBarCollapsed;
+    syncReaderAudioBarCollapsed();
+    void db.setItem('reader_settings', readerSettings);
+}
+
+function hideReaderSelectionPopover() {
+    const pop = document.getElementById('reader-selection-popover');
+    if (pop) pop.hidden = true;
+    pendingReaderSelectionSentenceIndex = -1;
+}
+
+function updateReaderSelectionPopover() {
+    const pop = document.getElementById('reader-selection-popover');
+    const display = document.getElementById('text-display');
+    if (!pop || !display || typeof document === 'undefined') return;
+    if (!document.body.classList.contains('reader-mode-active') || document.body.classList.contains('pdf-reader-active')) {
+        hideReaderSelectionPopover();
+        return;
+    }
+    const selection = window.getSelection?.();
+    if (!selection || selection.isCollapsed || !selection.rangeCount || !selection.toString().trim()) {
+        hideReaderSelectionPopover();
+        return;
+    }
+    const range = selection.getRangeAt(0);
+    if (!display.contains(range.commonAncestorContainer)) {
+        hideReaderSelectionPopover();
+        return;
+    }
+
+    const idx = window.SmartReaderChinese?.findSentenceIndexFromSelection?.(display, selection);
+    pendingReaderSelectionSentenceIndex = Number.isInteger(idx) ? idx : -1;
+    const playBtn = document.getElementById('reader-selection-play-btn');
+    if (playBtn) {
+        const canSpeak = !!window.SmartReaderChinese?.hasReaderSpeech?.();
+        playBtn.hidden = !canSpeak || pendingReaderSelectionSentenceIndex < 0;
+    }
+
+    const rect = range.getBoundingClientRect?.();
+    if (!rect || (!rect.width && !rect.height)) {
+        hideReaderSelectionPopover();
+        return;
+    }
+
+    pop.hidden = false;
+    const vw = window.innerWidth || 360;
+    const popW = pop.offsetWidth || 210;
+    const popH = pop.offsetHeight || 38;
+    const centerLeft = rect.left + (rect.width / 2) - (popW / 2);
+    const left = Math.max(10, Math.min(vw - popW - 10, centerLeft));
+    let top = rect.top - popH - 10;
+    if (top < 54) {
+        top = Math.min((window.innerHeight || 720) - popH - 64, rect.bottom + 10);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(Math.max(8, top))}px`;
+}
+
+function handleReaderSelectionActionPointerDown(event) {
+    event?.preventDefault?.();
+}
+
+function handleReaderSelectionPlayPointerDown(event) {
+    const display = document.getElementById('text-display');
+    const idx = window.SmartReaderChinese?.findSentenceIndexFromSelection?.(display);
+    if (Number.isInteger(idx) && idx >= 0) {
+        pendingReaderSelectionSentenceIndex = idx;
+    }
+    event?.preventDefault?.();
+}
+
+function playReaderFromSelection() {
+    const display = document.getElementById('text-display');
+    const fallback = pendingReaderSelectionSentenceIndex;
+    hideReaderSelectionPopover();
+    window.SmartReaderChinese?.playFromSelection?.(display, fallback);
 }
 
 function hasActiveReaderTextSelection() {
@@ -4622,7 +4758,7 @@ async function addChineseSampleToActiveWorkspace() {
     return true;
 }
 window.addChineseSampleToActiveWorkspace = addChineseSampleToActiveWorkspace;
-function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
+function hideAllSections() { document.body.classList.remove('reader-mode-active'); document.body.classList.remove('pdf-reader-active'); window.SmartReaderLayout?.toggleReaderFullscreen?.(false); document.body.classList.remove('reader-fullscreen-mode'); window.SmartReaderBilingual?.toggle?.(false); window.SmartReaderPdfViewer?.close?.(); window.SmartReaderChinese?.stopSentenceAudio(); if (typeof closeReaderAudioSettings === 'function') closeReaderAudioSettings(); if (typeof hideReaderSelectionPopover === 'function') hideReaderSelectionPopover(); window.SmartReaderReaderHeader?.hide(document); ['library-section', 'discover-section', 'vocabulary-section', 'problems-section', 'input-area', 'import-review-area', 'reader-wrapper', 'back-to-library', 'article-meta'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; }); }
 function lockReaderScrollForModal() {
     const display = document.getElementById('text-display');
     if (!display || !currentArticle || readerScrollLockState) return;

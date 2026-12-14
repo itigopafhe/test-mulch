@@ -133,6 +133,100 @@ test('all language Workspaces see audio toolbar, but pinyin toggle is Chinese-on
     assert.ok(js.includes('if (wrap) wrap.hidden = !hasReaderSpeech()'));
     assert.ok(js.includes('if (displayOptions) displayOptions.hidden = !isChinese(article)'));
     assert.ok(css.includes('.reader-display-options[hidden]'));
-    assert.ok(html.includes('id="chinese-selection-audio"'));
+    assert.ok(html.includes('id="reader-selection-play-btn"'));
     assert.ok(html.includes('id="chinese-speech-rate"'));
+});
+
+test('Phase 6 supports sentence-level pause/resume, prev/next navigation, and play from selection', () => {
+    withWindow(makeState('en'), win => {
+        const spoken = [];
+        let cancelCount = 0;
+        win.speechSynthesis = {
+            cancel() { cancelCount += 1; },
+            pause() { throw new Error('must use sentence-level cancel instead of unstable speechSynthesis.pause()'); },
+            speak(u) { spoken.push(u); }
+        };
+        win.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+
+        const { display, paragraph } = makeDisplay('First sentence. Second sentence. Third sentence.');
+        chinese.decorateReader(display, { words: [] }, true);
+        assert.equal(chinese.getPlaybackState().totalSentences, 3);
+        assert.equal(chinese.getPlaybackState().status, 'idle');
+
+        // Start playback via togglePlayPause, advance to sentence 2, pause, then resume at sentence 2
+        assert.equal(chinese.togglePlayPause(display), true);
+        assert.equal(chinese.getPlaybackState().status, 'playing');
+        assert.equal(chinese.getPlaybackState().currentIndex, 0);
+        assert.equal(spoken[0].text, 'First sentence.');
+
+        spoken[0].onend();
+        assert.equal(chinese.getPlaybackState().currentIndex, 1);
+        assert.equal(spoken[1].text, 'Second sentence.');
+
+        assert.equal(chinese.togglePlayPause(display), true);
+        assert.equal(chinese.getPlaybackState().status, 'paused');
+        assert.equal(chinese.getPlaybackState().paused, true);
+        assert.equal(chinese.getPlaybackState().currentIndex, 1);
+        assert.ok(cancelCount >= 1);
+
+        // Resuming replays the paused sentence (index 1), then proceeds to index 2
+        assert.equal(chinese.togglePlayPause(display), true);
+        assert.equal(chinese.getPlaybackState().status, 'playing');
+        assert.equal(spoken.at(-1).text, 'Second sentence.');
+
+        // Next / prev navigation
+        assert.equal(chinese.playNextSentence(display), true);
+        assert.equal(chinese.getPlaybackState().currentIndex, 2);
+        assert.equal(spoken.at(-1).text, 'Third sentence.');
+
+        assert.equal(chinese.playPrevSentence(display), true);
+        assert.equal(chinese.getPlaybackState().currentIndex, 1);
+        assert.equal(spoken.at(-1).text, 'Second sentence.');
+
+        // Play directly from a selection inside the 2nd sentence
+        const textNode = paragraph.children[0];
+        const fakeSelection = {
+            rangeCount: 1,
+            isCollapsed: false,
+            getRangeAt: () => ({ startContainer: textNode, startOffset: 19 }),
+            toString: () => 'Second sentence'
+        };
+        display.contains = node => node === textNode || node === paragraph;
+        paragraph.contains = node => node === textNode || node === paragraph;
+        const foundIdx = chinese.findSentenceIndexFromSelection(display, fakeSelection);
+        assert.equal(foundIdx, 1);
+
+        assert.equal(chinese.playAllSentences(display, foundIdx), true);
+        assert.equal(spoken.at(-1).text, 'Second sentence.');
+        spoken.at(-1).onend();
+        assert.equal(spoken.at(-1).text, 'Third sentence.');
+        spoken.at(-1).onend();
+        assert.equal(chinese.getPlaybackState().status, 'idle');
+        assert.equal(chinese.getPlaybackState().currentIndex, -1);
+    });
+});
+
+test('Phase 6 collapsible audio bar, seekbar slot, selection popover, and CSS tokens are wired cleanly', () => {
+    const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+    const app = fs.readFileSync(require.resolve('../app.js'), 'utf8');
+    const css = fs.readFileSync(require.resolve('../reader-layout.css'), 'utf8');
+
+    assert.match(html, /class="reader-audio-progress-slot"/);
+    assert.match(html, /id="reader-audio-play-btn"/);
+    assert.match(html, /id="reader-audio-prev-btn"/);
+    assert.match(html, /id="reader-audio-next-btn"/);
+    assert.match(html, /id="reader-audio-collapse-btn"/);
+    assert.match(html, /id="reader-audio-settings-popover"/);
+    assert.match(html, /id="reader-selection-popover"/);
+    assert.match(html, /id="reader-selection-play-btn"/);
+    assert.doesNotMatch(html, /■ 停止/);
+    assert.doesNotMatch(html, /id="chinese-selection-audio"/);
+
+    assert.match(app, /audioBarCollapsed:\s*false/);
+    assert.match(app, /function toggleReaderAudioBarCollapsed\(\)/);
+    assert.match(app, /function playReaderFromSelection\(\)/);
+
+    assert.match(css, /#reader-wrapper #chinese-reader-options\.reader-audio-bar[\s\S]*var\(--sr-surface-subtle,\s*#faf7f2\)/);
+    assert.match(css, /\.reader-audio-bar\.is-collapsed \.reader-audio-progress-slot/);
+    assert.match(css, /\.reader-selection-popover\s*\{[\s\S]*var\(--sr-surface,\s*#ffffff\)/);
 });

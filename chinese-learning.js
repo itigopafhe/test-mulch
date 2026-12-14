@@ -42,9 +42,73 @@
     let speechRate = 0.85;
     const sentenceRecords = new WeakMap();
     const buttonRecords = new WeakMap();
+    const playbackState = {
+        status: 'idle', // 'idle' | 'playing' | 'paused'
+        display: null,
+        currentIndex: -1,
+        totalSentences: 0,
+        paused: false
+    };
+
+    const PLAY_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    const PAUSE_ICON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+
+    function formatSpeechRate(rate) {
+        const num = Number(rate);
+        if (!Number.isFinite(num)) return '0.85×';
+        return `${num === 0.85 ? '0.85' : num.toFixed(1)}×`;
+    }
+
+    function getPlaybackState() {
+        return { ...playbackState };
+    }
+
+    function syncAudioBarUi() {
+        if (typeof document === 'undefined') return;
+        const total = Math.max(0, Number(playbackState.totalSentences) || 0);
+        const current = playbackState.currentIndex >= 0 && total > 0
+            ? Math.min(total, playbackState.currentIndex + 1)
+            : 0;
+        const pct = total > 0 && current > 0 ? Math.round((current / total) * 100) : 0;
+        const isPlaying = playbackState.status === 'playing';
+        const isPaused = playbackState.status === 'paused';
+
+        const playBtn = document.getElementById('reader-audio-play-btn');
+        if (playBtn) {
+            playBtn.classList.toggle('is-playing', isPlaying);
+            playBtn.classList.toggle('is-paused', isPaused);
+            playBtn.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+            playBtn.setAttribute('aria-label', isPlaying ? '一時停止' : isPaused ? '続きから再生' : '連続再生');
+            playBtn.title = isPlaying ? '一時停止' : isPaused ? '続きから再生' : '連続再生';
+            const icon = playBtn.querySelector('.reader-audio-play-icon');
+            if (icon) icon.innerHTML = isPlaying ? PAUSE_ICON_SVG : PLAY_ICON_SVG;
+        }
+
+        const slot = document.querySelector('#chinese-reader-options .reader-audio-progress-slot');
+        if (slot) {
+            slot.setAttribute('aria-valuemax', String(total));
+            slot.setAttribute('aria-valuenow', String(current));
+        }
+        const fill = document.getElementById('reader-audio-progress-fill');
+        if (fill) fill.style.width = `${pct}%`;
+
+        const progressText = document.getElementById('reader-audio-progress-text');
+        if (progressText) progressText.textContent = `${current} / ${total} 文`;
+
+        const rateBadge = document.getElementById('reader-audio-rate-badge');
+        if (rateBadge) rateBadge.textContent = formatSpeechRate(speechRate);
+
+        const prevBtn = document.getElementById('reader-audio-prev-btn');
+        const nextBtn = document.getElementById('reader-audio-next-btn');
+        if (prevBtn) prevBtn.disabled = total === 0;
+        if (nextBtn) nextBtn.disabled = total === 0;
+        if (playBtn) playBtn.disabled = total === 0 || !hasReaderSpeech();
+    }
+
     function setSpeechRate(value) {
         const rate = Number(value);
         if ([0.7,0.85,1,1.2].includes(rate)) speechRate = rate;
+        syncAudioBarUi();
         return speechRate;
     }
     function clearSpeech(speech) {
@@ -54,9 +118,16 @@
     }
     function stopSentenceAudio() {
         sequenceToken++;
-        if (!activeSpeech) return;
-        const previous = activeSpeech; activeSpeech = null;
-        clearSpeech(previous); previous.synthesis.cancel();
+        if (activeSpeech) {
+            const previous = activeSpeech;
+            activeSpeech = null;
+            clearSpeech(previous);
+            previous.synthesis?.cancel?.();
+        }
+        playbackState.status = 'idle';
+        playbackState.paused = false;
+        playbackState.currentIndex = -1;
+        syncAudioBarUi();
     }
     function audioStatus(message) {
         if (typeof document === 'undefined') return;
@@ -83,6 +154,9 @@
         utterance.onerror = () => {
             if (activeSpeech !== speech) return;
             clearSpeech(speech); activeSpeech = null; sequenceToken++;
+            playbackState.status = 'idle';
+            playbackState.paused = false;
+            syncAudioBarUi();
             audioStatus('読み上げできませんでした。端末の音声設定と言語を確認してください。');
         };
         try { synthesis.speak(utterance); return true; }
@@ -94,19 +168,173 @@
         if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
         audioStatus(''); return speakSentence(text,button);
     }
-    function playAllSentences(display) {
+    function playAllSentences(display, startIndex = 0) {
+        const targetDisplay = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        const records = targetDisplay ? (sentenceRecords.get(targetDisplay) || []) : [];
         stopSentenceAudio();
-        const records = sentenceRecords.get(display) || [];
-        const token = sequenceToken; let index = 0;
+        playbackState.display = targetDisplay || null;
+        playbackState.totalSentences = records.length;
+        if (!records.length) {
+            syncAudioBarUi();
+            return false;
+        }
+        const rawStart = Number.parseInt(startIndex, 10);
+        const start = Number.isFinite(rawStart) ? Math.max(0, Math.min(records.length - 1, rawStart)) : 0;
+        const token = sequenceToken;
+        let index = start;
+        playbackState.status = 'playing';
+        playbackState.paused = false;
+        playbackState.currentIndex = start;
+
         const next = () => {
-            if (token !== sequenceToken || index >= records.length) return;
+            if (token !== sequenceToken) return;
+            if (index >= records.length) {
+                playbackState.status = 'idle';
+                playbackState.paused = false;
+                playbackState.currentIndex = -1;
+                syncAudioBarUi();
+                return;
+            }
+            const recordIndex = index;
             const record = records[index++];
+            playbackState.currentIndex = recordIndex;
+            syncAudioBarUi();
             (record.parts[0] || record.paragraph)?.scrollIntoView?.({ block:'nearest', behavior:'smooth' });
-            speakSentence(record.text,record.button,next);
+            const started = speakSentence(record.text, record.button, next);
+            if (!started) {
+                playbackState.status = 'idle';
+                playbackState.paused = false;
+                playbackState.currentIndex = -1;
+                syncAudioBarUi();
+            }
         };
         audioStatus('');
         if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
         next();
+        return true;
+    }
+    function pauseSentenceAudio() {
+        if (playbackState.status !== 'playing') return false;
+        sequenceToken++;
+        if (activeSpeech) {
+            const previous = activeSpeech;
+            activeSpeech = null;
+            clearSpeech(previous);
+            previous.synthesis?.cancel?.();
+        }
+        playbackState.status = 'paused';
+        playbackState.paused = true;
+        syncAudioBarUi();
+        return true;
+    }
+    function togglePlayPause(display) {
+        const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        if (playbackState.status === 'playing') {
+            return pauseSentenceAudio();
+        }
+        if (activeSpeech) {
+            stopSentenceAudio();
+            return true;
+        }
+        if (playbackState.status === 'paused' && playbackState.currentIndex >= 0) {
+            return playAllSentences(target, playbackState.currentIndex);
+        }
+        return playAllSentences(target, Math.max(0, playbackState.currentIndex));
+    }
+    function playPrevSentence(display) {
+        const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        const records = target ? (sentenceRecords.get(target) || []) : [];
+        if (!records.length) return false;
+        const idx = playbackState.currentIndex <= 0 ? 0 : playbackState.currentIndex - 1;
+        return playAllSentences(target, idx);
+    }
+    function playNextSentence(display) {
+        const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        const records = target ? (sentenceRecords.get(target) || []) : [];
+        if (!records.length) return false;
+        const idx = playbackState.currentIndex < 0 ? 0 : Math.min(records.length - 1, playbackState.currentIndex + 1);
+        return playAllSentences(target, idx);
+    }
+    function findSentenceIndexFromSelection(display, selectionOverride = null) {
+        if (!display) return -1;
+        const records = sentenceRecords.get(display) || [];
+        if (!records.length) return -1;
+        const doc = display.ownerDocument;
+        const selection = selectionOverride
+            || doc?.defaultView?.getSelection?.()
+            || (typeof window !== 'undefined' ? window.getSelection?.() : null);
+        if (!selection) return -1;
+        const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+        const startNode = range?.startContainer || selection.anchorNode;
+        const startOffset = range ? (Number(range.startOffset) || 0) : (Number(selection.anchorOffset) || 0);
+        if (!startNode) return -1;
+
+        const hasContains = typeof display.contains === 'function';
+        if (hasContains && !display.contains(startNode)) return -1;
+
+        // 1. Direct match inside decorated Chinese ruby character spans
+        const partOwner = records.find(rec => Array.isArray(rec.parts) && rec.parts.some(part =>
+            part === startNode || part?.contains?.(startNode) || startNode?.parentElement === part
+        ));
+        if (partOwner && Number.isInteger(partOwner.sentenceIndex)) return partOwner.sentenceIndex;
+
+        // 2. Find enclosing paragraph record group
+        const startEl = startNode.nodeType === 1 ? startNode : startNode.parentElement;
+        const matchedParagraph = startEl?.closest?.('p[data-paragraph-index]')
+            || records.find(rec => rec.paragraph && (
+                rec.paragraph === startNode
+                || rec.paragraph?.contains?.(startNode)
+                || rec.paragraph?.children?.includes?.(startNode)
+            ))?.paragraph;
+        const paraSentences = matchedParagraph ? (sentenceRecords.get(matchedParagraph) || []) : [];
+
+        if (matchedParagraph && paraSentences.length > 0) {
+            if (paraSentences.length === 1 && Number.isInteger(paraSentences[0].sentenceIndex)) {
+                return paraSentences[0].sentenceIndex;
+            }
+            let charOffset = -1;
+            if (doc && typeof doc.createTreeWalker === 'function') {
+                const walker = doc.createTreeWalker(matchedParagraph, 4);
+                let running = 0;
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (node?.parentElement?.closest?.('button, .reader-sentence-controls')) continue;
+                    const len = String(node?.nodeValue ?? '').length;
+                    if (node === startNode) {
+                        charOffset = running + Math.min(startOffset, len);
+                        break;
+                    }
+                    running += len;
+                }
+            }
+            if (charOffset >= 0) {
+                const hit = paraSentences.find(s => charOffset >= Number(s.start || 0) && charOffset < Number(s.end || 0))
+                    || paraSentences.find(s => charOffset <= Number(s.end || 0))
+                    || paraSentences[paraSentences.length - 1];
+                if (hit && Number.isInteger(hit.sentenceIndex)) return hit.sentenceIndex;
+            }
+            const selectedStr = String(selection.toString?.() || '').trim();
+            if (selectedStr) {
+                const textHit = paraSentences.find(s => String(s.text || '').includes(selectedStr));
+                if (textHit && Number.isInteger(textHit.sentenceIndex)) return textHit.sentenceIndex;
+            }
+            if (Number.isInteger(paraSentences[0].sentenceIndex)) return paraSentences[0].sentenceIndex;
+        }
+
+        const selectedStr = String(selection.toString?.() || '').trim();
+        if (selectedStr) {
+            const globalHit = records.find(r => String(r.text || '').includes(selectedStr));
+            if (globalHit && Number.isInteger(globalHit.sentenceIndex)) return globalHit.sentenceIndex;
+        }
+        return -1;
+    }
+    function playFromSelection(display, fallbackIndex = -1) {
+        const target = display || playbackState.display || (typeof document !== 'undefined' ? document.getElementById('text-display') : null);
+        const detected = findSentenceIndexFromSelection(target);
+        const idx = detected >= 0 ? detected : (Number.isInteger(fallbackIndex) && fallbackIndex >= 0 ? fallbackIndex : -1);
+        if (idx >= 0) return playAllSentences(target, idx);
+        audioStatus('再生を開始したい本文の位置を選択してください。');
+        return false;
     }
     function beforeSpeech(utterance) {
         if (activeSpeech && activeSpeech.utterance !== utterance) stopSentenceAudio();
@@ -238,6 +466,7 @@
         const selectionButton = document.getElementById('chinese-selection-audio');
         const display = document.getElementById('text-display');
         if (selectionButton && display) installSelectionAudio(display, selectionButton);
+        syncAudioBarUi();
     }
     const selectionSources = new WeakMap();
     const selectionValues = new WeakMap();
@@ -441,7 +670,14 @@
             installParagraphAudioButtons(paragraph, doc, sentences);
             paragraph.dataset.chineseDecorated = 'true';
         });
+        records.forEach((rec, idx) => { rec.sentenceIndex = idx; });
         sentenceRecords.set(display,records);
+        if (!display.dataset?.chineseNoteSource) {
+            playbackState.display = display;
+            playbackState.totalSentences = records.length;
+            if (playbackState.status === 'idle') playbackState.currentIndex = -1;
+            syncAudioBarUi();
+        }
         // The Reader overlay never wraps or edits its paragraph text nodes.
         // If geometric positioning is unavailable, the paragraph controls remain.
         if (!display.dataset?.chineseNoteSource) {
@@ -499,6 +735,8 @@
         setLearning, setAllLearning, mirrorMastery, countWords, groupKey,
         syncEditor, wordTextChanged, readingEdited, regenerate, syncReaderControls,
         decorateReader, decorateNote, selectedSourceText, attachStudyControls, syncMaskOptions, splitSentences, characterReadings,
-        playSentence, stopSentenceAudio, playAllSentences, setSpeechRate, beforeSpeech
+        playSentence, stopSentenceAudio, pauseSentenceAudio, togglePlayPause, playPrevSentence, playNextSentence,
+        playAllSentences, findSentenceIndexFromSelection, playFromSelection, getPlaybackState, syncAudioBarUi,
+        setSpeechRate, beforeSpeech
     });
 });
