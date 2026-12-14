@@ -111,3 +111,14 @@ test('Entry points remove emojis and polish folder bar and word edit icon', () =
     assert.match(folderJs, /min-height:34px/);
     assert.match(appJs, /class="edit-item-btn"[^>]*aria-label="編集"/);
 });
+
+test('custom study count controls exist in both study-center and launch sheet', () => {
+  const studyCenterJs = read('study-center.js');
+  const flashcardJs = read('flashcard-study.js');
+  assert.match(studyCenterJs, /\['custom', 'カスタム'\]/);
+  assert.match(studyCenterJs, /data-daily-custom-input/);
+  assert.match(studyCenterJs, /data-daily-custom-step/);
+  assert.match(flashcardJs, /data-launch-limit="custom"/);
+  assert.match(flashcardJs, /id="study-launch-custom-input"/);
+  assert.match(flashcardJs, /customLaunchLimit/);
+});
