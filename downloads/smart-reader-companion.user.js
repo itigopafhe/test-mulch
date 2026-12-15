@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smart Reader Companion
 // @namespace    https://rai7776.github.io/test-mulch/
-// @version      0.3.2
+// @version      0.3.3
 // @description  Webページ上で単語・ノート・仮マークの登録、一覧確認、ハイライト復元を行い、Smart Reader本体へ自動同期します
 // @match        *://*/*
 // @match        https://*/*
@@ -356,26 +356,48 @@
         textNodes.forEach(node => {
             const raw = node.nodeValue;
             const lower = raw.toLowerCase();
+            const matches = [];
             for (const term of terms) {
-                const idx = lower.indexOf(term.text.toLowerCase());
-                if (idx < 0) continue;
-                const before = document.createTextNode(raw.slice(0, idx));
+                const needle = term.text.toLowerCase();
+                if (!needle) continue;
+                let from = 0;
+                while (from <= lower.length - needle.length) {
+                    const idx = lower.indexOf(needle, from);
+                    if (idx < 0) break;
+                    const end = idx + needle.length;
+                    const overlaps = matches.some(m => idx < m.end && m.start < end);
+                    if (!overlaps) {
+                        matches.push({ start: idx, end, term });
+                    }
+                    from = end;
+                }
+            }
+            if (!matches.length) return;
+            matches.sort((a, b) => a.start - b.start);
+
+            const fragment = document.createDocumentFragment();
+            let cursor = 0;
+            for (const m of matches) {
+                if (m.start > cursor) {
+                    fragment.appendChild(document.createTextNode(raw.slice(cursor, m.start)));
+                }
                 const mark = document.createElement('mark');
                 mark.className = 'sr-ext-highlight';
-                mark.dataset.type = term.type;
-                mark.dataset.status = term.status;
-                if (term.uuid) mark.dataset.uuid = term.uuid;
-                mark.textContent = raw.slice(idx, idx + term.text.length);
+                mark.dataset.type = m.term.type;
+                mark.dataset.status = m.term.status;
+                if (m.term.uuid) mark.dataset.uuid = m.term.uuid;
+                mark.textContent = raw.slice(m.start, m.end);
                 mark.addEventListener('click', ev => {
                     ev.stopPropagation();
-                    void openListDrawer(term.type === 'note' ? 'notes' : 'words');
+                    void openListDrawer(m.term.type === 'note' ? 'notes' : 'words');
                 });
-                const after = document.createTextNode(raw.slice(idx + term.text.length));
-                node.parentNode?.replaceChild(after, node);
-                after.parentNode?.insertBefore(mark, after);
-                after.parentNode?.insertBefore(before, mark);
-                break;
+                fragment.appendChild(mark);
+                cursor = m.end;
             }
+            if (cursor < raw.length) {
+                fragment.appendChild(document.createTextNode(raw.slice(cursor)));
+            }
+            node.parentNode?.replaceChild(fragment, node);
         });
     }
 

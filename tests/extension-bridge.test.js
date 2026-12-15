@@ -168,3 +168,110 @@ test('extension and companion userscript include compact card features and site 
     assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'word'/);
     assert.match(appJs, /jumpToItemInReader\(\$\{itemIdArgument\}, 'note'/);
 });
+
+test('applyHighlightsToDom highlights multiple saved words and repeated occurrences within the same text node', () => {
+    const vm = require('node:vm');
+    const root = path.join(__dirname, '..');
+
+    function extractApplyHighlights(filePath) {
+        const src = fs.readFileSync(path.join(root, filePath), 'utf8');
+        const start = src.indexOf('function applyHighlightsToDom(words, notes)');
+        const end = src.indexOf('function refreshPageUi(', start) >= 0
+            ? src.indexOf('function refreshPageUi(', start)
+            : src.indexOf('function refreshDomHighlights(', start);
+        assert.ok(start >= 0 && end > start, `Could not extract applyHighlightsToDom from ${filePath}`);
+        return src.slice(start, end);
+    }
+
+    function runHighlightInNode(fnSource, paragraphText, words) {
+        const marks = [];
+        const makeNode = (type, value = '') => ({
+            nodeType: type,
+            nodeValue: value,
+            tagName: type === 1 ? 'P' : undefined,
+            parentElement: { tagName: 'P', closest: () => null },
+            parentNode: null,
+            childNodes: [],
+            dataset: {},
+            addEventListener() {},
+            appendChild(child) {
+                if (child.nodeType === 11) {
+                    child.childNodes.forEach(c => this.appendChild(c));
+                    return child;
+                }
+                child.parentNode = this;
+                this.childNodes.push(child);
+                return child;
+            },
+            replaceChild(newNode, oldNode) {
+                const idx = this.childNodes.indexOf(oldNode);
+                assert.ok(idx >= 0);
+                if (newNode.nodeType === 11) {
+                    const inserted = newNode.childNodes.slice();
+                    inserted.forEach(c => { c.parentNode = this; });
+                    this.childNodes.splice(idx, 1, ...inserted);
+                } else {
+                    newNode.parentNode = this;
+                    this.childNodes.splice(idx, 1, newNode);
+                }
+                return oldNode;
+            }
+        });
+
+        const p = makeNode(1);
+        const textNode = makeNode(3, paragraphText);
+        textNode.parentNode = p;
+        p.childNodes.push(textNode);
+
+        let walked = false;
+        const ctx = {
+            HOST_ID: 'sr-test-host',
+            ensureHighlightStyle() {},
+            openListDrawer() {},
+            NodeFilter: { SHOW_TEXT: 4 },
+            document: {
+                body: p,
+                createTreeWalker: () => ({
+                    currentNode: null,
+                    nextNode() {
+                        if (walked) return false;
+                        walked = true;
+                        this.currentNode = textNode;
+                        return true;
+                    }
+                }),
+                createDocumentFragment: () => makeNode(11),
+                createTextNode: v => makeNode(3, v),
+                createElement: tag => {
+                    const el = makeNode(1);
+                    el.tagName = tag.toUpperCase();
+                    if (tag === 'mark') marks.push(el);
+                    return el;
+                }
+            }
+        };
+        vm.runInNewContext(fnSource, ctx);
+        ctx.applyHighlightsToDom(words, []);
+        return { p, marks };
+    }
+
+    const words = [
+        { uuid: 'w1', word: 'laboured', surfaceText: 'laboured' },
+        { uuid: 'w2', word: 'vigilant', surfaceText: 'vigilant' },
+        { uuid: 'w3', word: 'coax', surfaceText: 'coaxing' },
+        { uuid: 'w4', word: 'mucus', surfaceText: 'mucus' }
+    ];
+    const p1 = 'only his laboured breathing. Either way, he stays vigilant even when laboured.';
+    const p2 = 'After much coaxing, Aegon had downed the horrid mucus-like draught.';
+
+    for (const relPath of ['extension/content.js', 'downloads/smart-reader-companion.user.js']) {
+        const fnSrc = extractApplyHighlights(relPath);
+        const res1 = runHighlightInNode(fnSrc, p1, words);
+        assert.deepEqual(res1.marks.map(m => m.textContent), ['laboured', 'vigilant', 'laboured'],
+            `${relPath} should highlight all occurrences in paragraph 1`);
+
+        const res2 = runHighlightInNode(fnSrc, p2, words);
+        assert.deepEqual(res2.marks.map(m => m.textContent), ['coaxing', 'mucus'],
+            `${relPath} should highlight both coaxing and mucus in paragraph 2`);
+    }
+});
