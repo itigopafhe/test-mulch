@@ -611,3 +611,41 @@ test('Phase 4 progressive disclosure HTML, CSS pointer-events, and app.js search
     assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.prevMatch\?/);
     assert.match(appJs, /currentArticle\?\.renderMode === 'pdf'[\s\S]*window\.SmartReaderPdfViewer\?\.clearSearch\?/);
 });
+
+test('localAssetsStore persists Blob as Uint8Array bytes and does not call table.update on getPdfBlob (iOS Safari reopen fix)', async () => {
+    const stored = new Map();
+    let updateCalls = 0;
+    class StrictMockDexie {
+        version() { return { stores() {} }; }
+        open() { return Promise.resolve(this); }
+        table() {
+            return {
+                get: async k => stored.get(k) || null,
+                put: async rec => { stored.set(rec.sha256, rec); },
+                update: async (k, patch) => {
+                    updateCalls += 1;
+                    const prev = stored.get(k);
+                    if (prev) stored.set(k, { ...prev, ...patch });
+                },
+                delete: async k => { stored.delete(k); },
+                toArray: async () => Array.from(stored.values())
+            };
+        }
+    }
+
+    const assets = storage.createLocalAssetsStore({ DexieCtor: StrictMockDexie, dbName: 'Test_iOSReopen' });
+    const samplePdf = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])], { type: 'application/pdf' });
+    await assets.putPdfBlob('sha-ios-reopen', samplePdf, { fileName: 'question3.pdf', pageCount: 12 });
+
+    const rawStored = stored.get('sha-ios-reopen');
+    assert.equal(rawStored.blob, null);
+    assert.ok(rawStored.bytes instanceof Uint8Array);
+    assert.equal(rawStored.bytes.byteLength, 8);
+
+    // 1st and 2nd opens both succeed without mutating IndexedDB via table.update
+    const first = await assets.getPdfBlob('sha-ios-reopen');
+    const second = await assets.getPdfBlob('sha-ios-reopen');
+    assert.equal(updateCalls, 0);
+    assert.equal((await first.blob.arrayBuffer()).byteLength, 8);
+    assert.equal((await second.blob.arrayBuffer()).byteLength, 8);
+});

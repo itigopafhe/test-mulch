@@ -988,19 +988,25 @@
             resizeBound = true;
         }
 
-        const sha256 = article?.pdfMeta?.sha256;
-        const store = getAssetsStore();
-        const record = sha256 && store ? await store.getPdfBlob(sha256) : null;
-        const buffer = await extractPdfArrayBuffer(record);
-        if (!buffer) {
+        try {
+            const sha256 = article?.pdfMeta?.sha256;
+            const store = getAssetsStore();
+            const record = sha256 && store ? await store.getPdfBlob(sha256) : null;
+            const buffer = await extractPdfArrayBuffer(record);
+            if (!buffer || buffer.byteLength === 0) {
+                state.pdfDoc = null;
+                renderMissingPdfPrompt(container, article);
+                return;
+            }
+            state.pdfDoc = await loadPdfDocumentFromArrayBuffer(buffer);
+            state.numPages = state.pdfDoc.numPages || 1;
+            state.currentPage = Math.max(1, Math.min(state.numPages, Number(article?.pdfMeta?.lastPage || 1)));
+            await renderPages();
+        } catch (error) {
+            console.error('PDF open failed:', error);
             state.pdfDoc = null;
             renderMissingPdfPrompt(container, article);
-            return;
         }
-        state.pdfDoc = await loadPdfDocumentFromArrayBuffer(buffer);
-        state.numPages = state.pdfDoc.numPages || 1;
-        state.currentPage = Math.max(1, Math.min(state.numPages, Number(article?.pdfMeta?.lastPage || 1)));
-        await renderPages();
     }
 
     function close() {
@@ -1021,7 +1027,11 @@
         }
         state.renderToken += 1;
         state.article = null;
+        const prevDoc = state.pdfDoc;
         state.pdfDoc = null;
+        if (prevDoc && typeof prevDoc.destroy === 'function') {
+            Promise.resolve(prevDoc.destroy()).catch(() => undefined);
+        }
         const container = getContainer();
         if (container) {
             container.hidden = true;

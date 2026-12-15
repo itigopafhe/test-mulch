@@ -306,33 +306,43 @@
             dexieDb,
             async putPdfBlob(sha256, blob, meta = {}) {
                 if (!sha256) throw new Error('sha256 is required');
+                const isBinaryLike = blob instanceof Uint8Array
+                    || blob instanceof ArrayBuffer
+                    || ArrayBuffer.isView(blob)
+                    || (typeof Blob !== 'undefined' && blob instanceof Blob)
+                    || (blob && typeof blob.arrayBuffer === 'function');
+                let bytes = null;
                 let storedBlob = blob;
-                if (typeof File !== 'undefined' && blob instanceof File) {
-                    const bytes = await toUint8Array(blob);
+                if (isBinaryLike) {
+                    bytes = await toUint8Array(blob);
                     storedBlob = typeof Blob !== 'undefined'
-                        ? new Blob([bytes], { type: blob.type || 'application/pdf' })
+                        ? new Blob([bytes], { type: blob?.type || 'application/pdf' })
                         : bytes;
                 }
                 const table = await readyTable('pdf_blobs');
                 if (!table) return memoryFallback.putPdfBlob(sha256, storedBlob, meta);
                 const existing = await table.get(sha256).catch(() => null);
                 const now = Date.now();
-                const record = {
+                const baseMeta = {
                     sha256,
-                    blob: storedBlob,
                     fileName: String(meta.fileName || existing?.fileName || 'document.pdf'),
-                    fileSize: Number(meta.fileSize ?? storedBlob?.size ?? existing?.fileSize ?? 0),
+                    fileSize: Number(meta.fileSize ?? bytes?.byteLength ?? storedBlob?.size ?? existing?.fileSize ?? 0),
                     pageCount: Number(meta.pageCount ?? existing?.pageCount ?? 0),
                     addedAt: existing?.addedAt || now,
                     lastOpenedAt: now
                 };
+                // Store real PDF binaries as Uint8Array bytes (not IndexedDB Blob) to avoid
+                // iOS Safari WebKit Blob corruption on subsequent opens.
+                const record = bytes
+                    ? { ...baseMeta, blob: null, bytes }
+                    : { ...baseMeta, blob: storedBlob };
                 try {
                     await table.put(record);
-                    return record;
+                    return bytes ? { ...record, blob: storedBlob } : record;
                 } catch (_) {
                     try {
-                        const bytes = await toUint8Array(storedBlob);
-                        const byteRecord = { ...record, blob: null, bytes };
+                        const fallbackBytes = bytes || await toUint8Array(storedBlob);
+                        const byteRecord = { ...baseMeta, blob: null, bytes: fallbackBytes };
                         await table.put(byteRecord);
                         return { ...byteRecord, blob: storedBlob };
                     } catch (_fallbackErr) {
@@ -353,11 +363,6 @@
                 }
                 if (!record) return memoryFallback.getPdfBlob(sha256);
                 const now = Date.now();
-                try {
-                    if (typeof table.update === 'function') {
-                        await table.update(sha256, { lastOpenedAt: now });
-                    }
-                } catch (_) {}
                 if (!record.blob && record.bytes) {
                     const reconstructed = typeof Blob !== 'undefined'
                         ? new Blob([record.bytes], { type: 'application/pdf' })
