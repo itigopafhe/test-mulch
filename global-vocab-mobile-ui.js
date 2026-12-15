@@ -256,7 +256,7 @@
             <span class="gv-filter-value">${sourceSummary()}</span>
             <span class="gv-filter-chevron" aria-hidden="true">›</span>
         `;
-        sourceButton.addEventListener('click', openSourceSheet);
+        sourceButton.addEventListener('click', event => { event.stopPropagation(); openSourceSheet(); });
         body.appendChild(sourceButton);
 
         const grid = document.createElement('div');
@@ -641,7 +641,7 @@
                 #global-vocabulary-list { padding-bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
 
                 #gv-mobile-sheet-overlay {
-                    display: flex; position: fixed; z-index: 180; inset: 0; align-items: flex-end;
+                    display: flex; position: fixed; z-index: 1200; inset: 0; align-items: flex-end;
                     background: rgba(35, 31, 27, .28); backdrop-filter: blur(2px);
                 }
                 #gv-mobile-sheet-overlay[hidden] { display: none !important; }

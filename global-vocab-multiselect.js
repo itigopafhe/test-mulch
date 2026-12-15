@@ -232,7 +232,7 @@
         const selectedSet = new Set(getEffectiveSelectedArticleIds());
         appendSourceTree(tree, null, 0, selectedSet, new Set());
         menu.appendChild(tree);
-        menu.hidden = !wasOpen;
+        menu.hidden = !(wasOpen || menu.classList.contains('gv-mobile-source-menu'));
     }
 
     function ensureSourcePicker(sourceSelect) {
@@ -346,7 +346,7 @@
         const picker = document.getElementById('global-vocab-source-picker');
         const menu = document.getElementById('global-vocab-source-picker-menu');
         const button = document.getElementById('global-vocab-source-picker-button');
-        if (!picker || !menu || picker.contains(event.target)) return;
+        if (!picker || !menu || menu.classList.contains('gv-mobile-source-menu') || picker.contains(event.target) || menu.contains(event.target)) return;
         menu.hidden = true;
         button?.setAttribute('aria-expanded', 'false');
     });
@@ -355,7 +355,7 @@
         if (event.key !== 'Escape') return;
         const menu = document.getElementById('global-vocab-source-picker-menu');
         const button = document.getElementById('global-vocab-source-picker-button');
-        if (!menu || menu.hidden) return;
+        if (!menu || menu.hidden || menu.classList.contains('gv-mobile-source-menu')) return;
         menu.hidden = true;
         button?.setAttribute('aria-expanded', 'false');
         button?.focus();
