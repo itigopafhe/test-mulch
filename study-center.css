@@ -270,6 +270,16 @@
     color: #6b5c4e;
 }
 
+.study-dir-segment {
+    min-width: 118px;
+}
+
+.study-dir-segment button {
+    min-height: 26px;
+    padding: 2px 10px;
+    font-size: .74rem;
+}
+
 .study-daily-cta {
     width: 100%;
     min-height: 40px;

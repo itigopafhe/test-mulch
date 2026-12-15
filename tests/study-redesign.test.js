@@ -211,3 +211,17 @@ test('flashcard-study.js and study-center.js initialize and open Study tab witho
   assert.equal(typeof sandbox.SmartReaderStudyCenter, 'object');
   assert.doesNotThrow(() => sandbox.showStudyCenter());
 });
+
+test('reverse study, flashcard settings sheet, autoplay, and continue-studying controls are wired', () => {
+  const studyCenterJs = read('study-center.js');
+  const flashcardJs = read('flashcard-study.js');
+  assert.match(studyCenterJs, /data-custom-direction="meaning"/);
+  assert.match(flashcardJs, /word\.reverseStudy = study/);
+  assert.match(flashcardJs, /id="study-session-settings"/);
+  assert.match(flashcardJs, /id="study-session-autoplay"/);
+  assert.match(flashcardJs, /data-ss-front="meaning"/);
+  assert.match(flashcardJs, /id="study-ss-speak-term"/);
+  assert.match(flashcardJs, /id="study-ss-speak-meaning"/);
+  assert.match(flashcardJs, /id="study-summary-continue"/);
+  assert.match(flashcardJs, /id="study-summary-continue-input"/);
+});

@@ -24,6 +24,7 @@
     }
 
     function speakIfNewCard() {
+        if (window.SmartReaderStudyCore?.handlesAutoAudio) return;
         const card = document.getElementById('study-flashcard');
         if (!card || !isStudySessionVisible()) {
             lastCard = null;

@@ -26,6 +26,7 @@
         selectedArticles: new Set(),
         selectedTags: new Set(),
         sort: 'weak', // 'weak' | 'due' | 'unlearned' | 'random'
+        direction: 'term', // 'term' | 'meaning'
         sortPopoverOpen: false,
         pickerSearch: '',
         pickerDraft: new Set()
@@ -481,6 +482,10 @@
                 <section class="study-card study-card-custom" aria-label="絞り込み学習">
                     <div class="study-card-top">
                         <h2>絞り込み学習</h2>
+                        <div class="study-slim-segment study-dir-segment" role="group" aria-label="カードの向き">
+                            <button type="button" data-custom-direction="term" class="${uiState.direction === 'term' ? 'active' : ''}" aria-pressed="${uiState.direction === 'term'}">通常</button>
+                            <button type="button" data-custom-direction="meaning" class="${uiState.direction === 'meaning' ? 'active' : ''}" aria-pressed="${uiState.direction === 'meaning'}">逆向き</button>
+                        </div>
                     </div>
                     <div class="study-slim-segment study-scope-segment" role="group" aria-label="絞り込み範囲">
                         ${[['all', 'すべて'], ['folder', 'フォルダ'], ['article', '記事'], ['tag', 'タグ']].map(([val, label]) => `
@@ -1088,10 +1093,10 @@
         }
     }
 
-    function startDirectSession(entries, label) {
+    function startDirectSession(entries, label, extraOptions = {}) {
         if (!entries.length) return;
         if (window.SmartReaderStudy?.startEntries) {
-            window.SmartReaderStudy.startEntries(entries, label, { preserveOrder: true });
+            window.SmartReaderStudy.startEntries(entries, label, { preserveOrder: true, ...extraOptions });
         } else if (window.SmartReaderStudy?.open) {
             window.SmartReaderStudy.open(entries, label);
         }
@@ -1145,7 +1150,20 @@
                 const model = reviewModel();
                 const limit = resolveDailyLimit(model.dailyQueue.length);
                 const selected = model.dailyQueue.slice(0, limit);
-                startDirectSession(selected, `今日の復習 · ${selected.length}語`);
+                startDirectSession(selected, `今日の復習 · ${selected.length}語`, {
+                    continueSource: 'daily',
+                    requestedCount: limit,
+                    baseLabel: '今日の復習',
+                    direction: 'term'
+                });
+                return;
+            }
+
+            const dirBtn = event.target.closest('[data-custom-direction]');
+            if (dirBtn) {
+                uiState.direction = dirBtn.dataset.customDirection === 'meaning' ? 'meaning' : 'term';
+                window.SmartReaderStudyCore?.updateSettings?.({ cardFront: uiState.direction });
+                render();
                 return;
             }
 
@@ -1181,10 +1199,17 @@
             if (event.target.closest('[data-start-custom]')) {
                 const entries = filterEntriesByScope(allEntries());
                 const ordered = window.SmartReaderStudy?.sortEntriesByMode
-                    ? window.SmartReaderStudy.sortEntriesByMode(entries, uiState.sort)
+                    ? window.SmartReaderStudy.sortEntriesByMode(entries, uiState.sort, uiState.direction)
                     : entries;
                 const scopeNames = { all: 'すべて', folder: 'フォルダ', article: '記事', tag: 'タグ' };
-                startDirectSession(ordered, `絞り込み（${scopeNames[uiState.scope] || '学習'}）· ${ordered.length}語`);
+                const baseLabel = `絞り込み（${scopeNames[uiState.scope] || '学習'}）`;
+                startDirectSession(ordered, `${baseLabel} · ${ordered.length}語`, {
+                    direction: uiState.direction,
+                    continueSource: 'pool',
+                    sourcePool: ordered,
+                    requestedCount: ordered.length,
+                    baseLabel
+                });
                 return;
             }
 

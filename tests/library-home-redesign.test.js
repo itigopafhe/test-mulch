@@ -73,7 +73,7 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v8'/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v9'/);
   assert.match(index, /style\.css\?v=1\.24/);
   assert.match(index, /learning-ui\.js\?v=4/);
   assert.match(index, /app\.js\?v=4\.34/);
