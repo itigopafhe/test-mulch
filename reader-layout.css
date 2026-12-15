@@ -209,7 +209,7 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         top: calc(100% + 6px);
         right: 0;
         z-index: 230;
-        min-width: 168px;
+        min-width: 212px;
         max-width: calc(100vw - 24px);
         padding: 6px;
         border: 1px solid var(--sr-border, #e4dcd2);
@@ -250,6 +250,70 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
     .reader-more-item[hidden] {
         display: none !important;
     }
+    .reader-more-divider {
+        height: 1px;
+        margin: 4px 6px;
+        background: var(--sr-border, #e4dcd2);
+    }
+    .reader-more-section {
+        padding: 4px 8px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .reader-more-section-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--sr-text-muted, #7a6d60);
+        letter-spacing: 0.02em;
+    }
+    .reader-highlight-mode-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+    }
+    .reader-highlight-mode-btn {
+        min-height: 32px;
+        padding: 4px 6px;
+        border: 1px solid var(--sr-border, #e4dcd2);
+        border-radius: 8px;
+        background: var(--sr-surface-subtle, #faf7f2);
+        color: var(--sr-text-muted, #6e6256);
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .reader-highlight-mode-btn.is-active {
+        border-color: var(--sr-primary, #6f533c);
+        background: var(--sr-primary, #6f533c);
+        color: #ffffff;
+    }
+    .reader-highlight-legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-top: 2px;
+        font-size: 0.69rem;
+        color: var(--sr-text-muted, #7a6d60);
+    }
+    .reader-highlight-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .reader-highlight-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+    }
+    .reader-highlight-dot--low { background: rgba(226, 128, 108, 0.75); }
+    .reader-highlight-dot--mid { background: rgba(228, 174, 68, 0.8); }
+    .reader-highlight-dot--high { background: rgba(112, 184, 138, 0.78); }
     body.reader-mode-active:not(.reader-search-open) #reader-search-bar {
         display: none !important;
     }

@@ -174,3 +174,96 @@ test('only current chapter words are highlighted', () => {
     assert.match(result, /data-word-index="1"/);
     assert.match(result, /data-word-index="2"/);
 });
+
+test('getMasteryTier classifies pending, low, mid, and high mastery words accurately', () => {
+    const highlights = require('../reader-vocabulary-highlights.js');
+    assert.equal(highlights.getMasteryTier({ word: 'alpha', status: 'pending' }), 'pending');
+    assert.equal(highlights.getMasteryTier({ word: 'beta' }), 'low');
+    assert.equal(highlights.getMasteryTier({ word: 'gamma', study: { level: 1 } }), 'low');
+    assert.equal(highlights.getMasteryTier({ word: 'delta', study: { level: 2 } }), 'mid');
+    assert.equal(highlights.getMasteryTier({ word: 'epsilon', study: { level: 3 } }), 'mid');
+    assert.equal(highlights.getMasteryTier({ word: 'zeta', study: { level: 4 } }), 'high');
+    assert.equal(highlights.getMasteryTier({ word: 'eta', study: { level: 6 } }), 'high');
+    assert.equal(highlights.getMasteryTier({ word: 'theta', memorized: true }), 'high');
+});
+
+test('highlightReaderVocabularyHtml attaches data-mastery-tier for registered words only', () => {
+    const context = createReaderContext();
+    const words = [
+        { id: 1, word: 'alpha', study: { level: 0 } },
+        { id: 2, word: 'beta', study: { level: 2 } },
+        { id: 3, word: 'gamma', memorized: true },
+        { id: 4, word: 'delta', status: 'pending' }
+    ];
+    const result = context.highlightReaderVocabularyHtml('<p>alpha beta gamma delta</p>', words, null);
+    assert.match(result, /class="word-highlight"[^>]*data-mastery-tier="low"[^>]*>alpha<\/span>/);
+    assert.match(result, /class="word-highlight"[^>]*data-mastery-tier="mid"[^>]*>beta<\/span>/);
+    assert.match(result, /class="word-highlight"[^>]*data-mastery-tier="high"[^>]*>gamma<\/span>/);
+    assert.match(result, /class="word-highlight word-highlight--pending"[^>]*>delta<\/span>/);
+    assert.doesNotMatch(result, /data-mastery-tier="[^"]*"[^>]*>delta<\/span>/);
+});
+
+test('reader highlight mode defaults to mastery, persists changes, and syncs menu UI', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+
+    const root = path.resolve(__dirname, '..');
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const styleCss = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+    const layoutCss = fs.readFileSync(path.join(root, 'reader-layout.css'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(indexHtml, /id="reader-mobile-more-menu"[\s\S]*data-reader-highlight-mode="mastery"[\s\S]*data-reader-highlight-mode="single"[\s\S]*data-reader-highlight-mode="unlearned"[\s\S]*data-reader-highlight-mode="off"/);
+    assert.match(indexHtml, /id="reader-highlight-mode-select"/);
+    assert.match(styleCss, /body\[data-vocab-highlight-mode="mastery"\] #text-display \.word-highlight:not\(\.word-highlight--pending\)\[data-mastery-tier="high"\]/);
+    assert.match(styleCss, /body\[data-vocab-highlight-mode="unlearned"\] #text-display \.word-highlight:not\(\.word-highlight--pending\)\[data-mastery-tier="high"\]/);
+    assert.match(styleCss, /body\[data-vocab-highlight-mode="off"\] #text-display \.word-highlight:not\(\.word-highlight--pending\)/);
+    assert.match(layoutCss, /\.reader-highlight-mode-grid\s*\{/);
+
+    const start = appJs.indexOf("const READER_VOCAB_HIGHLIGHT_MODE_STORAGE_KEY = 'smart_reader_vocab_highlight_mode_v1';");
+    const end = appJs.indexOf('function toggleReaderMoreMenu(event)', start);
+    assert.ok(start >= 0 && end > start);
+
+    const store = new Map();
+    const makeBtn = mode => ({
+        dataset: { readerHighlightMode: mode },
+        attrs: {},
+        active: false,
+        classList: { toggle(cls, flag) { if (cls === 'is-active') this._parent.active = !!flag; }, _parent: null },
+        setAttribute(k, v) { this.attrs[k] = v; }
+    });
+    const buttons = ['mastery', 'single', 'unlearned', 'off'].map(mode => {
+        const b = makeBtn(mode);
+        b.classList._parent = b;
+        return b;
+    });
+    const select = { value: 'mastery' };
+    const ctx = {
+        window: {},
+        localStorage: {
+            getItem: k => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => store.set(k, String(v))
+        },
+        document: {
+            body: { dataset: {} },
+            querySelectorAll: sel => (sel === '[data-reader-highlight-mode]' ? buttons : []),
+            getElementById: id => (id === 'reader-highlight-mode-select' ? select : null)
+        }
+    };
+    vm.runInNewContext(appJs.slice(start, end), ctx);
+
+    assert.equal(ctx.document.body.dataset.vocabHighlightMode, 'mastery');
+    assert.equal(ctx.window.getReaderVocabHighlightMode(), 'mastery');
+    assert.equal(buttons[0].active, true);
+
+    ctx.window.setReaderVocabHighlightMode('unlearned');
+    assert.equal(ctx.document.body.dataset.vocabHighlightMode, 'unlearned');
+    assert.equal(store.get('smart_reader_vocab_highlight_mode_v1'), 'unlearned');
+    assert.equal(buttons[2].active, true);
+    assert.equal(buttons[0].active, false);
+    assert.equal(select.value, 'unlearned');
+
+    ctx.window.setReaderVocabHighlightMode('invalid-value');
+    assert.equal(ctx.document.body.dataset.vocabHighlightMode, 'mastery');
+});

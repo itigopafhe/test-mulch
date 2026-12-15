@@ -3716,7 +3716,11 @@ function highlightReaderVocabularyHtml(html, words, chapterId) {
             const isPending = word?.status === 'pending';
             const cls = isPending ? 'word-highlight word-highlight--pending' : 'word-highlight';
             const statusAttr = ` data-word-status="${isPending ? 'pending' : 'registered'}"`;
-            result += `<span class="${cls}"${wordId}${statusAttr} data-word-index="${wordIndex}" data-type="word">${segment.slice(start, end)}</span>`;
+            const tier = !isPending
+                ? (window.SmartReaderVocabularyHighlights?.getMasteryTier?.(word) || (word?.memorized || Number(word?.study?.level) >= 4 ? 'high' : (Number(word?.study?.level) >= 2 ? 'mid' : 'low')))
+                : '';
+            const tierAttr = tier ? ` data-mastery-tier="${tier}"` : '';
+            result += `<span class="${cls}"${wordId}${statusAttr}${tierAttr} data-word-index="${wordIndex}" data-type="word">${segment.slice(start, end)}</span>`;
             cursor = end;
         });
         return result + segment.slice(cursor);
@@ -3801,6 +3805,7 @@ function renderArticleText() {
         getSurfaceText: getVocabularyWordSurfaceText,
         hasWordId: hasGlobalWordId
     });
+    if (typeof syncReaderVocabHighlightModeUI === 'function') syncReaderVocabHighlightModeUI();
     const showPinyin = readerSettings.annotationVisibility?.pinyin !== false;
     window.SmartReaderChinese?.decorateReader(display, currentArticle, showPinyin);
     window.SmartReaderChinese?.syncReaderControls(currentArticle, showPinyin);
@@ -3922,6 +3927,62 @@ function closeReaderMoreMenu() {
     if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
+const READER_VOCAB_HIGHLIGHT_MODE_STORAGE_KEY = 'smart_reader_vocab_highlight_mode_v1';
+const READER_VOCAB_HIGHLIGHT_MODES = ['mastery', 'single', 'unlearned', 'off'];
+
+function normalizeReaderVocabHighlightMode(value) {
+    const mode = String(value || '').trim().toLowerCase();
+    return READER_VOCAB_HIGHLIGHT_MODES.includes(mode) ? mode : 'mastery';
+}
+
+function loadReaderVocabHighlightMode() {
+    try {
+        return normalizeReaderVocabHighlightMode(localStorage.getItem(READER_VOCAB_HIGHLIGHT_MODE_STORAGE_KEY));
+    } catch {
+        return 'mastery';
+    }
+}
+
+function syncReaderVocabHighlightModeUI(mode) {
+    const activeMode = normalizeReaderVocabHighlightMode(mode || loadReaderVocabHighlightMode());
+    if (document.body?.dataset) {
+        document.body.dataset.vocabHighlightMode = activeMode;
+    }
+    document.querySelectorAll?.('[data-reader-highlight-mode]')?.forEach?.(btn => {
+        const isActive = btn.dataset.readerHighlightMode === activeMode;
+        btn.classList?.toggle?.('is-active', isActive);
+        btn.setAttribute?.('aria-pressed', isActive ? 'true' : 'false');
+    });
+    const select = document.getElementById?.('reader-highlight-mode-select');
+    if (select && select.value !== activeMode) {
+        select.value = activeMode;
+    }
+    return activeMode;
+}
+
+function setReaderVocabHighlightMode(mode) {
+    const normalized = normalizeReaderVocabHighlightMode(mode);
+    try {
+        localStorage.setItem(READER_VOCAB_HIGHLIGHT_MODE_STORAGE_KEY, normalized);
+    } catch {
+        // Ignore storage errors in restricted contexts.
+    }
+    return syncReaderVocabHighlightModeUI(normalized);
+}
+
+if (typeof window !== 'undefined') {
+    window.setReaderVocabHighlightMode = setReaderVocabHighlightMode;
+    window.getReaderVocabHighlightMode = loadReaderVocabHighlightMode;
+    window.syncReaderVocabHighlightModeUI = syncReaderVocabHighlightModeUI;
+}
+if (typeof document !== 'undefined') {
+    if (document.body) {
+        syncReaderVocabHighlightModeUI();
+    } else {
+        document.addEventListener?.('DOMContentLoaded', () => syncReaderVocabHighlightModeUI(), { once: true });
+    }
+}
+
 function toggleReaderMoreMenu(event) {
     event?.stopPropagation?.();
     const menu = document.getElementById('reader-mobile-more-menu');
@@ -3930,6 +3991,7 @@ function toggleReaderMoreMenu(event) {
     const willOpen = !!menu.hidden;
     closeMobileBookmarkPopover();
     closeReaderAudioSettings();
+    if (willOpen) syncReaderVocabHighlightModeUI();
     menu.hidden = !willOpen;
     if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
 }

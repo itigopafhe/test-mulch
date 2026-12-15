@@ -20,6 +20,18 @@
         return Array.from(String(value)).map(char => SPECIAL.has(char) ? '\\' + char : char).join('');
     }
 
+    function getMasteryTier(word) {
+        if (!word || word.status === 'pending') return 'pending';
+        const study = word.study && typeof word.study === 'object' ? word.study : null;
+        const rawLevel = study && study.level !== undefined && study.level !== null && study.level !== ''
+            ? Number(study.level)
+            : NaN;
+        const level = Number.isFinite(rawLevel) ? rawLevel : (word.memorized ? 4 : 0);
+        if (word.memorized || level >= 4) return 'high';
+        if (level >= 2) return 'mid';
+        return 'low';
+    }
+
     function wordCandidates(word, options) {
         const surface = String(options.getSurfaceText ? options.getSurfaceText(word) :
             word?.surfaceText || word?.anchor?.selectedText || word?.word || '').trim();
@@ -105,6 +117,9 @@
         span.dataset.wordIndex = String(wordIndex);
         span.dataset.type = 'word';
         span.dataset.wordStatus = isPending ? 'pending' : 'registered';
+        if (!isPending) {
+            span.dataset.masteryTier = getMasteryTier(word);
+        }
         const hasId = options.hasWordId
             ? options.hasWordId(word?.id)
             : word?.id !== undefined && word?.id !== null && word?.id !== '';
@@ -133,5 +148,5 @@
         return highlighted;
     }
 
-    return Object.freeze({ isEligible, findMatches, apply });
+    return Object.freeze({ isEligible, findMatches, apply, getMasteryTier });
 });

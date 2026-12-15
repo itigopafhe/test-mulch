@@ -10,7 +10,7 @@
     <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=1.24">
+    <link rel="stylesheet" href="style.css?v=1.25">
     <link rel="stylesheet" href="discover.css?v=2">
     <link rel="stylesheet" href="study-center.css?v=14">
     <link rel="stylesheet" href="workspace-ui.css?v=3">
@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="learning-ui.css?v=10">
     <link rel="stylesheet" href="pdf-viewer.css?v=5">
     <link rel="stylesheet" href="bilingual-reader.css?v=2">
-    <link rel="stylesheet" href="reader-layout.css?v=14">
+    <link rel="stylesheet" href="reader-layout.css?v=15">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 </head>
@@ -53,6 +53,21 @@
                             <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 3l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21l1.7-1.7"/></svg>
                             <span>元記事を開く</span>
                         </a>
+                        <div class="reader-more-divider" role="separator"></div>
+                        <div class="reader-more-section" onclick="event.stopPropagation()">
+                            <div class="reader-more-section-label">ハイライト表示</div>
+                            <div class="reader-highlight-mode-grid" role="group" aria-label="単語ハイライト表示モード">
+                                <button type="button" class="reader-highlight-mode-btn is-active" data-reader-highlight-mode="mastery" aria-pressed="true" onclick="setReaderVocabHighlightMode('mastery')">習得度</button>
+                                <button type="button" class="reader-highlight-mode-btn" data-reader-highlight-mode="single" aria-pressed="false" onclick="setReaderVocabHighlightMode('single')">単色</button>
+                                <button type="button" class="reader-highlight-mode-btn" data-reader-highlight-mode="unlearned" aria-pressed="false" onclick="setReaderVocabHighlightMode('unlearned')">未習得</button>
+                                <button type="button" class="reader-highlight-mode-btn" data-reader-highlight-mode="off" aria-pressed="false" onclick="setReaderVocabHighlightMode('off')">オフ</button>
+                            </div>
+                            <div class="reader-highlight-legend" aria-hidden="true">
+                                <span class="reader-highlight-legend-item"><i class="reader-highlight-dot reader-highlight-dot--low"></i>未定着</span>
+                                <span class="reader-highlight-legend-item"><i class="reader-highlight-dot reader-highlight-dot--mid"></i>学習中</span>
+                                <span class="reader-highlight-legend-item"><i class="reader-highlight-dot reader-highlight-dot--high"></i>習得済</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -105,6 +120,12 @@
             </div>
             <button type="button" id="bilingual-toggle-btn" onclick="window.SmartReaderBilingual?.toggle?.()" class="small-edit-btn">対訳</button>
             <button type="button" id="reader-fullscreen-toggle-btn" onclick="window.SmartReaderLayout?.toggleReaderFullscreen?.()" class="small-edit-btn">全画面</button>
+            <select id="reader-highlight-mode-select" class="small-edit-btn reader-highlight-select" aria-label="単語ハイライト表示モード" onchange="setReaderVocabHighlightMode(this.value)">
+                <option value="mastery">ハイライト: 習得度</option>
+                <option value="single">ハイライト: 単色</option>
+                <option value="unlearned">ハイライト: 未習得</option>
+                <option value="off">ハイライト: オフ</option>
+            </select>
             <button type="button" id="reader-save-discover" onclick="saveCurrentDiscoverToLibrary()" class="small-edit-btn" style="display:none;">Libraryに保存</button>
             <button type="button" id="reader-share-discover" onclick="shareCurrentDiscoverReader()" class="small-edit-btn" style="display:none;">共有</button>
             <button onclick="showCurrentArticleVocabulary()" class="small-edit-btn">この資料の単語</button>
@@ -985,8 +1006,8 @@
     <script src="sample-data-v2.js?v=3"></script>
     <script src="reader-header.js?v=3"></script>
     <script src="learning-ui.js?v=4"></script>
-    <script src="reader-vocabulary-highlights.js?v=1"></script>
-    <script src="app.js?v=4.34"></script>
+    <script src="reader-vocabulary-highlights.js?v=2"></script>
+    <script src="app.js?v=4.35"></script>
     <script src="workspace-ui.js?v=5"></script>
     <script src="speech-language-adapter.js?v=2"></script>
     <script src="global-vocab-multiselect.js?v=1.2"></script>
