@@ -24,7 +24,12 @@
         cards: '<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 6V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>',
         clock: '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>',
         article: '<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
-        checkSmall: '<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+        checkSmall: '<svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        play: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>',
+        pause: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+        settings: '<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        prev: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
+        next: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>'
     };
 
     function clampInteger(value, min, max, fallback = 0) {
@@ -52,6 +57,9 @@
             ? saved.srsOrder
             : 'today-first';
 
+        const cardFront = ['term', 'meaning'].includes(saved.cardFront) ? saved.cardFront : 'term';
+        const autoplayDelaySec = [2, 3, 5].includes(Number(saved.autoplayDelaySec)) ? Number(saved.autoplayDelaySec) : 3;
+
         return {
             reviewLimit: clampInteger(saved.reviewLimit, 1, 500, DEFAULT_REVIEW_LIMIT),
             newLimit: clampInteger(saved.newLimit, 0, 200, DEFAULT_NEW_LIMIT),
@@ -60,7 +68,11 @@
             autoRequeueWrong: typeof saved.autoRequeueWrong === 'boolean' ? saved.autoRequeueWrong : true,
             srsOrder,
             shuffle: typeof saved.shuffle === 'boolean' ? saved.shuffle : true,
-            exampleMode
+            exampleMode,
+            cardFront,
+            autoSpeakTerm: typeof saved.autoSpeakTerm === 'boolean' ? saved.autoSpeakTerm : true,
+            autoSpeakMeaning: typeof saved.autoSpeakMeaning === 'boolean' ? saved.autoSpeakMeaning : false,
+            autoplayDelaySec
         };
     }
 
@@ -79,11 +91,23 @@
         srsOrder: savedStudySettings.srsOrder,
         shuffle: savedStudySettings.shuffle,
         exampleMode: savedStudySettings.exampleMode,
+        cardFront: savedStudySettings.cardFront,
+        autoSpeakTerm: savedStudySettings.autoSpeakTerm,
+        autoSpeakMeaning: savedStudySettings.autoSpeakMeaning,
+        autoplayDelaySec: savedStudySettings.autoplayDelaySec,
         contextEntries: null,
         contextLabel: '',
         launchSort: 'weak',
         launchLimit: '20',
+        launchDirection: savedStudySettings.cardFront,
         customLaunchLimit: savedStudySettings.customLaunchLimit
+    };
+
+    const autoplayState = {
+        active: false,
+        timer: null,
+        token: 0,
+        wakeLock: null
     };
 
     let session = null;
@@ -304,10 +328,12 @@
         };
     }
 
-    function readStudy(word) {
-        window.SmartReaderChinese?.normalizeLearning(word);
-        const base = studyDefaults(word);
-        const raw = word && word.study && typeof word.study === 'object' ? word.study : {};
+    function readStudy(word, mode = 'term') {
+        const isReverse = mode === 'meaning';
+        if (!isReverse) window.SmartReaderChinese?.normalizeLearning(word);
+        const base = isReverse ? studyDefaults({}) : studyDefaults(word);
+        const rawObj = isReverse ? word?.reverseStudy : word?.study;
+        const raw = rawObj && typeof rawObj === 'object' ? rawObj : {};
         const merged = { ...base, ...raw };
         merged.seenCount = clampInteger(merged.seenCount, 0, 1000000);
         merged.knownCount = clampInteger(merged.knownCount, 0, 1000000);
@@ -315,7 +341,7 @@
         merged.wrongCount = clampInteger(merged.wrongCount, 0, 1000000);
         merged.sessionCount = clampInteger(merged.sessionCount, 0, 1000000);
         merged.correctStreak = clampInteger(merged.correctStreak, 0, 1000000);
-        merged.level = clampInteger(merged.level, 0, 6, word?.memorized ? 4 : 0);
+        merged.level = clampInteger(merged.level, 0, 6, !isReverse && word?.memorized ? 4 : 0);
         merged.intervalDays = clampInteger(merged.intervalDays, 0, 3650);
         merged.lapseCount = clampInteger(merged.lapseCount, 0, 1000000);
         merged.firstResponseCount = clampInteger(merged.firstResponseCount, 0, 1000000);
@@ -391,7 +417,8 @@
     }
 
     function previewNextIntervals(word, options = {}) {
-        const study = readStudy(word);
+        const mode = options.mode === 'meaning' ? 'meaning' : 'term';
+        const study = readStudy(word, mode);
         const autoRequeue = typeof options.autoRequeueWrong === 'boolean'
             ? options.autoRequeueWrong
             : uiState.autoRequeueWrong;
@@ -403,7 +430,7 @@
                 known: `${Math.max(1, study.intervalDays || 1)}日後`
             };
         }
-        const firstEverKnown = study.sessionCount === 0 && study.level === 0 && !word?.memorized;
+        const firstEverKnown = study.sessionCount === 0 && study.level === 0 && (mode === 'meaning' || !word?.memorized);
         const nextLevel = firstEverKnown ? 2 : Math.min(6, study.level + 1);
         const nextDiff = clampInteger(study.difficultyScore + (firstEverKnown ? -18 : -9), 0, 100, DEFAULT_DIFFICULTY);
         const knownDays = adaptiveIntervalDays(nextLevel, nextDiff, study.level >= 6 ? study.intervalDays : 0);
@@ -424,19 +451,25 @@
         return attempt;
     }
 
-    function ensureStudy(word) {
-        const normalized = readStudy(word);
+    function ensureStudy(word, mode = 'term') {
+        const isReverse = mode === 'meaning';
+        const normalized = readStudy(word, mode);
+        if (isReverse) {
+            word.reverseStudy = { ...(word.reverseStudy && typeof word.reverseStudy === 'object' ? word.reverseStudy : {}), ...normalized, version: STUDY_VERSION };
+            return word.reverseStudy;
+        }
         word.study = { ...(word.study && typeof word.study === 'object' ? word.study : {}), ...normalized, version: STUDY_VERSION };
         return word.study;
     }
 
-    function studyView(word) {
-        const study = readStudy(word);
+    function studyView(word, mode = 'term') {
+        const isReverse = mode === 'meaning';
+        const study = readStudy(word, mode);
         const isNew = study.seenCount === 0
             && study.knownCount === 0
             && study.unsureCount === 0
             && study.wrongCount === 0
-            && !word?.memorized;
+            && (isReverse || !word?.memorized);
         const today = startOfLocalDay();
         const tomorrow = startOfNextLocalDay();
         const next = study.nextReviewAt;
@@ -444,8 +477,10 @@
         const dueToday = next !== null && next >= today && next < tomorrow;
         const due = next !== null && next < tomorrow;
         const suspended = !!study.suspended;
-        const manualMastered = !!study.manualMasteredAt && !!word?.memorized;
-        const mastered = window.SmartReaderLearningTargets?.managed(word) ? !!word?.memorized : manualMastered || !!word?.memorized || study.level >= 4;
+        const manualMastered = !isReverse && !!study.manualMasteredAt && !!word?.memorized;
+        const mastered = isReverse
+            ? study.level >= 4
+            : (window.SmartReaderLearningTargets?.managed(word) ? !!word?.memorized : manualMastered || !!word?.memorized || study.level >= 4);
         const learning = !suspended && !isNew && !mastered;
         const accuracy = study.seenCount ? study.knownCount / study.seenCount : null;
         const weakScore = weaknessScore(study);
@@ -622,14 +657,27 @@
         return result;
     }
 
-    function sortEntriesByMode(entries, mode = 'weak') {
+    function sortEntriesByMode(entries, mode = 'weak', direction = 'term') {
+        const dir = direction === 'meaning' ? 'meaning' : 'term';
         const list = [...(entries || [])];
         if (mode === 'random') return shuffleEntries(list);
-        if (mode === 'due') return sortDue(list, uiState.srsOrder);
+        if (mode === 'due') {
+            if (dir === 'meaning') {
+                return list.sort((a, b) => {
+                    const ra = readStudy(a.word, dir).nextReviewAt;
+                    const rb = readStudy(b.word, dir).nextReviewAt;
+                    if (ra === null && rb === null) return 0;
+                    if (ra === null) return 1;
+                    if (rb === null) return -1;
+                    return uiState.srsOrder === 'oldest-first' ? (ra - rb) : (rb - ra);
+                });
+            }
+            return sortDue(list, uiState.srsOrder);
+        }
         if (mode === 'unlearned') {
             return list.sort((a, b) => {
-                const va = studyView(a.word);
-                const vb = studyView(b.word);
+                const va = studyView(a.word, dir);
+                const vb = studyView(b.word, dir);
                 const rankA = va.isNew ? 0 : (va.mastered ? 2 : 1);
                 const rankB = vb.isNew ? 0 : (vb.mastered ? 2 : 1);
                 if (rankA !== rankB) return rankA - rankB;
@@ -638,8 +686,8 @@
         }
         // Default: weak (苦手優先)
         return list.sort((a, b) => {
-            const va = studyView(a.word);
-            const vb = studyView(b.word);
+            const va = studyView(a.word, dir);
+            const vb = studyView(b.word, dir);
             return (vb.weaknessScore - va.weaknessScore)
                 || ((vb.due ? 1 : 0) - (va.due ? 1 : 0))
                 || (vb.study.lapseCount - va.study.lapseCount)
@@ -715,7 +763,9 @@
 
     function applyStudyResult(entry, result) {
         const word = entry.word;
-        const study = ensureStudy(word);
+        const isReverse = session?.direction === 'meaning';
+        const studyMode = isReverse ? 'meaning' : 'term';
+        const study = ensureStudy(word, studyMode);
         const timestamp = Date.now();
         const previousNextReviewAt = study.nextReviewAt;
         const wasDueBeforeAnswer = previousNextReviewAt !== null
@@ -723,11 +773,11 @@
         const firstEvaluation = !session.evaluated.has(entry.key);
         const previousLevel = study.level;
         const previousSessionCount = study.sessionCount;
-        const wasPreviouslyLearned = previousLevel > 0 || !!word.memorized || study.firstKnownCount > 0;
-        const manualMasteredBeforeAnswer = !!study.manualMasteredAt && !!word.memorized;
+        const wasPreviouslyLearned = previousLevel > 0 || (!isReverse && !!word.memorized) || study.firstKnownCount > 0;
+        const manualMasteredBeforeAnswer = !isReverse && !!study.manualMasteredAt && !!word.memorized;
         const attempt = sessionAttemptState(entry.key);
 
-        if (result === 'wrong' && study.manualMasteredAt) {
+        if (!isReverse && result === 'wrong' && study.manualMasteredAt) {
             study.manualMasteredAt = null;
             word.memorized = false;
         }
@@ -757,7 +807,7 @@
             if (result === 'known') {
                 study.firstKnownCount += 1;
                 study.correctStreak += 1;
-                const firstEverKnown = previousSessionCount === 0 && previousLevel === 0 && !word.memorized;
+                const firstEverKnown = previousSessionCount === 0 && previousLevel === 0 && (isReverse || !word.memorized);
                 study.level = firstEverKnown ? 2 : Math.min(6, study.level + 1);
                 adjustDifficulty(study, firstEverKnown ? -18 : -9);
                 study.intervalDays = adaptiveIntervalDays(study.level, study.difficultyScore, previousLevel >= 6 ? study.intervalDays : 0);
@@ -780,11 +830,13 @@
                 study.nextReviewAt = localDayAfter(1, timestamp);
             }
 
-            word.memorized = manualMasteredBeforeAnswer && result !== 'wrong'
-                ? true
-                : study.level >= 4;
-            // SRS updates the schedule without overwriting individual learning flags.
-            window.SmartReaderChinese?.normalizeLearning(word, entry.article);
+            if (!isReverse) {
+                word.memorized = manualMasteredBeforeAnswer && result !== 'wrong'
+                    ? true
+                    : study.level >= 4;
+                // SRS updates the schedule without overwriting individual learning flags.
+                window.SmartReaderChinese?.normalizeLearning(word, entry.article);
+            }
             promoted = study.level > previousLevel;
             demoted = study.level < previousLevel;
         } else {
@@ -801,7 +853,8 @@
         study.lastSessionUnsureCount = attempt.unsure;
         if (result === 'known') study.lastSessionCompletedAt = timestamp;
 
-        word.study = study;
+        if (isReverse) word.reverseStudy = study;
+        else word.study = study;
         return { firstEvaluation, previousLevel, nextLevel: study.level, promoted, demoted, lapse };
     }
 
@@ -811,6 +864,8 @@
             entry,
             hadStudy: Object.prototype.hasOwnProperty.call(word, 'study'),
             study: cloneStudy(word.study),
+            hadReverseStudy: Object.prototype.hasOwnProperty.call(word, 'reverseStudy'),
+            reverseStudy: cloneStudy(word.reverseStudy),
             memorized: !!word.memorized,
             sessionState: {
                 queue: [...session.queue],
@@ -830,6 +885,8 @@
         if (!snapshot || !session) return;
         if (snapshot.hadStudy) snapshot.entry.word.study = cloneStudy(snapshot.study);
         else delete snapshot.entry.word.study;
+        if (snapshot.hadReverseStudy) snapshot.entry.word.reverseStudy = cloneStudy(snapshot.reverseStudy);
+        else delete snapshot.entry.word.reverseStudy;
         snapshot.entry.word.memorized = snapshot.memorized;
         session.queue = [...snapshot.sessionState.queue];
         session.nextRound = [...snapshot.sessionState.nextRound];
@@ -953,6 +1010,8 @@
             clearTimeout(pendingCommit.timerId);
             pendingCommit = null;
         }
+        stopAutoplay();
+        closeSessionSettingsSheet();
         flushSave();
         void recordStudySession(session);
         session = null;
@@ -1022,16 +1081,184 @@
         }
     }
 
-    function speakCurrentWord() {
-        const text = currentWordText();
-        if (!text || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+    function speakText(text, lang = 'en-US', rate = 0.9, onEnd = null) {
+        const cleaned = String(text || '').trim();
+        if (!cleaned || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+            if (typeof onEnd === 'function') onEnd();
+            return false;
+        }
         try {
             window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = 'en-US';
-            utterance.rate = 0.9;
+            const utterance = new SpeechSynthesisUtterance(cleaned);
+            utterance.lang = lang;
+            utterance.rate = rate;
+            if (typeof onEnd === 'function') {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    onEnd();
+                };
+                utterance.onend = finish;
+                utterance.onerror = finish;
+                window.setTimeout(finish, Math.max(2500, Math.min(12000, cleaned.length * 140)));
+            }
             window.speechSynthesis.speak(utterance);
+            return true;
+        } catch (_) {
+            if (typeof onEnd === 'function') onEnd();
+            return false;
+        }
+    }
+
+    function speakCurrentWord(onEnd = null) {
+        return speakText(currentWordText(), 'en-US', 0.9, onEnd);
+    }
+
+    function speakCurrentMeaning(onEnd = null) {
+        const entry = currentSessionEntry();
+        const meaning = entry?.word ? resolveStudySenseDisplay(entry.word).meaning : '';
+        return speakText(meaning, 'ja-JP', 1.0, onEnd);
+    }
+
+    function speakForCardFace(isFlipped, onEnd = null) {
+        const isReverse = session?.direction === 'meaning';
+        if (!isFlipped) {
+            if (!isReverse && uiState.autoSpeakTerm) return speakCurrentWord(onEnd);
+            if (isReverse && uiState.autoSpeakMeaning) return speakCurrentMeaning(onEnd);
+        } else {
+            if (isReverse && uiState.autoSpeakTerm) return speakCurrentWord(onEnd);
+            if (!isReverse && uiState.autoSpeakMeaning) return speakCurrentMeaning(onEnd);
+        }
+        if (typeof onEnd === 'function') onEnd();
+        return false;
+    }
+
+    function releaseWakeLock() {
+        try {
+            autoplayState.wakeLock?.release?.();
         } catch (_) {}
+        autoplayState.wakeLock = null;
+    }
+
+    function requestWakeLock() {
+        try {
+            if (navigator.wakeLock?.request && !autoplayState.wakeLock) {
+                navigator.wakeLock.request('screen').then(lock => {
+                    autoplayState.wakeLock = lock;
+                    lock?.addEventListener?.('release', () => { autoplayState.wakeLock = null; });
+                }).catch(() => {});
+            }
+        } catch (_) {}
+    }
+
+    function stopAutoplay() {
+        autoplayState.active = false;
+        autoplayState.token += 1;
+        if (autoplayState.timer) {
+            clearTimeout(autoplayState.timer);
+            autoplayState.timer = null;
+        }
+        try { window.speechSynthesis?.cancel?.(); } catch (_) {}
+        releaseWakeLock();
+        updateAutoplayControls();
+    }
+
+    function updateAutoplayControls() {
+        const btn = document.getElementById('study-session-autoplay');
+        if (btn) {
+            btn.classList.toggle('is-active', autoplayState.active);
+            btn.setAttribute('aria-pressed', String(autoplayState.active));
+            btn.setAttribute('aria-label', autoplayState.active ? '聞き流しを一時停止' : '聞き流し自動再生');
+            btn.title = autoplayState.active ? '聞き流しを一時停止' : '聞き流し自動再生';
+            btn.innerHTML = autoplayState.active ? SVG_ICONS.pause : SVG_ICONS.play;
+        }
+        const bar = document.getElementById('study-autoplay-bar');
+        const touch = document.querySelector('.study-touch-actions');
+        if (bar) bar.hidden = !autoplayState.active;
+        if (touch) touch.hidden = autoplayState.active;
+        const toggle = document.getElementById('study-ss-autoplay');
+        if (toggle) toggle.checked = autoplayState.active;
+    }
+
+    function scheduleAutoplayStep() {
+        if (!autoplayState.active || !session || session.finished) {
+            stopAutoplay();
+            return;
+        }
+        if (autoplayState.timer) {
+            clearTimeout(autoplayState.timer);
+            autoplayState.timer = null;
+        }
+        const token = ++autoplayState.token;
+        const delayMs = (uiState.autoplayDelaySec || 3) * 1000;
+        const card = document.getElementById('study-flashcard');
+        if (!card) return;
+        const isFlipped = card.classList.contains('flipped');
+
+        if (!isFlipped) {
+            speakForCardFace(false, () => {
+                if (!autoplayState.active || autoplayState.token !== token) return;
+                autoplayState.timer = window.setTimeout(() => {
+                    if (!autoplayState.active || autoplayState.token !== token) return;
+                    const currentCard = document.getElementById('study-flashcard');
+                    if (currentCard && !currentCard.classList.contains('flipped')) {
+                        currentCard.classList.add('flipped');
+                    }
+                    speakForCardFace(true, () => {
+                        if (!autoplayState.active || autoplayState.token !== token) return;
+                        autoplayState.timer = window.setTimeout(() => {
+                            if (!autoplayState.active || autoplayState.token !== token) return;
+                            stepAutoplayCard(1);
+                        }, 1800);
+                    });
+                }, delayMs);
+            });
+        } else {
+            speakForCardFace(true, () => {
+                if (!autoplayState.active || autoplayState.token !== token) return;
+                autoplayState.timer = window.setTimeout(() => {
+                    if (!autoplayState.active || autoplayState.token !== token) return;
+                    stepAutoplayCard(1);
+                }, 1800);
+            });
+        }
+    }
+
+    function stepAutoplayCard(delta) {
+        if (!session || session.finished) return;
+        if (autoplayState.timer) {
+            clearTimeout(autoplayState.timer);
+            autoplayState.timer = null;
+        }
+        try { window.speechSynthesis?.cancel?.(); } catch (_) {}
+        const nextIndex = session.index + delta;
+        if (nextIndex < 0) return;
+        if (nextIndex >= session.queue.length) {
+            stopAutoplay();
+            session.finished = true;
+            renderSession();
+            return;
+        }
+        session.index = nextIndex;
+        renderSession();
+    }
+
+    function toggleAutoplay(forceState = null) {
+        const next = forceState === null ? !autoplayState.active : !!forceState;
+        if (next === autoplayState.active) {
+            updateAutoplayControls();
+            return;
+        }
+        if (!next) {
+            stopAutoplay();
+            return;
+        }
+        if (!session || session.finished) return;
+        autoplayState.active = true;
+        requestWakeLock();
+        updateAutoplayControls();
+        scheduleAutoplayStep();
     }
 
     function hasActiveTextSelection() {
@@ -1048,7 +1275,8 @@
 
     function renderCardContent(entry) {
         const word = entry.word || {};
-        const view = studyView(word);
+        const isReverse = session?.direction === 'meaning';
+        const view = studyView(word, isReverse ? 'meaning' : 'term');
         const study = view.study;
         const surface = String(word.surfaceText || '').trim();
         const wordText = String(word.word || '').trim() || surface || '—';
@@ -1057,7 +1285,7 @@
         const otherMeanings = senseDisplay.otherMeanings;
         const memo = String(word.memo || '').trim();
         const context = String(word.context || '').trim();
-        const showContextFront = !!context && uiState.exampleMode === 'always';
+        const showContextFront = !!context && uiState.exampleMode === 'always' && !isReverse;
         const showContextBack = !!context && uiState.exampleMode !== 'none';
         const tags = Array.isArray(word.tags) ? word.tags.filter(Boolean) : [];
         const part = String(word.partOfSpeech || '').trim();
@@ -1067,24 +1295,39 @@
         card.style.transform = '';
         card.style.removeProperty('--study-feedback-alpha');
         card.dataset.direction = '';
+        card.dataset.cardFront = isReverse ? 'meaning' : 'term';
 
         const statusPill = entry._requeued
             ? '<span class="study-card-pill is-requeue">再出題</span>'
-            : (view.isNew ? '<span class="study-card-pill is-new">新規</span>' : '');
+            : (isReverse
+                ? '<span class="study-card-pill is-reverse">逆向き</span>'
+                : (view.isNew ? '<span class="study-card-pill is-new">新規</span>' : ''));
 
         const front = card.querySelector('.study-card-front');
         const back = card.querySelector('.study-card-back');
         if (front) {
-            front.innerHTML = `
-                ${statusPill}
-                <div class="study-card-front-body">
-                    <div class="study-card-word study-card-selectable">${escapeHtml(wordText)}</div>
-                    ${surface && surface.toLocaleLowerCase() !== wordText.toLocaleLowerCase() ? `<div class="study-card-surface study-card-selectable">${escapeHtml(surface)}</div>` : ''}
-                    ${(part || tags.length) ? `<div class="study-card-meta">${part ? `<span class="study-card-selectable">${escapeHtml(part)}</span>` : ''}${tags.slice(0, 3).map(tag => `<span class="study-card-selectable">${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
-                    ${showContextFront ? `<div class="study-card-context study-card-context-front study-card-selectable">${escapeHtml(context)}</div>` : ''}
-                </div>
-                <div class="study-card-tap-hint" aria-hidden="true">タップで答えを表示</div>
-            `;
+            if (isReverse) {
+                front.innerHTML = `
+                    ${statusPill}
+                    <div class="study-card-front-body">
+                        <div class="study-card-meaning-front study-card-selectable">${escapeHtml(meaning)}</div>
+                        ${otherMeanings.length ? `<div class="study-card-other-meanings study-card-selectable">${otherMeanings.slice(0, 2).map(item => `<div>${escapeHtml(item)}</div>`).join('')}</div>` : ''}
+                        ${(part || tags.length) ? `<div class="study-card-meta">${part ? `<span class="study-card-selectable">${escapeHtml(part)}</span>` : ''}${tags.slice(0, 3).map(tag => `<span class="study-card-selectable">${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
+                    </div>
+                    <div class="study-card-tap-hint" aria-hidden="true">タップで用語を表示</div>
+                `;
+            } else {
+                front.innerHTML = `
+                    ${statusPill}
+                    <div class="study-card-front-body">
+                        <div class="study-card-word study-card-selectable">${escapeHtml(wordText)}</div>
+                        ${surface && surface.toLocaleLowerCase() !== wordText.toLocaleLowerCase() ? `<div class="study-card-surface study-card-selectable">${escapeHtml(surface)}</div>` : ''}
+                        ${(part || tags.length) ? `<div class="study-card-meta">${part ? `<span class="study-card-selectable">${escapeHtml(part)}</span>` : ''}${tags.slice(0, 3).map(tag => `<span class="study-card-selectable">${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
+                        ${showContextFront ? `<div class="study-card-context study-card-context-front study-card-selectable">${escapeHtml(context)}</div>` : ''}
+                    </div>
+                    <div class="study-card-tap-hint" aria-hidden="true">タップで答えを表示</div>
+                `;
+            }
         }
         if (back) {
             back.innerHTML = `
@@ -1096,7 +1339,7 @@
                     ${memo ? `<div class="study-card-memo study-card-selectable">${escapeHtml(memo)}</div>` : ''}
                     ${showContextBack ? `<div class="study-card-context study-card-selectable">${escapeHtml(context)}</div>` : ''}
                     <div class="study-card-source study-card-selectable">${escapeHtml(entry.articleTitle)}${entry.chapterTitle ? ` / ${escapeHtml(entry.chapterTitle)}` : ''}</div>
-                    <div class="study-card-studyline study-card-selectable">Lv.${study.level} · 苦手度 ${escapeHtml(difficultyLabel(study.difficultyScore))} · 次回 ${escapeHtml(formatShortDate(study.nextReviewAt))}</div>
+                    <div class="study-card-studyline study-card-selectable">${isReverse ? '逆向き ' : ''}Lv.${study.level} · 苦手度 ${escapeHtml(difficultyLabel(study.difficultyScore))} · 次回 ${escapeHtml(formatShortDate(study.nextReviewAt))}</div>
                 </div>
                 <div class="study-card-back-actions">
                     <button type="button" class="study-card-back-action" data-study-open-article>${SVG_ICONS.article}<span>元記事を開く</span></button>
@@ -1147,7 +1390,49 @@
         if (fill) fill.style.width = `${Math.min(100, Math.round((doneCount / Math.max(1, total)) * 100))}%`;
     }
 
+    function getRemainingContinuePool() {
+        if (!session) return [];
+        const completed = session.completedKeys instanceof Set ? new Set(session.completedKeys) : new Set();
+        (session.initialEntries || []).forEach(entry => {
+            if (entry?.key) completed.add(entry.key);
+        });
+        if (session.continueSource === 'daily') {
+            return buildDailyQueue(getAllStudyEntries()).filter(entry => !completed.has(entry.key));
+        }
+        if (Array.isArray(session.sourcePool) && session.sourcePool.length) {
+            return dedupeEntries(session.sourcePool).filter(entry => !completed.has(entry.key));
+        }
+        return [];
+    }
+
+    function continueNextSession(count) {
+        if (!session) return;
+        const remaining = getRemainingContinuePool();
+        if (!remaining.length) return;
+        const requested = clampInteger(count, 1, 999, session.requestedCount || session.initialCount || 10);
+        const sliced = remaining.slice(0, requested);
+        const completedKeys = new Set(session.completedKeys instanceof Set ? session.completedKeys : []);
+        (session.initialEntries || []).forEach(entry => {
+            if (entry?.key) completedKeys.add(entry.key);
+        });
+        const baseLabel = String(session.baseLabel || session.label || '学習').replace(/\s*·\s*\d+語$/, '');
+        const nextLabel = `${baseLabel} · ${sliced.length}語`;
+        const nextOptions = {
+            preserveOrder: true,
+            direction: session.direction || uiState.cardFront,
+            continueSource: session.continueSource || 'pool',
+            sourcePool: session.sourcePool || null,
+            completedKeys,
+            requestedCount: requested,
+            baseLabel
+        };
+        flushSave();
+        void recordStudySession(session);
+        startSession(sliced, nextLabel, nextOptions);
+    }
+
     function renderSessionSummary() {
+        stopAutoplay();
         const stage = document.getElementById('study-session-stage');
         if (!stage || !session) return;
         const attempts = session.attempts instanceof Map ? session.attempts : new Map();
@@ -1155,6 +1440,13 @@
             const attempt = attempts.get(entry.key);
             return attempt && ((Number(attempt.wrong) || 0) + (Number(attempt.unsure) || 0) > 0);
         });
+        const remainingPool = getRemainingContinuePool();
+        const remainingCount = remainingPool.length;
+        const defaultNextCount = remainingCount > 0
+            ? Math.min(remainingCount, clampInteger(session.requestedCount || session.initialCount || 10, 1, 999, 10))
+            : 0;
+        let nextContinueCount = defaultNextCount;
+
         const todayDone = getTodayStudiedCount();
         const remainingGoal = Math.max(0, uiState.dailyGoal - todayDone);
         const goalNote = remainingGoal === 0
@@ -1173,14 +1465,53 @@
                     <div class="study-judge-stat known"><span>${SVG_ICONS.check}</span><strong>${session.stats.known}</strong></div>
                 </div>
                 <div class="study-summary-actions-stack">
+                    ${remainingCount > 0 ? `
+                        <div class="study-summary-continue-box">
+                            <button type="button" id="study-summary-continue" class="study-primary-action study-summary-continue-btn">続けて次の${nextContinueCount}語を学習</button>
+                            <div class="study-summary-continue-controls">
+                                <span class="study-summary-continue-label">次の出題数</span>
+                                <div class="study-launch-stepper">
+                                    <button type="button" class="study-launch-step-btn" data-continue-step="-5" aria-label="5語減らす">−5</button>
+                                    <input type="number" id="study-summary-continue-input" inputmode="numeric" min="1" max="${remainingCount}" step="1" value="${nextContinueCount}" aria-label="次の出題数">
+                                    <span class="study-launch-custom-unit">語</span>
+                                    <button type="button" class="study-launch-step-btn" data-continue-step="5" aria-label="5語増やす">+5</button>
+                                </div>
+                                <button type="button" class="study-summary-all-chip" data-continue-all>残り全部 (${remainingCount})</button>
+                            </div>
+                        </div>
+                    ` : ''}
                     ${missedEntries.length ? `<button type="button" id="study-summary-retry-missed" class="study-summary-retry-btn">△・×（${missedEntries.length}語）だけもう1周する</button>` : ''}
                     <div class="study-summary-actions">
                         <button type="button" id="study-summary-undo" class="study-icon-action" ${session.history.length ? '' : 'disabled'} aria-label="直前の判定を戻す">${SVG_ICONS.undo}</button>
-                        <button type="button" id="study-summary-close" class="study-primary-action">終了</button>
+                        <button type="button" id="study-summary-close" class="${remainingCount > 0 ? 'study-summary-close-secondary' : 'study-primary-action'}">終了</button>
                     </div>
                 </div>
             </div>
         `;
+        const updateContinueUi = value => {
+            nextContinueCount = clampInteger(value, 1, remainingCount, defaultNextCount);
+            const btn = stage.querySelector('#study-summary-continue');
+            const input = stage.querySelector('#study-summary-continue-input');
+            if (btn) btn.textContent = `続けて次の${nextContinueCount}語を学習`;
+            if (input && document.activeElement !== input) input.value = String(nextContinueCount);
+        };
+        stage.querySelector('#study-summary-continue')?.addEventListener('click', () => continueNextSession(nextContinueCount));
+        stage.querySelectorAll('[data-continue-step]').forEach(btn => {
+            btn.addEventListener('click', () => updateContinueUi(nextContinueCount + (Number(btn.dataset.continueStep) || 0)));
+        });
+        stage.querySelector('[data-continue-all]')?.addEventListener('click', () => updateContinueUi(remainingCount));
+        const contInput = stage.querySelector('#study-summary-continue-input');
+        contInput?.addEventListener('input', () => {
+            const parsed = Number(contInput.value);
+            if (!Number.isFinite(parsed) || parsed < 1) return;
+            nextContinueCount = clampInteger(parsed, 1, remainingCount, defaultNextCount);
+            const btn = stage.querySelector('#study-summary-continue');
+            if (btn) btn.textContent = `続けて次の${nextContinueCount}語を学習`;
+        });
+        contInput?.addEventListener('change', () => {
+            updateContinueUi(contInput.value);
+            if (contInput) contInput.value = String(nextContinueCount);
+        });
         stage.querySelector('#study-summary-retry-missed')?.addEventListener('click', () => retryActiveSession('missed'));
         stage.querySelector('#study-summary-undo')?.addEventListener('click', undoLast);
         stage.querySelector('#study-summary-close')?.addEventListener('click', () => closeSession(true));
@@ -1202,7 +1533,8 @@
 
         const entry = currentSessionEntry();
         const intervals = previewNextIntervals(entry?.word, {
-            alreadyEvaluated: entry ? session.evaluated.has(entry.key) : false
+            alreadyEvaluated: entry ? session.evaluated.has(entry.key) : false,
+            mode: session.direction === 'meaning' ? 'meaning' : 'term'
         });
 
         stage.innerHTML = `
@@ -1220,7 +1552,7 @@
                     </div>
                 </div>
             </div>
-            <div class="study-touch-actions" aria-label="判定操作">
+            <div class="study-touch-actions" aria-label="判定操作" ${autoplayState.active ? 'hidden' : ''}>
                 <div class="study-judge-control">
                     <button type="button" class="study-judge-button wrong" data-result="wrong" aria-label="思い出せなかった">${SVG_ICONS.wrong}</button>
                     <small class="study-judge-interval">${escapeHtml(intervals.wrong)}</small>
@@ -1234,9 +1566,23 @@
                     <small class="study-judge-interval">${escapeHtml(intervals.known)}</small>
                 </div>
             </div>
+            <div id="study-autoplay-bar" class="study-autoplay-bar" aria-label="聞き流し操作" ${autoplayState.active ? '' : 'hidden'}>
+                <button type="button" class="study-autoplay-btn" data-autoplay-prev aria-label="前のカード">${SVG_ICONS.prev}</button>
+                <button type="button" class="study-autoplay-btn is-primary" data-autoplay-pause aria-label="一時停止">${SVG_ICONS.pause}<span>一時停止</span></button>
+                <button type="button" class="study-autoplay-btn" data-autoplay-next aria-label="次のカード">${SVG_ICONS.next}</button>
+            </div>
         `;
         renderCardContent(entry);
         bindCardInteractions();
+        stage.querySelector('[data-autoplay-prev]')?.addEventListener('click', () => stepAutoplayCard(-1));
+        stage.querySelector('[data-autoplay-pause]')?.addEventListener('click', () => stopAutoplay());
+        stage.querySelector('[data-autoplay-next]')?.addEventListener('click', () => stepAutoplayCard(1));
+        updateAutoplayControls();
+        if (autoplayState.active) {
+            scheduleAutoplayStep();
+        } else {
+            speakForCardFace(false);
+        }
     }
 
     function resultDirection(dx, dy) {
@@ -1407,7 +1753,10 @@
                 return;
             }
             resetCardPosition(card);
-            if (!state.moved && !hasActiveTextSelection()) card.classList.toggle('flipped');
+            if (!state.moved && !hasActiveTextSelection()) {
+                const flipped = card.classList.toggle('flipped');
+                if (!autoplayState.active) speakForCardFace(flipped);
+            }
         }
 
         card.addEventListener('touchstart', event => {
@@ -1494,7 +1843,10 @@
             if (isCardControlTarget(event.target)) return;
             if (event.key === ' ' || event.key === 'Enter') {
                 event.preventDefault();
-                if (!hasActiveTextSelection()) card.classList.toggle('flipped');
+                if (!hasActiveTextSelection()) {
+                    const flipped = card.classList.toggle('flipped');
+                    if (!autoplayState.active) speakForCardFace(flipped);
+                }
             } else if (event.key === 'ArrowLeft') {
                 event.preventDefault();
                 commitResult('wrong');
@@ -1521,13 +1873,22 @@
         }
         const shouldShuffle = options.shuffle === true || (!options.preserveOrder && uiState.shuffle);
         const queue = shouldShuffle ? shuffleEntries(selected) : [...selected];
+        stopAutoplay();
         pendingCommit = null;
+        const direction = ['term', 'meaning'].includes(options.direction) ? options.direction : uiState.cardFront;
+        const studyMode = direction === 'meaning' ? 'meaning' : 'term';
         session = {
             label: label || '学習',
+            baseLabel: options.baseLabel || label || '学習',
+            direction,
+            continueSource: options.continueSource || (Array.isArray(options.sourcePool) ? 'pool' : null),
+            sourcePool: Array.isArray(options.sourcePool) ? options.sourcePool : null,
+            completedKeys: options.completedKeys instanceof Set ? new Set(options.completedKeys) : new Set(),
+            requestedCount: clampInteger(options.requestedCount, 1, 999, selected.length),
             startedAt: Date.now(),
             initialEntries: [...selected],
             initialStates: new Map(selected.map(entry => {
-                const view = studyView(entry.word);
+                const view = studyView(entry.word, studyMode);
                 return [entry.key, { isNew: view.isNew, due: view.due, difficult: view.difficult, level: view.study.level }];
             })),
             initialCount: selected.length,
@@ -1568,6 +1929,10 @@
             btn.classList.toggle('active', btn.dataset.launchLimit === uiState.launchLimit);
             btn.setAttribute('aria-pressed', String(btn.dataset.launchLimit === uiState.launchLimit));
         });
+        overlay.querySelectorAll('[data-launch-direction]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.launchDirection === uiState.launchDirection);
+            btn.setAttribute('aria-pressed', String(btn.dataset.launchDirection === uiState.launchDirection));
+        });
 
         const customRow = document.getElementById('study-launch-custom-row');
         const customInput = document.getElementById('study-launch-custom-input');
@@ -1594,6 +1959,7 @@
         uiState.contextLabel = contextLabel || (contextEntries ? '選択した範囲' : '今日の復習');
         uiState.launchSort = 'weak';
         uiState.launchLimit = resolvedEntries.length <= 10 ? 'all' : '20';
+        uiState.launchDirection = uiState.cardFront || 'term';
         const overlay = document.getElementById('study-hub-overlay');
         if (!overlay) return;
         updateLaunchSheet();
@@ -1614,7 +1980,11 @@
                 autoRequeueWrong: uiState.autoRequeueWrong,
                 srsOrder: uiState.srsOrder,
                 shuffle: uiState.shuffle,
-                exampleMode: uiState.exampleMode
+                exampleMode: uiState.exampleMode,
+                cardFront: uiState.cardFront,
+                autoSpeakTerm: uiState.autoSpeakTerm,
+                autoSpeakMeaning: uiState.autoSpeakMeaning,
+                autoplayDelaySec: uiState.autoplayDelaySec
             }));
             localStorage.setItem(EXAMPLE_MODE_KEY, uiState.exampleMode);
         } catch (_) {}
@@ -1629,7 +1999,11 @@
             autoRequeueWrong: uiState.autoRequeueWrong,
             srsOrder: uiState.srsOrder,
             shuffle: uiState.shuffle,
-            exampleMode: uiState.exampleMode
+            exampleMode: uiState.exampleMode,
+            cardFront: uiState.cardFront,
+            autoSpeakTerm: uiState.autoSpeakTerm,
+            autoSpeakMeaning: uiState.autoSpeakMeaning,
+            autoplayDelaySec: uiState.autoplayDelaySec
         };
     }
 
@@ -1643,6 +2017,10 @@
         if (['today-first', 'oldest-first'].includes(patch.srsOrder)) uiState.srsOrder = patch.srsOrder;
         if (typeof patch.shuffle === 'boolean') uiState.shuffle = patch.shuffle;
         if (['back', 'always', 'none'].includes(patch.exampleMode)) uiState.exampleMode = patch.exampleMode;
+        if (['term', 'meaning'].includes(patch.cardFront)) uiState.cardFront = patch.cardFront;
+        if (typeof patch.autoSpeakTerm === 'boolean') uiState.autoSpeakTerm = patch.autoSpeakTerm;
+        if (typeof patch.autoSpeakMeaning === 'boolean') uiState.autoSpeakMeaning = patch.autoSpeakMeaning;
+        if ([2, 3, 5].includes(Number(patch.autoplayDelaySec))) uiState.autoplayDelaySec = Number(patch.autoplayDelaySec);
         persistStudySettings();
         window.dispatchEvent(new CustomEvent('smartreader:study-settings-updated', { detail: getSettings() }));
         return getSettings();
@@ -1651,13 +2029,21 @@
     function launchFromSheet() {
         const pool = uiState.contextEntries || [];
         if (!pool.length) return;
-        const ordered = sortEntriesByMode(pool, uiState.launchSort);
+        const direction = uiState.launchDirection === 'meaning' ? 'meaning' : 'term';
+        const ordered = sortEntriesByMode(pool, uiState.launchSort, direction);
         const sliced = uiState.launchLimit === 'all'
             ? ordered
             : uiState.launchLimit === 'custom'
                 ? ordered.slice(0, clampInteger(uiState.customLaunchLimit, 1, 999, DEFAULT_CUSTOM_LAUNCH_LIMIT))
                 : ordered.slice(0, Number(uiState.launchLimit) || 20);
-        startSession(sliced, uiState.contextLabel || '学習', { preserveOrder: true });
+        startSession(sliced, uiState.contextLabel || '学習', {
+            preserveOrder: true,
+            direction,
+            continueSource: 'pool',
+            sourcePool: ordered,
+            requestedCount: sliced.length,
+            baseLabel: uiState.contextLabel || '学習'
+        });
     }
 
     function matchesStudyFilter(word) {
@@ -1912,6 +2298,13 @@
                         </div>
                         <button type="button" id="study-hub-close" class="study-icon-action" aria-label="閉じる">${SVG_ICONS.close}</button>
                     </div>
+                    <div class="study-launch-group study-launch-inline-group">
+                        <span class="study-launch-label">カードの向き</span>
+                        <div class="study-launch-segment study-launch-dir-segment" role="group" aria-label="カードの向き">
+                            <button type="button" data-launch-direction="term" class="active" aria-pressed="true">通常</button>
+                            <button type="button" data-launch-direction="meaning" aria-pressed="false">逆向き</button>
+                        </div>
+                    </div>
                     <div class="study-launch-group">
                         <span class="study-launch-label">出題順</span>
                         <div class="study-launch-segment study-launch-sort-grid" role="group" aria-label="出題順">
@@ -1945,6 +2338,13 @@
             `;
             document.body.appendChild(hub);
             hub.querySelector('#study-hub-close')?.addEventListener('click', closeStudyHub);
+            hub.querySelectorAll('[data-launch-direction]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    uiState.launchDirection = btn.dataset.launchDirection;
+                    updateSettings({ cardFront: uiState.launchDirection });
+                    updateLaunchSheet();
+                });
+            });
             hub.querySelectorAll('[data-launch-sort]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     uiState.launchSort = btn.dataset.launchSort;
@@ -1995,18 +2395,151 @@
                     <header class="study-session-header">
                         <button type="button" id="study-session-close" class="study-icon-action" aria-label="学習を終了">${SVG_ICONS.close}</button>
                         <div class="study-session-progress-wrap"><strong id="study-session-progress">1 / 1</strong><span id="study-session-round">学習</span><span id="study-session-streak" class="study-session-streak" hidden></span></div>
-                        <button type="button" id="study-session-undo" class="study-icon-action" aria-label="直前の判定を戻す">${SVG_ICONS.undo}</button>
+                        <div class="study-session-header-right">
+                            <button type="button" id="study-session-undo" class="study-icon-action" aria-label="直前の判定を戻す">${SVG_ICONS.undo}</button>
+                            <button type="button" id="study-session-autoplay" class="study-icon-action" aria-label="聞き流し自動再生" aria-pressed="false" title="聞き流し自動再生">${SVG_ICONS.play}</button>
+                            <button type="button" id="study-session-settings" class="study-icon-action" aria-label="フラッシュカード設定" title="フラッシュカード設定">${SVG_ICONS.settings}</button>
+                        </div>
                     </header>
                     <div class="study-session-progress-bar" aria-hidden="true"><span id="study-session-progress-fill"></span></div>
                     <div id="study-answer-feedback" class="study-answer-feedback" aria-live="polite"></div>
                     <div id="study-session-stage" class="study-session-stage"></div>
                     <div id="study-session-source" class="study-session-source"></div>
+                    <div id="study-session-settings-backdrop" class="study-ss-backdrop" hidden>
+                        <div class="study-ss-sheet" role="dialog" aria-modal="true" aria-labelledby="study-ss-title">
+                            <div class="study-sheet-handle" aria-hidden="true"></div>
+                            <div class="study-hub-header">
+                                <h2 id="study-ss-title">カード設定</h2>
+                                <button type="button" id="study-ss-close" class="study-icon-action" aria-label="閉じる">${SVG_ICONS.close}</button>
+                            </div>
+                            <div class="study-ss-group">
+                                <div class="study-ss-row-head">
+                                    <span class="study-launch-label">カードの表</span>
+                                    <div class="study-launch-segment study-ss-seg-2" role="group" aria-label="カードの表">
+                                        <button type="button" data-ss-front="term" aria-pressed="true">用語</button>
+                                        <button type="button" data-ss-front="meaning" aria-pressed="false">意味</button>
+                                    </div>
+                                </div>
+                                <p class="study-ss-hint">「意味」にすると逆向き専用の成績として別カウントされます</p>
+                            </div>
+                            <div class="study-ss-group">
+                                <span class="study-launch-label">音声再生</span>
+                                <label class="study-ss-toggle">
+                                    <span>用語を自動読み上げ</span>
+                                    <input type="checkbox" id="study-ss-speak-term">
+                                </label>
+                                <label class="study-ss-toggle">
+                                    <span>意味（日本語）も読み上げ</span>
+                                    <input type="checkbox" id="study-ss-speak-meaning">
+                                </label>
+                                <label class="study-ss-toggle">
+                                    <span>聞き流し自動進行</span>
+                                    <input type="checkbox" id="study-ss-autoplay">
+                                </label>
+                                <div class="study-ss-row-head" style="margin-top:6px;">
+                                    <span class="study-ss-sub-label">めくるまでの間</span>
+                                    <div class="study-launch-segment study-ss-seg-3" role="group" aria-label="めくるまでの間">
+                                        <button type="button" data-ss-delay="2" aria-pressed="false">2秒</button>
+                                        <button type="button" data-ss-delay="3" aria-pressed="true">3秒</button>
+                                        <button type="button" data-ss-delay="5" aria-pressed="false">5秒</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="study-ss-group">
+                                <div class="study-ss-row-head">
+                                    <span class="study-launch-label">例文表示</span>
+                                    <div class="study-launch-segment study-ss-seg-3" role="group" aria-label="例文表示">
+                                        <button type="button" data-ss-example="back" aria-pressed="true">裏面</button>
+                                        <button type="button" data-ss-example="always" aria-pressed="false">常に</button>
+                                        <button type="button" data-ss-example="none" aria-pressed="false">なし</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             `;
             document.body.appendChild(overlay);
             overlay.querySelector('#study-session-close')?.addEventListener('click', () => closeSession(false));
             overlay.querySelector('#study-session-undo')?.addEventListener('click', undoLast);
+            overlay.querySelector('#study-session-autoplay')?.addEventListener('click', () => toggleAutoplay());
+            overlay.querySelector('#study-session-settings')?.addEventListener('click', openSessionSettingsSheet);
+            overlay.querySelector('#study-ss-close')?.addEventListener('click', closeSessionSettingsSheet);
+            overlay.querySelector('#study-session-settings-backdrop')?.addEventListener('click', event => {
+                if (event.target.id === 'study-session-settings-backdrop') closeSessionSettingsSheet();
+            });
+            overlay.querySelectorAll('[data-ss-front]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const nextFront = btn.dataset.ssFront === 'meaning' ? 'meaning' : 'term';
+                    updateSettings({ cardFront: nextFront });
+                    if (session) {
+                        session.direction = nextFront;
+                        if (!session.finished) renderSession();
+                    }
+                    syncSessionSettingsSheet();
+                });
+            });
+            overlay.querySelector('#study-ss-speak-term')?.addEventListener('change', event => {
+                updateSettings({ autoSpeakTerm: !!event.target.checked });
+            });
+            overlay.querySelector('#study-ss-speak-meaning')?.addEventListener('change', event => {
+                updateSettings({ autoSpeakMeaning: !!event.target.checked });
+            });
+            overlay.querySelector('#study-ss-autoplay')?.addEventListener('change', event => {
+                toggleAutoplay(!!event.target.checked);
+            });
+            overlay.querySelectorAll('[data-ss-delay]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    updateSettings({ autoplayDelaySec: Number(btn.dataset.ssDelay) || 3 });
+                    syncSessionSettingsSheet();
+                });
+            });
+            overlay.querySelectorAll('[data-ss-example]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    updateSettings({ exampleMode: btn.dataset.ssExample });
+                    if (session && !session.finished) renderCardContent(currentSessionEntry());
+                    syncSessionSettingsSheet();
+                });
+            });
         }
+    }
+
+    function syncSessionSettingsSheet() {
+        const backdrop = document.getElementById('study-session-settings-backdrop');
+        if (!backdrop) return;
+        const activeFront = session?.direction || uiState.cardFront || 'term';
+        backdrop.querySelectorAll('[data-ss-front]').forEach(btn => {
+            const active = btn.dataset.ssFront === activeFront;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+        const termEl = backdrop.querySelector('#study-ss-speak-term');
+        if (termEl) termEl.checked = !!uiState.autoSpeakTerm;
+        const meanEl = backdrop.querySelector('#study-ss-speak-meaning');
+        if (meanEl) meanEl.checked = !!uiState.autoSpeakMeaning;
+        const autoEl = backdrop.querySelector('#study-ss-autoplay');
+        if (autoEl) autoEl.checked = !!autoplayState.active;
+        backdrop.querySelectorAll('[data-ss-delay]').forEach(btn => {
+            const active = Number(btn.dataset.ssDelay) === Number(uiState.autoplayDelaySec || 3);
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+        backdrop.querySelectorAll('[data-ss-example]').forEach(btn => {
+            const active = btn.dataset.ssExample === uiState.exampleMode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+    }
+
+    function openSessionSettingsSheet() {
+        syncSessionSettingsSheet();
+        const backdrop = document.getElementById('study-session-settings-backdrop');
+        if (backdrop) backdrop.hidden = false;
+    }
+
+    function closeSessionSettingsSheet() {
+        const backdrop = document.getElementById('study-session-settings-backdrop');
+        if (backdrop) backdrop.hidden = true;
     }
 
     function injectStyles() {
@@ -2052,7 +2585,33 @@
             .study-hub-status{min-height:1em;margin:4px 0 6px;color:var(--study-red);font-size:.8rem}
             .study-session-overlay{position:fixed;inset:0;z-index:13000;display:none;background:#f6f2ed;overflow:auto;overscroll-behavior:none}.study-session-overlay.show{display:block}.study-session-open{overflow:hidden}
             .study-session-shell{position:relative;width:min(640px,100%);min-height:100%;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
-            .study-session-header{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:8px}.study-session-progress-wrap{text-align:center;min-width:0}.study-session-progress-wrap strong{display:block;font-size:.98rem;color:#3f352d}.study-session-progress-wrap>span{display:inline-block;margin:1px 3px 0;color:#817568;font-size:.74rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.study-session-streak{padding:2px 7px;border-radius:999px;background:#fff0d5;color:#9b5b08!important;font-weight:800}.study-session-streak[hidden]{display:none!important}
+            .study-session-header{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:8px}
+            .study-session-header-right{display:inline-flex;align-items:center;gap:4px}
+            .study-icon-action.is-active{background:var(--sr-primary,#7a5534);color:#fff;border-color:var(--sr-primary,#7a5534)}
+            .study-launch-inline-group{display:flex;align-items:center;justify-content:space-between;gap:10px}
+            .study-launch-dir-segment{grid-template-columns:repeat(2,minmax(0,1fr));min-width:136px}
+            .study-card-meaning-front{font-size:clamp(1.25rem,5vw,1.65rem);font-weight:800;line-height:1.45;color:#2f2620;word-break:break-word}
+            .study-card-pill.is-reverse{background:#ece6f8;color:#5b4291}
+            .study-autoplay-bar{display:flex;align-items:center;justify-content:center;gap:10px;width:min(300px,100%)}
+            .study-autoplay-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:46px;height:44px;padding:0 14px;border:1px solid #e2d7cb;border-radius:12px;background:#fff;color:#4f4236;font-size:.84rem;font-weight:800;cursor:pointer}
+            .study-autoplay-btn.is-primary{flex:1;border-color:transparent;background:var(--sr-primary,#7a5534);color:#fff}
+            .study-ss-backdrop{position:fixed;inset:0;z-index:13200;display:flex;align-items:flex-end;justify-content:center;background:rgba(36,28,22,.36);padding:0}
+            .study-ss-sheet{width:min(520px,100%);max-height:84vh;overflow:auto;padding:10px 18px max(20px,env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:#fffdf9;box-shadow:0 -12px 32px rgba(45,35,28,.18)}
+            .study-ss-group{padding:12px 0;border-top:1px solid #efe7de}
+            .study-ss-group:first-of-type{border-top:0;padding-top:4px}
+            .study-ss-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+            .study-ss-seg-2{grid-template-columns:repeat(2,minmax(0,1fr));min-width:140px}
+            .study-ss-seg-3{grid-template-columns:repeat(3,minmax(0,1fr));min-width:168px}
+            .study-ss-hint{margin:6px 0 0;font-size:.74rem;color:#8a7c6e}
+            .study-ss-sub-label{font-size:.8rem;font-weight:700;color:#6c5e51}
+            .study-ss-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;font-size:.86rem;font-weight:700;color:#3f352d;cursor:pointer}
+            .study-ss-toggle input{width:18px;height:18px;accent-color:var(--sr-primary,#7a5534)}
+            .study-summary-continue-box{display:flex;flex-direction:column;gap:8px;width:100%;padding:12px;border:1px solid #e6ddd3;border-radius:14px;background:#faf6f1}
+            .study-summary-continue-btn{width:100%;min-height:42px}
+            .study-summary-continue-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+            .study-summary-continue-label{font-size:.76rem;font-weight:700;color:#7a6c5f}
+            .study-summary-all-chip{min-height:30px;padding:0 10px;border:1px solid #dfd4c8;border-radius:999px;background:#fff;color:#5e4f42;font-size:.74rem;font-weight:700;cursor:pointer}
+            .study-summary-close-secondary{flex:1;min-height:42px;padding:8px 14px;border:1px solid #dfd4c8;border-radius:12px;background:#fff;color:#5b4d40;font-size:.88rem;font-weight:800;cursor:pointer}.study-session-progress-wrap{text-align:center;min-width:0}.study-session-progress-wrap strong{display:block;font-size:.98rem;color:#3f352d}.study-session-progress-wrap>span{display:inline-block;margin:1px 3px 0;color:#817568;font-size:.74rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.study-session-streak{padding:2px 7px;border-radius:999px;background:#fff0d5;color:#9b5b08!important;font-weight:800}.study-session-streak[hidden]{display:none!important}
             .study-session-progress-bar{height:4px;margin:8px 46px 0;border-radius:999px;background:#e8dfd6;overflow:hidden}.study-session-progress-bar span{display:block;width:0;height:100%;border-radius:inherit;background:var(--sr-primary,#7a5534);transition:width .24s ease}
             .study-answer-feedback{position:absolute;z-index:20;top:72px;left:50%;transform:translate(-50%,-8px) scale(.94);display:flex;flex-direction:column;align-items:center;gap:2px;min-width:140px;max-width:82%;padding:8px 14px;border:1px solid #dfd5cb;border-radius:14px;background:rgba(255,253,249,.96);box-shadow:0 8px 24px rgba(67,57,48,.12);opacity:0;pointer-events:none}.study-answer-feedback.show{animation:study-feedback-pop .2s ease-out forwards}.study-answer-feedback strong{font-size:.94rem;color:#433930}.study-answer-feedback span{font-size:.7rem;color:#76695e}@keyframes study-feedback-pop{from{opacity:0;transform:translate(-50%,-8px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
             .study-session-stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:420px;padding:8px 0}
@@ -2186,7 +2745,8 @@
             updateSettings,
             buildDailyQueue,
             sortEntriesByMode,
-            getTodayStudiedCount
+            getTodayStudiedCount,
+            handlesAutoAudio: true
         };
         window.SmartReaderStudyCore = coreApi;
 
