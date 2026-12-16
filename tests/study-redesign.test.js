@@ -225,3 +225,11 @@ test('reverse study, flashcard settings sheet, autoplay, and continue-studying c
   assert.match(flashcardJs, /id="study-summary-continue"/);
   assert.match(flashcardJs, /id="study-summary-continue-input"/);
 });
+
+test('study scope picker list prevents horizontal overflow and truncates long labels with ellipsis', () => {
+    const centerCss = read('study-center.css');
+    assert.match(centerCss, /\.study-picker-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    assert.match(centerCss, /\.study-picker-list\s*\{[^}]*overflow-x:\s*hidden/);
+    assert.match(centerCss, /\.study-picker-row\s*\{[^}]*min-width:\s*0/);
+    assert.match(centerCss, /\.study-picker-row-label\s*\{[^}]*text-overflow:\s*ellipsis/);
+});
