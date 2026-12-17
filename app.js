@@ -3560,9 +3560,12 @@ function openArticle(id, origin = null) {
 
     if (!nextArticle.isDiscoverArticle) {
         const viewedAt = Date.now();
-        nextArticle.lastOpenedAt = Math.max(Number(nextArticle.lastOpenedAt) || 0, viewedAt);
+        const prevOpenedAt = Number(nextArticle.lastOpenedAt) || 0;
+        nextArticle.lastOpenedAt = Math.max(prevOpenedAt, viewedAt);
         touchFolderAncestors(libraryItems, nextArticle.parentId, ['lastOpenedAt'], viewedAt);
-        void saveToDB();
+        if (viewedAt - prevOpenedAt >= 60000) {
+            void saveToDB();
+        }
     }
 
     currentArticle = nextArticle;
@@ -5265,10 +5268,10 @@ function rerenderReaderAtPosition(position) {
 async function saveCurrentReadingPosition() {
     if (currentArticle?.renderMode === 'pdf') {
         const page = window.SmartReaderPdfViewer?.getState?.()?.currentPage;
-        if (currentArticle.pdfMeta && Number.isFinite(page)) {
+        if (currentArticle.pdfMeta && Number.isFinite(page) && Number(currentArticle.pdfMeta.lastPage || 1) !== page) {
             currentArticle.pdfMeta.lastPage = page;
+            await saveToDB();
         }
-        await saveToDB();
         return;
     }
     if (!currentArticle || !document.getElementById('text-display')) return;
