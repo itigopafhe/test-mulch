@@ -35,7 +35,7 @@ test('settings hub can switch directly to another workspace with rollback-safe c
 test('loader cache-busts updated workspace modules and loads settings hub', () => {
   assert.match(loader, /workspace-core\.js\?v=5/);
   assert.match(loader, /workspace-ui\.js\?v=5/);
-  assert.match(loader, /settings-hub\.js\?v=5/);
+  assert.match(loader, /settings-hub\.js\?v=6/);
   assert.match(loader, /library-toolbar-polish\.css\?v=12/);
   assert.match(loader, /workspace-ui\.css\?v=3/);
   assert.match(loader, /settings-hub\.css\?v=4/);
@@ -57,4 +57,12 @@ test('document sub-views mark settingsHubView=doc so workspace backup/management
   assert.match(source, /settingsHubView\s*=\s*'main'/);
   assert.match(backupUi, /settingsHubView\s*===\s*'doc'/);
   assert.match(managementUi, /settingsHubView\s*===\s*'doc'/);
+});
+
+test('settings hub storage section shows PDF blob count and provides orphan/all cleanup buttons', () => {
+  assert.match(source, /保存済みPDF本体/);
+  assert.match(source, /不要なPDFを整理/);
+  assert.match(source, /PDF本体をすべて削除/);
+  assert.match(source, /listPdfBlobMetas/);
+  assert.match(source, /deletePdfBlob/);
 });
