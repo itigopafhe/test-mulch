@@ -8,6 +8,7 @@
     let pending = null;
     let capturedContext = null;
     let originalStudyOpen = null;
+    let wrappedStudyApi = null;
     let allowNativeContextStart = false;
 
     function clamp(value, min, max, fallback) {
@@ -460,17 +461,19 @@
 
     function wrapStudyOpen() {
         const api = window.SmartReaderStudy;
-        if (!api?.open || api.open.__presetSettingsWrapped) return;
-        originalStudyOpen = api.open.bind(api);
+        if (!api?.open || wrappedStudyApi === api || api.open.__presetSettingsWrapped) return;
+        const previousOpen = api.open.bind(api);
+        originalStudyOpen = previousOpen;
         const wrapped = function (entries, label) {
             capturedContext = {
                 entries: dedupe(entries),
                 label: String(label || '指定した範囲')
             };
-            return originalStudyOpen(entries, label);
+            return previousOpen(entries, label);
         };
         wrapped.__presetSettingsWrapped = true;
         api.open = wrapped;
+        wrappedStudyApi = api;
     }
 
     function interceptPresetClicks() {
