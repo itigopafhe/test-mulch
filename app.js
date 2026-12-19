@@ -4158,9 +4158,10 @@ function playReaderFromSelection() {
 function hasActiveReaderTextSelection() {
     const selection = window.getSelection?.();
     const display = document.getElementById('text-display');
-    if (!selection || selection.isCollapsed || !selection.toString().trim() || !display || !selection.rangeCount) return false;
+    const bilingualPane = document.getElementById('bilingual-reader-pane');
+    if (!selection || selection.isCollapsed || !selection.toString().trim() || !selection.rangeCount) return false;
     const range = selection.getRangeAt(0);
-    return display.contains(range.commonAncestorContainer);
+    return !!(display?.contains(range.commonAncestorContainer) || bilingualPane?.contains(range.commonAncestorContainer));
 }
 
 function handleReaderClick(e) {
