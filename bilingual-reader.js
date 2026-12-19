@@ -767,6 +767,18 @@
 
         const data = ensurePairsForCurrentChapter();
         const charOffsets = computeSegmentCharOffsets(content, data.pairs);
+        const chapterKey = getChapterKey(chapterId);
+        const articleKey = String(article?.id ?? '');
+        const existingRowsEl = pane.querySelector?.('.bilingual-rows');
+        const sameContext = pane.dataset?.bilingualArticleId === articleKey
+            && pane.dataset?.bilingualChapterKey === chapterKey;
+        const preserveScrollTop = options.preserveScrollTop !== undefined
+            ? options.preserveScrollTop
+            : (options.preserveScroll && sameContext && existingRowsEl ? Number(existingRowsEl.scrollTop) || 0 : null);
+        if (pane.dataset) {
+            pane.dataset.bilingualArticleId = articleKey;
+            pane.dataset.bilingualChapterKey = chapterKey;
+        }
         pane.replaceChildren();
 
         // スリムな1行ツールバー
@@ -927,7 +939,13 @@
             applySearchToRenderedPane({ preserveIndex: true, scrollToActive: false });
         }
 
-        if (options.syncBilingualAnchor) {
+        if (Number.isFinite(preserveScrollTop)) {
+            rows.scrollTop = preserveScrollTop;
+            scheduleScrollSync(() => {
+                const latestRows = pane.querySelector?.('.bilingual-rows');
+                if (latestRows) latestRows.scrollTop = preserveScrollTop;
+            });
+        } else if (options.syncBilingualAnchor) {
             scheduleScrollSync(() => applyBilingualScrollFromAnchor(options.syncBilingualAnchor));
         }
     }
@@ -1010,7 +1028,7 @@
     }
 
     function syncAfterReaderRender() {
-        if (isOpen) render();
+        if (isOpen) render({ preserveScroll: true });
     }
 
     return Object.freeze({
