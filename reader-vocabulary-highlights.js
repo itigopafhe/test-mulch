@@ -132,7 +132,8 @@
         if (!display || !display.ownerDocument?.createRange) return 0;
         const doc = display.ownerDocument;
         let highlighted = 0;
-        display.querySelectorAll('p[data-paragraph-index]').forEach(paragraph => {
+        const selector = options.selector || 'p[data-paragraph-index]';
+        display.querySelectorAll(selector).forEach(paragraph => {
             const { parts, text } = paragraphParts(paragraph, doc);
             const matches = findMatches(text, words, chapterId, options);
             // Process right-to-left so earlier text-node offsets remain stable.

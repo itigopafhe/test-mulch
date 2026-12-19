@@ -392,5 +392,23 @@ test('bilingual reader preserves scroll position on syncAfterReaderRender for th
     assert.match(src, /pane\.dataset\.bilingualArticleId = articleKey/);
     assert.match(src, /pane\.dataset\.bilingualChapterKey = chapterKey/);
     assert.match(src, /if \(Number\.isFinite\(preserveScrollTop\)\)/);
-    assert.match(indexHtml, /bilingual-reader\.js\?v=4/);
+    assert.match(indexHtml, /bilingual-reader\.js\?v=5/);
+});
+
+test('bilingual reader applies vocabulary and note highlights, supports mastery modes, and wires click navigation', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const bilingualSrc = fs.readFileSync(path.join(root, 'bilingual-reader.js'), 'utf8');
+    const highlightsSrc = fs.readFileSync(path.join(root, 'reader-vocabulary-highlights.js'), 'utf8');
+    const styleCss = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+    assert.match(highlightsSrc, /const selector = options\.selector \|\| 'p\[data-paragraph-index\]'/);
+    assert.match(bilingualSrc, /SmartReaderVocabularyHighlights\.apply\(rows, article\.words, chapterId, \{[\s\S]*selector: '\.bilingual-src'/);
+    assert.match(bilingualSrc, /span\.className = 'note-highlight'/);
+    assert.match(bilingualSrc, /syncReaderVocabHighlightModeUI/);
+    assert.match(indexHtml, /id="bilingual-reader-pane"[^>]*onclick="handleReaderClick\(event\)"/);
+    assert.match(styleCss, /#bilingual-reader-pane \.word-highlight:not\(\.word-highlight--pending\)\[data-mastery-tier="high"\]/);
+    assert.match(styleCss, /body\[data-vocab-highlight-mode="off"\] #bilingual-reader-pane \.word-highlight:not\(\.word-highlight--pending\)/);
 });

@@ -871,6 +871,57 @@
         const rows = document.createElement('div');
         rows.className = `bilingual-rows ${tapRevealMode ? 'is-tap-reveal' : ''}`.trim();
 
+        const activeNotes = (Array.isArray(article?.notes) ? article.notes : [])
+            .filter(n => {
+                if (!n || typeof n.originalText !== 'string' || n.originalText.trim().length < 2) return false;
+                if (n.chapterId !== undefined && n.chapterId !== null && n.chapterId !== ''
+                    && String(n.chapterId) !== String(chapterId)) return false;
+                return true;
+            })
+            .sort((a, b) => String(b.originalText || '').length - String(a.originalText || '').length);
+
+        const applyNoteHighlightsToCell = (cell, sourceText) => {
+            if (!activeNotes.length || !sourceText) {
+                cell.textContent = sourceText;
+                return;
+            }
+            const lower = sourceText.toLowerCase();
+            const hits = [];
+            activeNotes.forEach(note => {
+                const needle = String(note.originalText).toLowerCase();
+                if (!needle) return;
+                let from = 0;
+                while (from <= lower.length - needle.length) {
+                    const idx = lower.indexOf(needle, from);
+                    if (idx < 0) break;
+                    const end = idx + needle.length;
+                    if (!hits.some(h => idx < h.end && h.start < end)) {
+                        hits.push({ start: idx, end, note });
+                    }
+                    from = end;
+                }
+            });
+            if (!hits.length) {
+                cell.textContent = sourceText;
+                return;
+            }
+            hits.sort((a, b) => a.start - b.start);
+            const frag = document.createDocumentFragment();
+            let cursor = 0;
+            hits.forEach(h => {
+                if (h.start > cursor) frag.appendChild(document.createTextNode(sourceText.slice(cursor, h.start)));
+                const span = document.createElement('span');
+                span.className = 'note-highlight';
+                if (h.note.id !== undefined && h.note.id !== null) span.dataset.jumpId = String(h.note.id);
+                span.dataset.type = 'note';
+                span.textContent = sourceText.slice(h.start, h.end);
+                frag.appendChild(span);
+                cursor = h.end;
+            });
+            if (cursor < sourceText.length) frag.appendChild(document.createTextNode(sourceText.slice(cursor)));
+            cell.appendChild(frag);
+        };
+
         data.pairs.forEach((pair, idx) => {
             const row = document.createElement('div');
             row.className = 'bilingual-row';
@@ -879,7 +930,7 @@
 
             const srcDiv = document.createElement('div');
             srcDiv.className = 'bilingual-src';
-            srcDiv.textContent = pair.source;
+            applyNoteHighlightsToCell(srcDiv, String(pair.source || ''));
             srcDiv.addEventListener('mouseup', () => {
                 const sel = globalThis.getSelection?.()?.toString?.().trim();
                 if (sel) globalThis.selectedText = sel;
@@ -928,6 +979,18 @@
         });
 
         pane.appendChild(rows);
+
+        if (globalThis.SmartReaderVocabularyHighlights?.apply && Array.isArray(article?.words) && article.words.length) {
+            globalThis.SmartReaderVocabularyHighlights.apply(rows, article.words, chapterId, {
+                selector: '.bilingual-src',
+                isChinese: !!globalThis.SmartReaderChinese?.isChinese?.(article),
+                getSurfaceText: typeof globalThis.getVocabularyWordSurfaceText === 'function' ? globalThis.getVocabularyWordSurfaceText : undefined,
+                hasWordId: typeof globalThis.hasGlobalWordId === 'function' ? globalThis.hasGlobalWordId : undefined
+            });
+        }
+        if (typeof globalThis.syncReaderVocabHighlightModeUI === 'function') {
+            globalThis.syncReaderVocabHighlightModeUI();
+        }
 
         const activeQuery = String(document.getElementById('reader-search-input')?.value || searchState.query || '').trim();
         if (activeQuery && !options.skipSearch) {
