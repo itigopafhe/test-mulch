@@ -381,3 +381,16 @@ test('bilingual reader supports bidirectional scroll sync, search highlights, ta
     assert.match(indexHtml, /id="bilingual-search-target"/);
     assert.match(appJs, /window\.SmartReaderBilingual\?\.isOpen\?\.\(\)/);
 });
+
+test('bilingual reader preserves scroll position on syncAfterReaderRender for the same article and chapter', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'bilingual-reader.js'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+    assert.match(src, /function syncAfterReaderRender\(\)\s*\{\s*if \(isOpen\) render\(\{\s*preserveScroll:\s*true\s*\}\);\s*\}/);
+    assert.match(src, /pane\.dataset\.bilingualArticleId = articleKey/);
+    assert.match(src, /pane\.dataset\.bilingualChapterKey = chapterKey/);
+    assert.match(src, /if \(Number\.isFinite\(preserveScrollTop\)\)/);
+    assert.match(indexHtml, /bilingual-reader\.js\?v=4/);
+});
