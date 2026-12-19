@@ -233,3 +233,198 @@ test('study scope picker list prevents horizontal overflow and truncates long la
     assert.match(centerCss, /\.study-picker-row\s*\{[^}]*min-width:\s*0/);
     assert.match(centerCss, /\.study-picker-row-label\s*\{[^}]*text-overflow:\s*ellipsis/);
 });
+
+test('folder study button opens launch sheet without recursion when study-preset-settings and folder-study-range are both loaded', () => {
+  const byId = new Map();
+  class FakeEl {
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase();
+      this.id = '';
+      this.className = '';
+      this.style = { display: 'block' };
+      this.dataset = {};
+      this._innerHTML = '';
+      this.textContent = '';
+      this.hidden = false;
+      this.disabled = false;
+      this.children = [];
+      this.parentNode = null;
+      this._listeners = new Map();
+      this._classes = new Set();
+      this.classList = {
+        add: (...cs) => cs.forEach(c => this._classes.add(c)),
+        remove: (...cs) => cs.forEach(c => this._classes.delete(c)),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (this._classes.has(c)) { this._classes.delete(c); return false; }
+            this._classes.add(c); return true;
+          }
+          if (force) this._classes.add(c); else this._classes.delete(c);
+          return !!force;
+        },
+        contains: c => this._classes.has(c)
+      };
+      this.attributes = new Map();
+    }
+    set innerHTML(val) {
+      this._innerHTML = String(val);
+      this.children = [];
+      const re = /<(button|div|span|strong|input|select|details|summary|section|p|h2|header|label|small)([^>]*)>/gi;
+      let m;
+      while ((m = re.exec(this._innerHTML))) {
+        const el = new FakeEl(m[1]);
+        const attrs = m[2];
+        const idM = attrs.match(/\bid="([^"]+)"/);
+        if (idM) { el.id = idM[1]; byId.set(el.id, el); }
+        const clsM = attrs.match(/\bclass="([^"]+)"/);
+        if (clsM) { el.className = clsM[1]; clsM[1].split(/\s+/).forEach(c => c && el._classes.add(c)); }
+        const dataRe = /\bdata-([a-z-]+)="([^"]+)"/g;
+        let dm;
+        while ((dm = dataRe.exec(attrs))) {
+          const key = dm[1].replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          el.dataset[key] = dm[2];
+        }
+        el.parentNode = this;
+        this.children.push(el);
+      }
+    }
+    get innerHTML() { return this._innerHTML; }
+    setAttribute(k, v) { this.attributes.set(k, String(v)); if (k === 'hidden') this.hidden = true; }
+    getAttribute(k) { return this.attributes.get(k) ?? null; }
+    toggleAttribute(k, force) { if (k === 'disabled') this.disabled = !!force; }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    }
+    removeEventListener() {}
+    click() {
+      if (this.disabled) return;
+      for (const fn of (this._listeners.get('click') || [])) {
+        fn({ target: this, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+      }
+    }
+    appendChild(c) { c.parentNode = this; this.children.push(c); if (c.id) byId.set(c.id, c); return c; }
+    insertBefore(c) { return this.appendChild(c); }
+    insertAdjacentElement(pos, el) { if (el.id) byId.set(el.id, el); return el; }
+    querySelector(sel) {
+      if (sel.startsWith('#')) return byId.get(sel.slice(1)) || null;
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return this.children.find(c => c._classes.has(cls)) || null;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      if (sel.startsWith('[data-')) {
+        const attr = sel.slice(6, -1).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        return this.children.filter(c => attr in c.dataset);
+      }
+      return [];
+    }
+    closest() { return null; }
+    remove() {}
+    focus() {}
+  }
+
+  const makeAndReg = (tag, id) => { const el = new FakeEl(tag); el.id = id; byId.set(id, el); return el; };
+  makeAndReg('main', 'main-reader');
+  const libSection = makeAndReg('div', 'library-section');
+  libSection.style.display = 'block';
+  makeAndReg('div', 'library-list');
+  makeAndReg('div', 'side-panel');
+  makeAndReg('div', 'panel-content');
+  makeAndReg('div', 'list-search-controls');
+
+  const observerCallbacks = [];
+  class FakeMutationObserver {
+    constructor(cb) { this.cb = cb; observerCallbacks.push(cb); }
+    observe() {}
+    disconnect() {}
+  }
+
+  const doc = {
+    readyState: 'complete',
+    documentElement: new FakeEl('html'),
+    body: new FakeEl('body'),
+    head: new FakeEl('head'),
+    hidden: false,
+    activeElement: null,
+    getElementById: id => byId.get(id) || null,
+    createElement: tag => new Proxy(new FakeEl(tag), {
+      set(target, prop, val) {
+        target[prop] = val;
+        if (prop === 'id' && val) byId.set(val, target);
+        return true;
+      }
+    }),
+    querySelector: sel => {
+      if (sel === '#study-hub-overlay .study-hub') return byId.get('study-hub-overlay')?.querySelector('.study-hub') || null;
+      return null;
+    },
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {}
+  };
+
+  const storage = new Map();
+  const sandbox = {
+    console,
+    setTimeout: fn => fn(),
+    clearTimeout() {},
+    Date, Math, JSON, Number, String, Array, Object, Set, Map, RegExp, Promise,
+    Element: FakeEl,
+    MutationObserver: FakeMutationObserver,
+    CustomEvent: class CustomEvent { constructor(t, d) { this.type = t; this.detail = d?.detail; } },
+    localStorage: {
+      getItem: k => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: k => storage.delete(k)
+    },
+    getComputedStyle: el => el.style,
+    document: doc,
+    navigator: {},
+    speechSynthesis: { cancel() {}, speak() {}, getVoices() { return []; } },
+    libraryItems: [
+      { id: 101, type: 'folder', name: '英語フォルダ', parentId: null },
+      {
+        id: 102, type: 'article', name: '記事A', parentId: 101,
+        words: [
+          { id: 'w1', word: 'apple', meaning: 'りんご', status: 'saved' },
+          { id: 'w2', word: 'banana', meaning: 'バナナ', status: 'saved' }
+        ]
+      }
+    ],
+    currentFolderId: null,
+    currentArticle: null,
+    currentTab: 'words',
+    escapeHtml: s => String(s),
+    hideAllSections() {},
+    showLibrary() { libSection.style.display = 'block'; },
+    openArticle() {},
+    togglePanel() {},
+    renderList() {}
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.dispatchEvent = () => {};
+
+  vm.runInNewContext(read('flashcard-study.js'), sandbox, { filename: 'flashcard-study.js' });
+  vm.runInNewContext(read('study-preset-settings.js'), sandbox, { filename: 'study-preset-settings.js' });
+  vm.runInNewContext(read('folder-panel-context.js'), sandbox, { filename: 'folder-panel-context.js' });
+  vm.runInNewContext(read('folder-study-range.js'), sandbox, { filename: 'folder-study-range.js' });
+
+  // Simulate DOM mutations firing MutationObserver after folder-study-range.js wrapped SmartReaderStudy.open
+  observerCallbacks.forEach(cb => cb([]));
+
+  sandbox.currentFolderId = 101;
+  sandbox.showLibrary();
+
+  const btn = byId.get('folder-study-button');
+  assert.ok(btn, 'folder-study-button should exist');
+  assert.equal(btn.disabled, false);
+  assert.doesNotThrow(() => btn.click());
+  assert.equal(byId.get('study-hub-overlay')?.classList.contains('show'), true);
+  assert.equal(byId.get('study-hub-title')?.textContent, 'このフォルダ · 英語フォルダ');
+  assert.equal(byId.get('study-launch-count')?.textContent, '2語');
+});
