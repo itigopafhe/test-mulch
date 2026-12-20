@@ -577,14 +577,22 @@
         const hits = findMatchesInText(textContent, query, wholeWord, caseSensitive);
         if (!hits.length) return [];
 
+        const textNodes = [];
+        const collectTextNodes = root => {
+            const list = Array.from(root?.childNodes || []);
+            list.forEach(child => {
+                if (child.nodeType === 3) {
+                    textNodes.push(child);
+                } else if (child.childNodes && child.childNodes.length) {
+                    collectTextNodes(child);
+                }
+            });
+        };
+        collectTextNodes(cell);
+
         const created = [];
         let offset = 0;
-        const children = Array.from(cell.childNodes || []);
-        children.forEach(node => {
-            if (node.nodeType !== 3) {
-                offset += String(node.textContent || '').length;
-                return;
-            }
+        textNodes.forEach(node => {
             const val = String(node.nodeValue || '');
             const start = offset;
             const end = start + val.length;

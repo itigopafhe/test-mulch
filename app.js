@@ -4237,6 +4237,19 @@ async function jumpToItemInReader(id, type = 'word', sourceIndex = null) {
         await switchToChapter(item.chapterId);
     }
 
+    const bilingualPane = document.getElementById('bilingual-reader-pane');
+    if (bilingualPane && !bilingualPane.hidden) {
+        const selector = isNote ? '.note-highlight' : '.word-highlight';
+        const bilingualTarget = Array.from(bilingualPane.querySelectorAll(selector)).find(element => {
+            if (isNote) {
+                return hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id);
+            }
+            return (hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id))
+                || Number.parseInt(element.dataset.wordIndex, 10) === resolvedIndex;
+        });
+        if (flashTemporaryReaderElement(bilingualTarget)) return;
+    }
+
     const display = document.getElementById('text-display');
     if (!isNote) {
         const paragraphs = getReaderParagraphs(getCurrentChapterContent());

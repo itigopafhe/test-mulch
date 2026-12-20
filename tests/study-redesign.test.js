@@ -633,3 +633,28 @@ test('daily study session renders result summary with continue button and mobile
   assert.match(stageHtml, /お疲れさまでした/);
   assert.match(stageHtml, /続けて次の2語を学習/);
 });
+
+test('audit fixes: mobile autoplay hides touch actions, reward UI avoids duplicate retry, reverse mode & autoplay safety work', () => {
+  const tuningSrc = read('flashcard-ui-tuning.js');
+  const rewardSrc = read('study-reward-ui.js');
+  const studySrc = read('flashcard-study.js');
+  const centerSrc = read('study-center.js');
+
+  // 1. Mobile .study-touch-actions respects [hidden]
+  assert.match(tuningSrc, /\.study-touch-actions\[hidden\]\s*\{[\s\S]*?display:\s*none\s*!important/);
+
+  // 2. study-reward-ui places recap above .study-summary-actions-stack and skips duplicate retry when #study-summary-retry-missed exists
+  assert.match(rewardSrc, /summary\.querySelector\('\.study-summary-actions-stack'\)/);
+  assert.match(rewardSrc, /!summary\.querySelector\('#study-summary-retry-missed'\)/);
+
+  // 5, 6, 7. flashcard-study preserves direction on retry, passes mode to studyView in commitResult & snapshot, and guards autoplay
+  assert.match(studySrc, /const direction = session\.direction \|\| uiState\.cardFront \|\| 'term';[\s\S]*?startSession\(selected, label, \{ preserveOrder: true, direction \}\)/);
+  assert.match(studySrc, /const rewardStudyMode = session\.direction === 'meaning' \? 'meaning' : 'term';[\s\S]*?studyView\(rewardEntry\.word, rewardStudyMode\)/);
+  assert.match(studySrc, /const snapStudyMode = session\.direction === 'meaning' \? 'meaning' : 'term';[\s\S]*?studyView\(entry\.word, snapStudyMode\)/);
+  assert.match(studySrc, /if \(autoplayState\.active\) stopAutoplay\(\);/);
+  assert.match(studySrc, /function closeSessionSettingsSheet\(\)[\s\S]*?if \(wasOpen && autoplayState\.active && session && !session\.finished\)[\s\S]*?scheduleAutoplayStep\(\);/);
+
+  // 8. study-center syncs uiState.direction with saved cardFront setting
+  assert.match(centerSrc, /smartreader:study-settings-updated', event =>[\s\S]*?uiState\.direction = front/);
+  assert.match(centerSrc, /if \(settings\.cardFront === 'term' \|\| settings\.cardFront === 'meaning'\)/);
+});
