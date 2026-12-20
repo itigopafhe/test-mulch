@@ -107,8 +107,10 @@
             <div><span>苦手克服</span><strong>${weakCleared}</strong></div>
             <div><span>暗記済み</span><strong>${mastered}</strong></div>
         `;
-        const grid = summary.querySelector('.study-summary-grid');
-        if (grid) grid.insertAdjacentElement('beforebegin', recap);
+        const anchor = summary.querySelector('.study-summary-grid')
+            || summary.querySelector('.study-summary-actions-stack')
+            || summary.querySelector('.study-summary-actions');
+        if (anchor) anchor.insertAdjacentElement('beforebegin', recap);
         else summary.appendChild(recap);
 
         if (weakCleared > 0) {
@@ -121,7 +123,7 @@
         const wrongEntries = (snapshot.entries || []).filter(entry => Number(entry.attempt?.wrong) > 0);
         const unsureEntries = (snapshot.entries || []).filter(entry => Number(entry.attempt?.unsure) > 0);
         const missedEntries = (snapshot.entries || []).filter(entry => (Number(entry.attempt?.wrong) || 0) + (Number(entry.attempt?.unsure) || 0) > 0);
-        if (wrongEntries.length || unsureEntries.length) {
+        if (!summary.querySelector('#study-summary-retry-missed') && (wrongEntries.length || unsureEntries.length)) {
             const retry = document.createElement('div');
             retry.className = 'study-reward-retry-actions';
             if (wrongEntries.length) {

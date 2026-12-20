@@ -1619,6 +1619,7 @@
     function commitResult(result) {
         const card = document.getElementById('study-flashcard');
         if (!card || !session || session.finished || pendingCommit) return;
+        if (autoplayState.active) stopAutoplay();
         card.classList.add('is-committing');
         card.dataset.direction = result;
         const judge = card.querySelector('.study-card-judge');
@@ -1629,16 +1630,17 @@
         if (result === 'unsure') card.style.transform = 'translate3d(0, -110vh, 0)';
 
         const rewardEntry = session.queue[session.index] || null;
+        const rewardStudyMode = session.direction === 'meaning' ? 'meaning' : 'term';
         let rewardBefore = null;
         try {
-            if (rewardEntry?.word) rewardBefore = studyView(rewardEntry.word);
+            if (rewardEntry?.word) rewardBefore = studyView(rewardEntry.word, rewardStudyMode);
         } catch (_) {}
 
         answerCurrent(result, { deferRender: true });
 
         try {
             if (session && rewardEntry?.word) {
-                const rewardAfter = studyView(rewardEntry.word);
+                const rewardAfter = studyView(rewardEntry.word, rewardStudyMode);
                 const currentStreak = result === 'known'
                     ? (Number(session.stats.currentStreak) || 0) + 1
                     : 0;
@@ -2534,6 +2536,14 @@
     }
 
     function openSessionSettingsSheet() {
+        if (autoplayState.active) {
+            autoplayState.token += 1;
+            if (autoplayState.timer) {
+                clearTimeout(autoplayState.timer);
+                autoplayState.timer = null;
+            }
+            try { window.speechSynthesis?.cancel?.(); } catch (_) {}
+        }
         syncSessionSettingsSheet();
         const backdrop = document.getElementById('study-session-settings-backdrop');
         if (backdrop) backdrop.hidden = false;
@@ -2541,7 +2551,11 @@
 
     function closeSessionSettingsSheet() {
         const backdrop = document.getElementById('study-session-settings-backdrop');
+        const wasOpen = !!backdrop && !backdrop.hidden;
         if (backdrop) backdrop.hidden = true;
+        if (wasOpen && autoplayState.active && session && !session.finished) {
+            scheduleAutoplayStep();
+        }
     }
 
     function injectStyles() {
@@ -2675,10 +2689,11 @@
 
     function getActiveSessionSnapshot() {
         if (!session) return null;
+        const snapStudyMode = session.direction === 'meaning' ? 'meaning' : 'term';
         const entries = (Array.isArray(session.initialEntries) ? session.initialEntries : []).map(entry => {
             const attempt = session.attempts instanceof Map ? session.attempts.get(entry.key) : null;
             const senseDisplay = resolveStudySenseDisplay(entry.word || {});
-            const view = entry.word ? studyView(entry.word) : null;
+            const view = entry.word ? studyView(entry.word, snapStudyMode) : null;
             return {
                 key: entry.key || '',
                 articleId: entry.articleId ?? entry.article?.id ?? null,
@@ -2719,8 +2734,9 @@
         const label = mode === 'wrong'
             ? `×だけ再挑戦 · ${selected.length}語`
             : (mode === 'unsure' ? `△をもう一度 · ${selected.length}語` : `△・×を再挑戦 · ${selected.length}語`);
+        const direction = session.direction || uiState.cardFront || 'term';
         closeSession(true);
-        window.setTimeout(() => startSession(selected, label, { preserveOrder: true }), 0);
+        window.setTimeout(() => startSession(selected, label, { preserveOrder: true, direction }), 0);
         return true;
     }
 

@@ -602,6 +602,9 @@
                     gap: 12px !important;
                     margin: 2px auto 0 !important;
                 }
+                .study-touch-actions[hidden] {
+                    display: none !important;
+                }
                 .study-judge-button {
                     width: 100% !important;
                     height: 48px !important;
