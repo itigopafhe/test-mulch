@@ -166,7 +166,7 @@ test('flashcard-study.js and study-center.js initialize and open Study tab witho
       }
     }),
     querySelector: () => null,
-    querySelectorAll: () => [],
+    querySelectorAll: sel => byId.get('study-session-stage')?.querySelectorAll(sel) || [],
     addEventListener() {},
     removeEventListener() {},
   };
@@ -241,7 +241,7 @@ test('folder study button opens launch sheet without recursion when study-preset
       this.tagName = tag.toUpperCase();
       this.id = '';
       this.className = '';
-      this.style = { display: 'block' };
+      this.style = { display: 'block', setProperty() {}, removeProperty() {} };
       this.dataset = {};
       this._innerHTML = '';
       this.textContent = '';
@@ -319,11 +319,16 @@ test('folder study button opens launch sheet without recursion when study-preset
         const attr = sel.slice(6, -1).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
         return this.children.filter(c => attr in c.dataset);
       }
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return this.children.filter(c => c._classes.has(cls));
+      }
       return [];
     }
     closest() { return null; }
     remove() {}
     focus() {}
+    getBoundingClientRect() { return { width: 320, height: 340, top: 0, left: 0 }; }
   }
 
   const makeAndReg = (tag, id) => { const el = new FakeEl(tag); el.id = id; byId.set(id, el); return el; };
@@ -427,4 +432,204 @@ test('folder study button opens launch sheet without recursion when study-preset
   assert.equal(byId.get('study-hub-overlay')?.classList.contains('show'), true);
   assert.equal(byId.get('study-hub-title')?.textContent, 'このフォルダ · 英語フォルダ');
   assert.equal(byId.get('study-launch-count')?.textContent, '2語');
+});
+
+test('daily study session renders result summary with continue button and mobile header fits all action buttons', () => {
+  const tuningJs = read('flashcard-ui-tuning.js');
+  assert.match(tuningJs, /\.study-session-header\s*\{\s*grid-template-columns:\s*36px minmax\(0, 1fr\) auto;/);
+  assert.doesNotMatch(tuningJs, /grid-template-columns:\s*40px 1fr 40px/);
+
+  const byId = new Map();
+  class FakeEl {
+    constructor(tag = 'div') {
+      this.tagName = tag.toUpperCase();
+      this.id = '';
+      this.className = '';
+      this.style = { display: 'block', setProperty() {}, removeProperty() {} };
+      this.dataset = {};
+      this._innerHTML = '';
+      this.textContent = '';
+      this.hidden = false;
+      this.disabled = false;
+      this.children = [];
+      this.parentNode = null;
+      this._listeners = new Map();
+      this._classes = new Set();
+      this.classList = {
+        add: (...cs) => cs.forEach(c => this._classes.add(c)),
+        remove: (...cs) => cs.forEach(c => this._classes.delete(c)),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (this._classes.has(c)) { this._classes.delete(c); return false; }
+            this._classes.add(c); return true;
+          }
+          if (force) this._classes.add(c); else this._classes.delete(c);
+          return !!force;
+        },
+        contains: c => this._classes.has(c)
+      };
+      this.attributes = new Map();
+    }
+    set innerHTML(val) {
+      this._innerHTML = String(val);
+      this.children = [];
+      const re = /<(button|div|span|strong|input|select|details|summary|section|p|h2|header|label|small)([^>]*)>/gi;
+      let m;
+      while ((m = re.exec(this._innerHTML))) {
+        const el = new FakeEl(m[1]);
+        const attrs = m[2];
+        const idM = attrs.match(/\bid="([^"]+)"/);
+        if (idM) { el.id = idM[1]; byId.set(el.id, el); }
+        const clsM = attrs.match(/\bclass="([^"]+)"/);
+        if (clsM) { el.className = clsM[1]; clsM[1].split(/\s+/).forEach(c => c && el._classes.add(c)); }
+        const dataRe = /\bdata-([a-z-]+)(?:="([^"]*)")?/g;
+        let dm;
+        while ((dm = dataRe.exec(attrs))) {
+          const key = dm[1].replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          el.dataset[key] = dm[2] ?? '';
+        }
+        el.parentNode = this;
+        this.children.push(el);
+      }
+    }
+    get innerHTML() { return this._innerHTML; }
+    setAttribute(k, v) { this.attributes.set(k, String(v)); if (k === 'hidden') this.hidden = true; }
+    getAttribute(k) { return this.attributes.get(k) ?? null; }
+    toggleAttribute(k, force) { if (k === 'disabled') this.disabled = !!force; }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    }
+    removeEventListener() {}
+    click() {
+      if (this.disabled) return;
+      for (const fn of (this._listeners.get('click') || [])) {
+        fn({ target: this, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+      }
+    }
+    appendChild(c) { c.parentNode = this; this.children.push(c); if (c.id) byId.set(c.id, c); return c; }
+    insertBefore(c) { return this.appendChild(c); }
+    insertAdjacentElement(pos, el) { if (el.id) byId.set(el.id, el); return el; }
+    querySelector(sel) {
+      if (sel.startsWith('#')) return byId.get(sel.slice(1)) || null;
+      if (sel.startsWith('[data-')) {
+        const attr = sel.slice(6, -1).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        return this.children.find(c => attr in c.dataset) || null;
+      }
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return this.children.find(c => c._classes.has(cls)) || null;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      if (sel.startsWith('[data-')) {
+        const attr = sel.slice(6, -1).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        return this.children.filter(c => attr in c.dataset);
+      }
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return this.children.filter(c => c._classes.has(cls));
+      }
+      return [];
+    }
+    closest() { return null; }
+    remove() {}
+    focus() {}
+    getBoundingClientRect() { return { width: 320, height: 340, top: 0, left: 0 }; }
+  }
+
+  const doc = {
+    readyState: 'complete',
+    body: new FakeEl('body'),
+    head: new FakeEl('head'),
+    hidden: false,
+    activeElement: null,
+    getElementById: id => byId.get(id) || null,
+    createElement: tag => new Proxy(new FakeEl(tag), {
+      set(target, prop, val) {
+        target[prop] = val;
+        if (prop === 'id' && val) byId.set(val, target);
+        return true;
+      }
+    }),
+    querySelector: () => null,
+    querySelectorAll: sel => byId.get('study-session-stage')?.querySelectorAll(sel) || [],
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const storage = new Map();
+  const article = {
+    id: 1,
+    type: 'article',
+    name: 'Test Article',
+    words: [
+      { id: 'w1', word: 'one', meaning: '1', status: 'saved' },
+      { id: 'w2', word: 'two', meaning: '2', status: 'saved' },
+      { id: 'w3', word: 'three', meaning: '3', status: 'saved' },
+      { id: 'w4', word: 'four', meaning: '4', status: 'saved' }
+    ]
+  };
+  const timers = [];
+  const flushTimers = () => {
+    while (timers.length) {
+      const t = timers.shift();
+      if (!t.cleared) t.fn();
+    }
+  };
+  const sandbox = {
+    console,
+    setTimeout: fn => { const id = timers.length + 1; timers.push({ id, fn, cleared: false }); return id; },
+    clearTimeout: id => { const t = timers.find(item => item.id === id); if (t) t.cleared = true; },
+    requestAnimationFrame: fn => { fn(); return 1; },
+    Date, Math, JSON, Number, String, Array, Object, Set, Map, RegExp, Promise,
+    CustomEvent: class CustomEvent { constructor(t, d) { this.type = t; this.detail = d?.detail; } },
+    localStorage: {
+      getItem: k => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: k => storage.delete(k)
+    },
+    document: doc,
+    navigator: {},
+    speechSynthesis: { cancel() {}, speak() {}, getVoices() { return []; } },
+    libraryItems: [article],
+    escapeHtml: s => String(s),
+    hideAllSections() {}
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.dispatchEvent = () => {};
+
+  vm.runInNewContext(read('flashcard-study.js'), sandbox, { filename: 'flashcard-study.js' });
+
+  const entries = article.words.slice(0, 2).map((word, index) => ({
+    key: `1::id::${word.id}`,
+    article,
+    articleId: 1,
+    articleTitle: article.name,
+    chapterId: null,
+    chapterTitle: '',
+    word,
+    sourceIndex: index
+  }));
+  sandbox.SmartReaderStudy.startEntries(entries, '今日の復習 · 2語', {
+    preserveOrder: true,
+    continueSource: 'daily',
+    requestedCount: 2,
+    baseLabel: '今日の復習'
+  });
+
+  // Judge both cards as known -> should complete and render summary without throwing
+  for (let i = 0; i < 2; i += 1) {
+    const stage = byId.get('study-session-stage');
+    const knownBtn = stage.querySelectorAll('[data-result]').find(b => b.dataset.result === 'known');
+    assert.ok(knownBtn, `known button should exist on card ${i + 1}`);
+    assert.doesNotThrow(() => { knownBtn.click(); flushTimers(); });
+  }
+
+  const stageHtml = byId.get('study-session-stage')?.innerHTML || '';
+  assert.match(stageHtml, /study-session-summary/);
+  assert.match(stageHtml, /お疲れさまでした/);
+  assert.match(stageHtml, /続けて次の2語を学習/);
 });
