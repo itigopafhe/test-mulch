@@ -1397,7 +1397,9 @@
             if (entry?.key) completed.add(entry.key);
         });
         if (session.continueSource === 'daily') {
-            return buildDailyQueue(getAllStudyEntries()).filter(entry => !completed.has(entry.key));
+            const daily = buildDailyQueue(getAllStudyEntries());
+            const combined = Array.isArray(daily?.combined) ? daily.combined : [];
+            return combined.filter(entry => !completed.has(entry.key));
         }
         if (Array.isArray(session.sourcePool) && session.sourcePool.length) {
             return dedupeEntries(session.sourcePool).filter(entry => !completed.has(entry.key));
@@ -2585,7 +2587,7 @@
             .study-hub-status{min-height:1em;margin:4px 0 6px;color:var(--study-red);font-size:.8rem}
             .study-session-overlay{position:fixed;inset:0;z-index:13000;display:none;background:#f6f2ed;overflow:auto;overscroll-behavior:none}.study-session-overlay.show{display:block}.study-session-open{overflow:hidden}
             .study-session-shell{position:relative;width:min(640px,100%);min-height:100%;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
-            .study-session-header{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:8px}
+            .study-session-header{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:8px}
             .study-session-header-right{display:inline-flex;align-items:center;gap:4px}
             .study-icon-action.is-active{background:var(--sr-primary,#7a5534);color:#fff;border-color:var(--sr-primary,#7a5534)}
             .study-launch-inline-group{display:flex;align-items:center;justify-content:space-between;gap:10px}
