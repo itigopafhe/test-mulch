@@ -5379,6 +5379,7 @@ function showUnifiedModal() {
 
 function closeModal() {
     document.getElementById('unified-modal-overlay').classList.remove('show');
+    document.getElementById('unified-modal-overlay').classList.remove('study-above-session');
     unlockReaderScrollForModal();
     editingId = null;
     editingSourceIndex = null;
@@ -5656,6 +5657,9 @@ async function deleteCurrentModalItem() {
         article.words.splice(wordIndex, 1);
         await saveToDB();
         closeModal();
+        window.dispatchEvent(new CustomEvent('smartreader:word-edited', {
+            detail: { articleId: reference.articleId, wordId: reference.wordId, sourceIndex: wordIndex, deleted: true }
+        }));
         globalVocabularyState.expandedKey = null;
         globalVocabularyState.entries = collectGlobalVocabulary();
         renderGlobalVocabulary();
@@ -7359,27 +7363,42 @@ async function setGlobalGroupMemorized(groupKey, memorized) {
     renderGlobalVocabulary();
 }
 
+function openWordEditorByRef(articleId, wordId, sourceIndex = null) {
+    const article = allReaderArticles().find(item => globalIdsEqual(item.id, articleId));
+    if (!article) return false;
+    ensureArticleCollections(article);
+    const index = resolveGlobalWordSourceIndex(article.words, wordId, sourceIndex);
+    const word = index >= 0 ? article.words[index] : null;
+    if (!word) return false;
+    globalVocabularyEditRef = {
+        articleId: article.id,
+        wordId: word.id,
+        sourceIndex: index
+    };
+    editingId = word.id;
+    switchModalType('word');
+    const metadata = getVocabularyWordRuntimeMetadata(word);
+    document.getElementById('input-word-text').value = word.word || '';
+    document.getElementById('input-word-surface-text').value = metadata.surfaceText;
+    document.getElementById('input-word-meaning').value = word.meaning || '';
+    document.getElementById('input-word-part-of-speech').value = metadata.partOfSpeech;
+    document.getElementById('input-word-tags').value = metadata.tags.join(', ');
+    document.getElementById('input-word-memo').value = word.memo || '';
+    document.getElementById('input-word-context').value = word.context || '';
+    // The study session overlay sits above the modal's usual layer.
+    document.getElementById('unified-modal-overlay')?.classList.add('study-above-session');
+    showUnifiedModal();
+    window.SmartReaderChinese?.syncEditor(article, word);
+    return true;
+}
+
+window.SmartReaderWordEditor = { openByRef: openWordEditorByRef };
+
 function openGlobalVocabularyWordEditor(key) {
     const entry = findGlobalEntry(key);
     const source = getGlobalEntrySource(entry);
     if (!entry || !source) return;
-    globalVocabularyEditRef = {
-        articleId: source.article.id,
-        wordId: source.word.id,
-        sourceIndex: source.index
-    };
-    editingId = source.word.id;
-    switchModalType('word');
-    const metadata = getVocabularyWordRuntimeMetadata(source.word);
-    document.getElementById('input-word-text').value = source.word.word || '';
-    document.getElementById('input-word-surface-text').value = metadata.surfaceText;
-    document.getElementById('input-word-meaning').value = source.word.meaning || '';
-    document.getElementById('input-word-part-of-speech').value = metadata.partOfSpeech;
-    document.getElementById('input-word-tags').value = metadata.tags.join(', ');
-    document.getElementById('input-word-memo').value = source.word.memo || '';
-    document.getElementById('input-word-context').value = source.word.context || '';
-    showUnifiedModal();
-    window.SmartReaderChinese?.syncEditor(source.article, source.word);
+    openWordEditorByRef(source.article.id, source.word.id, source.index);
 }
 
 async function saveGlobalVocabularyWordFromModal() {
@@ -7407,6 +7426,9 @@ async function saveGlobalVocabularyWordFromModal() {
     closeModal();
     globalVocabularyState.entries = collectGlobalVocabulary();
     renderGlobalVocabulary();
+    window.dispatchEvent(new CustomEvent('smartreader:word-edited', {
+        detail: { articleId: reference.articleId, wordId: reference.wordId, sourceIndex: wordIndex }
+    }));
 }
 
 async function deleteGlobalVocabularyWord(key) {

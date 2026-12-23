@@ -226,6 +226,11 @@ test('reverse study, flashcard settings sheet, autoplay, and continue-studying c
   assert.match(flashcardJs, /id="study-ss-speak-meaning"/);
   assert.match(flashcardJs, /id="study-summary-continue"/);
   assert.match(flashcardJs, /id="study-summary-continue-input"/);
+  assert.match(flashcardJs, /出題された単語/);
+  assert.match(flashcardJs, /data-summary-hide/);
+  assert.match(flashcardJs, /data-summary-edit/);
+  assert.match(flashcardJs, /data-summary-article/);
+  assert.match(read('app.js'), /SmartReaderWordEditor/);
 });
 
 test('filtered study doc tree prevents horizontal overflow and truncates long labels with ellipsis', () => {
