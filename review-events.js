@@ -7,7 +7,7 @@
 
     const SCHEMA_VERSION = 1;
     const PREFIX = 'review_events_v1';
-    const ACTIVE_WORKSPACE_KEY = 'smart_reader_active_workspace_v1';
+    const ACTIVE_WORKSPACE_KEY = 'smart_reader_active_workspace_id';
     const DEFAULT_WORKSPACE_ID = 'workspace-main';
     const MAX_EVENTS = 20000;
     const ANSWER_TIME_CAP_MS = 60000;
@@ -36,14 +36,17 @@
 
     async function resolveWorkspaceId() {
         if (workspaceIdOverride) return String(workspaceIdOverride);
+        const activeKey = (typeof window !== 'undefined' && window.SmartReaderWorkspace?.ACTIVE_WORKSPACE_KEY)
+            || ACTIVE_WORKSPACE_KEY;
         try {
             const store = getStore();
             if (store?.getItem) {
-                const active = await store.getItem(ACTIVE_WORKSPACE_KEY);
+                const active = await store.getItem(activeKey);
                 if (active && String(active).trim()) return String(active).trim();
             }
         } catch (_) {}
-        return DEFAULT_WORKSPACE_ID;
+        return (typeof window !== 'undefined' && window.SmartReaderWorkspace?.DEFAULT_WORKSPACE_ID)
+            || DEFAULT_WORKSPACE_ID;
     }
 
     function monthKeyFromTs(ts = Date.now()) {
@@ -324,6 +327,7 @@
 
     return {
         SCHEMA_VERSION,
+        ACTIVE_WORKSPACE_KEY,
         MAX_EVENTS,
         ANSWER_TIME_CAP_MS,
         buildReviewEvent,

@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const FSRS = require(path.join(root, 'vendor/ts-fsrs-5.4.2.umd.js'));
 const bridge = require(path.join(root, 'fsrs-bridge.js'));
 const reviewEvents = require(path.join(root, 'review-events.js'));
+const workspaceCore = require(path.join(root, 'workspace-core.js'));
 
 function makeMemoryStore() {
     const map = new Map();
@@ -222,4 +224,249 @@ test('flashcard-study.js snapshots preAnswerStudy before mutating study counters
     assert.ok(snapshotPos !== -1, 'Expected preAnswerStudy snapshot');
     assert.ok(mutatePos > snapshotPos, 'Expected preAnswerStudy snapshot before mutating study.seenCount');
     assert.ok(schedulePos > mutatePos, 'Expected scheduleAnswer to receive preAnswerStudy');
+});
+
+test('review_events_v1 uses workspace-core ACTIVE_WORKSPACE_KEY automatically across workspace switches', async () => {
+    assert.equal(reviewEvents.ACTIVE_WORKSPACE_KEY, workspaceCore.ACTIVE_WORKSPACE_KEY);
+    assert.equal(reviewEvents.ACTIVE_WORKSPACE_KEY, 'smart_reader_active_workspace_id');
+
+    const store = makeMemoryStore();
+    await store.setItem(workspaceCore.ACTIVE_WORKSPACE_KEY, 'workspace-english');
+    reviewEvents.configureForTest({ store });
+
+    const ts = new Date('2026-12-23T10:00:00+09:00').getTime();
+    await reviewEvents.recordEvent({
+        eventId: 'ws-ev-en',
+        timestamp: ts,
+        wordKey: 'a1::id::1',
+        direction: 'term',
+        rating: 3,
+        result: 'known'
+    }, true);
+    await reviewEvents.flush();
+
+    const enKeys = await store.keys();
+    assert.ok(enKeys.includes('review_events_v1:workspace-english:2026-12'));
+
+    await store.setItem(workspaceCore.ACTIVE_WORKSPACE_KEY, 'workspace-zh');
+    assert.equal((await reviewEvents.getAllEvents()).length, 0);
+
+    await reviewEvents.recordEvent({
+        eventId: 'ws-ev-zh',
+        timestamp: ts,
+        wordKey: 'a2::id::1',
+        direction: 'term',
+        rating: 1,
+        result: 'wrong'
+    }, true);
+    await reviewEvents.flush();
+
+    const zhKeys = await store.keys();
+    assert.ok(zhKeys.includes('review_events_v1:workspace-zh:2026-12'));
+    assert.equal((await reviewEvents.getAllEvents()).length, 1);
+    assert.equal((await reviewEvents.buildJsonExport()).workspaceId, 'workspace-zh');
+});
+
+function createFlashcardVm(initialNow) {
+    let fakeNow = initialNow;
+    const makeEl = (tag = 'div') => ({
+        tagName: tag.toUpperCase(),
+        id: '',
+        className: '',
+        style: {},
+        dataset: {},
+        innerHTML: '',
+        textContent: '',
+        hidden: false,
+        disabled: false,
+        children: [],
+        classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+        setAttribute() {},
+        getAttribute() { return null; },
+        addEventListener() {},
+        removeEventListener() {},
+        appendChild(c) { this.children.push(c); return c; },
+        insertBefore(c) { this.children.push(c); return c; },
+        replaceChildren() { this.children = []; },
+        append(...items) { this.children.push(...items); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        closest() { return null; },
+        remove() {},
+        focus() {}
+    });
+    const byId = new Map();
+    const doc = {
+        readyState: 'complete',
+        body: makeEl('body'),
+        head: makeEl('head'),
+        hidden: false,
+        activeElement: null,
+        getElementById: id => byId.get(id) || null,
+        createElement: tag => new Proxy(makeEl(tag), {
+            set(target, prop, val) {
+                target[prop] = val;
+                if (prop === 'id' && val) byId.set(val, target);
+                return true;
+            }
+        }),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener() {},
+        removeEventListener() {}
+    };
+    const storage = new Map();
+    const FakeDate = class extends Date {
+        constructor(...args) {
+            if (args.length === 0) super(fakeNow);
+            else super(...args);
+        }
+        static now() { return fakeNow; }
+    };
+    const sandbox = {
+        console,
+        setTimeout: () => 0,
+        clearTimeout: () => {},
+        Date: FakeDate,
+        Math,
+        JSON,
+        Number,
+        String,
+        Array,
+        Object,
+        Set,
+        Map,
+        RegExp,
+        Promise,
+        CustomEvent: class CustomEvent { constructor(t, d) { this.type = t; this.detail = d?.detail; } },
+        localStorage: {
+            getItem: k => (storage.has(k) ? storage.get(k) : null),
+            setItem: (k, v) => storage.set(k, String(v)),
+            removeItem: k => storage.delete(k)
+        },
+        document: doc,
+        navigator: {},
+        speechSynthesis: { cancel() {}, speak() {}, getVoices() { return []; } },
+        libraryItems: [],
+        hideAllSections() {},
+        SmartReaderFsrs: bridge
+    };
+    sandbox.window = sandbox;
+    sandbox.self = sandbox;
+    sandbox.addEventListener = () => {};
+    sandbox.dispatchEvent = () => {};
+
+    const src = fs.readFileSync(path.join(root, 'flashcard-study.js'), 'utf8');
+    const instrumented = src.replace(
+        '            retryActiveSession,',
+        '            retryActiveSession,\n            _debugAnswerCurrent: (r) => answerCurrent(r, { deferRender: true }),\n            _debugUndoLast: () => undoLast(),'
+    );
+    vm.runInNewContext(instrumented, sandbox, { filename: 'flashcard-study.js' });
+    return {
+        sandbox,
+        setNow: ts => { fakeNow = ts; },
+        getNow: () => fakeNow
+    };
+}
+
+test('daily queue holds Learning Steps cards until due and prioritizes them once ready', () => {
+    const DAY = 86400000;
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox } = createFlashcardVm(baseNow);
+    const core = sandbox.SmartReaderStudyCore;
+
+    const stepWord = { id: 's1', word: 'ephemeral', meaning: 'つかの間の', status: 'saved' };
+    const sched = bridge.scheduleAnswer(stepWord, {}, 'known', baseNow, 'term');
+    stepWord.study = {
+        seenCount: 1, knownCount: 1, sessionCount: 1, firstKnownCount: 1,
+        level: sched.derivedLevel, difficultyScore: sched.derivedDifficultyScore,
+        intervalDays: sched.intervalDays, nextReviewAt: sched.nextReviewAt,
+        lastReviewAt: baseNow, lastStudiedAt: baseNow, fsrs: sched.nextFsrs
+    };
+
+    const regularDueWord = {
+        id: 'r1', word: 'ubiquitous', meaning: '遍在する', status: 'saved',
+        study: {
+            seenCount: 4, knownCount: 3, sessionCount: 4, level: 3,
+            intervalDays: 7, difficultyScore: 45,
+            lastReviewAt: baseNow - 7 * DAY, nextReviewAt: baseNow - 60000,
+            fsrs: { state: 2, stability: 7, difficulty: 5.05, elapsedDays: 7, scheduledDays: 7, reps: 4, lapses: 0, learningSteps: 0, lastReviewAt: baseNow - 7 * DAY, dueAt: baseNow - 60000 }
+        }
+    };
+
+    const entries = [
+        { key: '1::id::r1', article: { id: 1, name: 'A' }, articleId: 1, articleTitle: 'A', word: regularDueWord, sourceIndex: 0 },
+        { key: '1::id::s1', article: { id: 1, name: 'A' }, articleId: 1, articleTitle: 'A', word: stepWord, sourceIndex: 1 }
+    ];
+
+    // 1 minute later (still waiting for 10m Learning Step)
+    const waitingNow = baseNow + 60000;
+    const stepViewWaiting = core.studyView(stepWord, 'term', waitingNow);
+    assert.equal(stepViewWaiting.stepWaiting, true);
+    assert.equal(stepViewWaiting.due, false);
+    const waitingQueue = core.buildDailyQueue(entries, { now: waitingNow });
+    assert.equal(waitingQueue.waitingCount, 1);
+    assert.equal(waitingQueue.waiting[0].key, '1::id::s1');
+    assert.equal(waitingQueue.due.length, 1);
+    assert.equal(waitingQueue.due[0].key, '1::id::r1');
+    assert.equal(waitingQueue.combined.some(e => e.key === '1::id::s1'), false);
+
+    // 11 minutes later (step ready -> prioritized ahead of regular Review due card)
+    const readyNow = baseNow + 11 * 60000;
+    const stepViewReady = core.studyView(stepWord, 'term', readyNow);
+    assert.equal(stepViewReady.stepWaiting, false);
+    assert.equal(stepViewReady.stepReady, true);
+    assert.equal(stepViewReady.due, true);
+    const readyQueue = core.buildDailyQueue(entries, { now: readyNow });
+    assert.equal(readyQueue.waitingCount, 0);
+    assert.equal(readyQueue.due.length, 2);
+    assert.equal(readyQueue.due[0].key, '1::id::s1');
+});
+
+test('active session waits for Learning Step interval before re-queuing and restores waitingSteps on undo', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox, setNow } = createFlashcardVm(baseNow);
+    const studyApi = sandbox.SmartReaderStudy;
+
+    const article = { id: 10, type: 'article', name: 'Step Queue Article', words: [] };
+    const words = [
+        { id: 'a', word: 'alpha', meaning: 'A', status: 'saved' },
+        { id: 'b', word: 'beta', meaning: 'B', status: 'saved' },
+        { id: 'c', word: 'gamma', meaning: 'C', status: 'saved' }
+    ];
+    article.words = words;
+    const pool = words.map((word, idx) => ({
+        key: `10::id::${word.id}`,
+        article,
+        articleId: 10,
+        articleTitle: article.name,
+        word,
+        sourceIndex: idx
+    }));
+
+    studyApi.startEntries(pool, 'Step Test', { preserveOrder: true });
+    // Answer A with 'wrong' -> 1m Learning Step, held in waitingSteps (not immediately in queue)
+    studyApi._debugAnswerCurrent('wrong');
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 1);
+
+    // Undo restores waitingSteps to 0
+    studyApi._debugUndoLast();
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 0);
+
+    // Answer A with 'wrong' again -> waits 1m
+    studyApi._debugAnswerCurrent('wrong');
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 1);
+
+    // 10s later (< 1m): answer B with 'known' (10m step) -> waitingStepsCount becomes 2
+    setNow(baseNow + 10000);
+    studyApi._debugAnswerCurrent('known');
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 2);
+    assert.equal(studyApi.getActiveSession().finished, false);
+
+    // 65s later (> 1m): answer C with 'known' (10m step) -> A's 1m step is ready and promoted automatically
+    setNow(baseNow + 65000);
+    studyApi._debugAnswerCurrent('known');
+    const afterC = studyApi.getActiveSession();
+    assert.equal(afterC.finished, false, 'Expected session to continue with promoted ready card A');
+    assert.equal(afterC.waitingStepsCount, 2, 'B and C remain waiting for their 10m steps');
 });

@@ -122,9 +122,17 @@
     let pendingCommit = null;
     let feedbackTimer = null;
     let stageRewardTimer = null;
+    let stepWaitTimer = null;
     let studyHistoryCache = [];
     let studyHistoryLoaded = false;
     let studyHistoryLoadPromise = null;
+
+    function clearStepWaitTimer() {
+        if (stepWaitTimer) {
+            clearTimeout(stepWaitTimer);
+            stepWaitTimer = null;
+        }
+    }
 
     function studyHistoryStore() {
         try {
@@ -285,17 +293,35 @@
         return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days).getTime();
     }
 
+    function isIntraDayStepState(study) {
+        const fsrs = study?.fsrs;
+        if (!fsrs || typeof fsrs !== 'object') return false;
+        const state = Number(fsrs.state);
+        const scheduledDays = Number(fsrs.scheduledDays) || 0;
+        return (state === 1 || state === 3) && scheduledDays === 0;
+    }
+
+    function formatWaitRemaining(dueAt, now = Date.now()) {
+        const diffMs = Math.max(0, Number(dueAt) - now);
+        if (diffMs <= 0) return '今すぐ';
+        if (diffMs < 60000) return `あと${Math.ceil(diffMs / 1000)}秒`;
+        if (diffMs < 3600000) return `あと${Math.ceil(diffMs / 60000)}分`;
+        return `あと${Math.max(1, Math.round(diffMs / 3600000))}時間`;
+    }
+
     function formatShortDate(timestamp) {
         if (timestamp === null || timestamp === undefined || timestamp === '' || !Number.isFinite(Number(timestamp))) return '未予定';
         const value = Number(timestamp);
-        const today = startOfLocalDay();
-        const tomorrow = startOfNextLocalDay();
+        const now = Date.now();
+        const today = startOfLocalDay(now);
+        const tomorrow = startOfNextLocalDay(now);
         if (value < today) {
             const days = Math.max(1, Math.floor((today - startOfLocalDay(value)) / 86400000));
             return `${days}日超過`;
         }
+        if (value > now && value < tomorrow) return formatWaitRemaining(value, now);
         if (value < tomorrow) return '今日';
-        const dayAfterTomorrow = localDayAfter(2);
+        const dayAfterTomorrow = localDayAfter(2, now);
         if (value < dayAfterTomorrow) return '明日';
         const date = new Date(value);
         return `${date.getMonth() + 1}/${date.getDate()}`;
@@ -474,7 +500,7 @@
         return word.study;
     }
 
-    function studyView(word, mode = 'term') {
+    function studyView(word, mode = 'term', now = Date.now()) {
         const isReverse = mode === 'meaning';
         const study = readStudy(word, mode);
         const isNew = study.seenCount === 0
@@ -482,12 +508,15 @@
             && study.unsureCount === 0
             && study.wrongCount === 0
             && (isReverse || !word?.memorized);
-        const today = startOfLocalDay();
-        const tomorrow = startOfNextLocalDay();
+        const today = startOfLocalDay(now);
+        const tomorrow = startOfNextLocalDay(now);
         const next = study.nextReviewAt;
+        const intraDayStep = isIntraDayStepState(study);
+        const stepWaiting = intraDayStep && next !== null && next > now;
+        const stepReady = intraDayStep && next !== null && next <= now;
         const overdue = next !== null && next < today;
-        const dueToday = next !== null && next >= today && next < tomorrow;
-        const due = next !== null && next < tomorrow;
+        const dueToday = next !== null && next >= today && next < tomorrow && !stepWaiting;
+        const due = next !== null && next < tomorrow && !stepWaiting;
         const suspended = !!study.suspended;
         const manualMastered = !isReverse && !!study.manualMasteredAt && !!word?.memorized;
         const mastered = isReverse
@@ -497,7 +526,7 @@
         const accuracy = study.seenCount ? study.knownCount / study.seenCount : null;
         const weakScore = weaknessScore(study);
         const difficult = !suspended && !manualMastered && weakScore >= 65;
-        return { study, isNew, overdue, dueToday, due, mastered, manualMastered, suspended, learning, difficult, weaknessScore: weakScore, accuracy };
+        return { study, isNew, overdue, dueToday, due, intraDayStep, stepWaiting, stepReady, mastered, manualMastered, suspended, learning, difficult, weaknessScore: weakScore, accuracy };
     }
 
     function articleTitle(article) {
@@ -595,15 +624,22 @@
         return chapter ? `この章 · ${chapter.title || '本文'}` : 'この章';
     }
 
-    function summarizeEntries(entries = getAllStudyEntries()) {
-        const summary = { total: 0, overdue: 0, dueToday: 0, due: 0, fresh: 0, difficult: 0, learning: 0, mastered: 0 };
+    function summarizeEntries(entries = getAllStudyEntries(), now = Date.now()) {
+        const summary = { total: 0, overdue: 0, dueToday: 0, due: 0, fresh: 0, difficult: 0, learning: 0, mastered: 0, waitingSteps: 0, nextStepDueAt: null };
         (entries || []).forEach(entry => {
-            const view = studyView(entry.word);
+            const view = studyView(entry.word, 'term', now);
             if (view.suspended || view.manualMastered) return;
             summary.total += 1;
             if (view.overdue) summary.overdue += 1;
             if (view.dueToday) summary.dueToday += 1;
             if (view.due) summary.due += 1;
+            if (view.stepWaiting) {
+                summary.waitingSteps += 1;
+                const dueTs = Number(view.study?.nextReviewAt);
+                if (Number.isFinite(dueTs) && (summary.nextStepDueAt === null || dueTs < summary.nextStepDueAt)) {
+                    summary.nextStepDueAt = dueTs;
+                }
+            }
             if (view.isNew) summary.fresh += 1;
             if (view.difficult) summary.difficult += 1;
             if (view.learning) summary.learning += 1;
@@ -618,10 +654,13 @@
         return last === 'wrong' || last === 'unsure';
     }
 
-    function duePriority(entry, srsOrder = uiState.srsOrder) {
-        const view = studyView(entry.word);
+    function duePriority(entry, srsOrder = uiState.srsOrder, now = Date.now()) {
+        const view = studyView(entry.word, 'term', now);
         const study = view.study;
         let score = 0;
+        if (view.stepReady) {
+            score += 80000;
+        }
         if (isRecentMiss(view)) {
             score += 50000;
             if (study.lastReviewResult === 'wrong' || study.lastResult === 'wrong') score += 2500;
@@ -629,7 +668,7 @@
         }
         if (srsOrder === 'oldest-first') {
             if (view.overdue) {
-                const overdueDays = Math.max(1, Math.floor((startOfLocalDay() - startOfLocalDay(study.nextReviewAt)) / 86400000));
+                const overdueDays = Math.max(1, Math.floor((startOfLocalDay(now) - startOfLocalDay(study.nextReviewAt)) / 86400000));
                 score += 20000 + Math.min(365, overdueDays) * 40;
             } else if (view.dueToday) {
                 score += 12000;
@@ -639,7 +678,7 @@
             if (view.dueToday) {
                 score += 24000;
             } else if (view.overdue) {
-                const overdueDays = Math.max(1, Math.floor((startOfLocalDay() - startOfLocalDay(study.nextReviewAt)) / 86400000));
+                const overdueDays = Math.max(1, Math.floor((startOfLocalDay(now) - startOfLocalDay(study.nextReviewAt)) / 86400000));
                 score += 20000 - Math.min(365, overdueDays) * 20;
             }
         }
@@ -650,12 +689,15 @@
         return score;
     }
 
-    function sortDue(entries, srsOrder = uiState.srsOrder) {
+    function sortDue(entries, srsOrder = uiState.srsOrder, now = Date.now()) {
         return [...entries].sort((left, right) => {
-            const score = duePriority(right, srsOrder) - duePriority(left, srsOrder);
+            const leftView = studyView(left.word, 'term', now);
+            const rightView = studyView(right.word, 'term', now);
+            const score = duePriority(right, srsOrder, now) - duePriority(left, srsOrder, now);
             if (score !== 0) return score;
-            const a = readStudy(left.word).nextReviewAt || 0;
-            const b = readStudy(right.word).nextReviewAt || 0;
+            const a = leftView.study.nextReviewAt || 0;
+            const b = rightView.study.nextReviewAt || 0;
+            if (leftView.stepReady && rightView.stepReady) return a - b;
             return srsOrder === 'oldest-first' ? (a - b) : (b - a);
         });
     }
@@ -709,18 +751,30 @@
 
     function buildDailyQueue(entries = getAllStudyEntries(), options = {}) {
         const srsOrder = options.srsOrder || uiState.srsOrder;
+        const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
         const newLimit = options.newLimit !== undefined ? clampInteger(options.newLimit, 0, 200, uiState.newLimit) : uiState.newLimit;
-        const active = dedupeEntries(entries).filter(entry => !studyView(entry.word).manualMastered);
-        const due = sortDue(active.filter(entry => studyView(entry.word).due), srsOrder).map(entry => ({ ...entry, _selectionReason: 'due' }));
+        const active = dedupeEntries(entries).filter(entry => !studyView(entry.word, 'term', now).manualMastered);
+        const due = sortDue(active.filter(entry => studyView(entry.word, 'term', now).due), srsOrder, now)
+            .map(entry => ({ ...entry, _selectionReason: 'due' }));
+        const waiting = active
+            .filter(entry => studyView(entry.word, 'term', now).stepWaiting)
+            .sort((a, b) => (readStudy(a.word).nextReviewAt || 0) - (readStudy(b.word).nextReviewAt || 0));
         const dueKeys = new Set(due.map(entry => entry.key));
-        const fresh = active.filter(entry => studyView(entry.word).isNew && !dueKeys.has(entry.key)).slice(0, newLimit).map(entry => ({ ...entry, _selectionReason: 'new' }));
+        const waitingKeys = new Set(waiting.map(entry => entry.key));
+        const fresh = active
+            .filter(entry => studyView(entry.word, 'term', now).isNew && !dueKeys.has(entry.key) && !waitingKeys.has(entry.key))
+            .slice(0, newLimit)
+            .map(entry => ({ ...entry, _selectionReason: 'new' }));
         const combined = [...due, ...fresh];
         return {
             due,
             fresh,
+            waiting,
             combined,
             reviewCount: due.length,
-            newCount: fresh.length
+            newCount: fresh.length,
+            waitingCount: waiting.length,
+            nextWaitingDueAt: waiting.length ? (readStudy(waiting[0].word).nextReviewAt ?? null) : null
         };
     }
 
@@ -926,6 +980,7 @@
             sessionState: {
                 queue: [...session.queue],
                 nextRound: [...session.nextRound],
+                waitingSteps: (session.waitingSteps || []).map(item => ({ ...item, entry: { ...item.entry } })),
                 index: session.index,
                 round: session.round,
                 finished: session.finished,
@@ -946,6 +1001,7 @@
         snapshot.entry.word.memorized = snapshot.memorized;
         session.queue = [...snapshot.sessionState.queue];
         session.nextRound = [...snapshot.sessionState.nextRound];
+        session.waitingSteps = (snapshot.sessionState.waitingSteps || []).map(item => ({ ...item, entry: { ...item.entry } }));
         session.index = snapshot.sessionState.index;
         session.round = snapshot.sessionState.round;
         session.finished = snapshot.sessionState.finished;
@@ -954,6 +1010,58 @@
         session.answeredUnique = new Set(snapshot.sessionState.answeredUnique);
         session.attempts = new Map((snapshot.sessionState.attempts || []).map(([key, value]) => [key, { ...value }]));
         scheduleSave();
+    }
+
+    function promoteReadyWaitingSteps(now = Date.now()) {
+        if (!session || !Array.isArray(session.waitingSteps) || !session.waitingSteps.length) return 0;
+        const ready = [];
+        const stillWaiting = [];
+        session.waitingSteps.forEach(item => {
+            if (!item?.entry) return;
+            if ((Number(item.dueAt) || 0) <= now) ready.push(item);
+            else stillWaiting.push(item);
+        });
+        if (!ready.length) return 0;
+        ready.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+        session.waitingSteps = stillWaiting;
+        const upcomingKeys = new Set(session.queue.slice(session.index).map(item => item?.key));
+        const toInsert = ready
+            .filter(item => item.entry.key && !upcomingKeys.has(item.entry.key))
+            .map(item => {
+                upcomingKeys.add(item.entry.key);
+                return { ...item.entry, _requeued: true };
+            });
+        if (toInsert.length) {
+            session.queue.splice(session.index, 0, ...toInsert);
+            session.finished = false;
+        }
+        return toInsert.length;
+    }
+
+    function resumeWaitingSteps(includePending = false) {
+        if (!session || !Array.isArray(session.waitingSteps) || !session.waitingSteps.length) return false;
+        clearStepWaitTimer();
+        if (includePending) {
+            const pending = [...session.waitingSteps]
+                .filter(item => item?.entry)
+                .sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+            const upcomingKeys = new Set(session.queue.slice(session.index).map(item => item?.key));
+            const toInsert = pending
+                .filter(item => item.entry.key && !upcomingKeys.has(item.entry.key))
+                .map(item => {
+                    upcomingKeys.add(item.entry.key);
+                    return { ...item.entry, _requeued: true };
+                });
+            session.waitingSteps = [];
+            if (!toInsert.length) return false;
+            session.queue.splice(session.index, 0, ...toInsert);
+            session.finished = false;
+        } else {
+            const promoted = promoteReadyWaitingSteps(Date.now());
+            if (!promoted) return false;
+        }
+        renderSession();
+        return true;
     }
 
     function answerCurrent(result, { deferRender = false } = {}) {
@@ -1005,7 +1113,18 @@
         if (effect.demoted) session.stats.demoted += 1;
         if (effect.lapse) session.stats.lapses += 1;
 
-        if (result === 'wrong' && uiState.autoRequeueWrong) {
+        if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
+        session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
+        if (effect.fsrsSchedule?.isIntraDayStep) {
+            if (result !== 'wrong' || uiState.autoRequeueWrong) {
+                session.waitingSteps.push({
+                    entry: { ...entry, _requeued: true, _stepDueAt: effect.fsrsSchedule.nextReviewAt },
+                    dueAt: effect.fsrsSchedule.nextReviewAt,
+                    result
+                });
+                session.waitingSteps.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+            }
+        } else if (result === 'wrong' && uiState.autoRequeueWrong) {
             const upcoming = session.queue.slice(session.index + 1);
             if (!upcoming.some(item => item.key === entry.key)) {
                 session.queue.push({ ...entry, _requeued: true });
@@ -1017,6 +1136,7 @@
         }
 
         session.index += 1;
+        promoteReadyWaitingSteps(answerNow);
         if (session.index >= session.queue.length) {
             session.finished = true;
         }
@@ -1026,6 +1146,7 @@
             refreshStudySurfaces();
             renderSession();
         }
+        return effect;
     }
 
     function markCurrentMastered() {
@@ -1076,6 +1197,7 @@
     function undoLast() {
         if (!session) return;
 
+        clearStepWaitTimer();
         if (pendingCommit) {
             clearTimeout(pendingCommit.timerId);
             pendingCommit = null;
@@ -1100,6 +1222,7 @@
         if (!force && !session.finished && session.stats.responses > 0) {
             if (!window.confirm('学習を途中で終了しますか？ここまでの結果は保存されます。')) return;
         }
+        clearStepWaitTimer();
         if (pendingCommit) {
             clearTimeout(pendingCommit.timerId);
             pendingCommit = null;
@@ -1547,9 +1670,15 @@
 
     function renderSessionSummary() {
         stopAutoplay();
+        clearStepWaitTimer();
         const stage = document.getElementById('study-session-stage');
         if (!stage || !session) return;
         setSummaryLayoutMode(true);
+        const now = Date.now();
+        const waitingList = Array.isArray(session.waitingSteps) ? [...session.waitingSteps].filter(item => item?.entry) : [];
+        waitingList.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+        const readySteps = waitingList.filter(item => (Number(item.dueAt) || 0) <= now);
+        const pendingSteps = waitingList.filter(item => (Number(item.dueAt) || 0) > now);
         const attempts = session.attempts instanceof Map ? session.attempts : new Map();
         const missedEntries = (session.initialEntries || []).filter(entry => {
             const attempt = attempts.get(entry.key);
@@ -1568,6 +1697,17 @@
             ? `今日の目標達成（${todayDone} / ${uiState.dailyGoal}語）`
             : `今日の目標まであと ${remainingGoal}語（${todayDone} / ${uiState.dailyGoal}語）`;
 
+        const waitingBoxHtml = waitingList.length ? `
+            <div class="study-summary-waiting-box">
+                <p class="study-summary-waiting-note">${readySteps.length
+                    ? `待機していた${readySteps.length}語の復習タイミングになりました`
+                    : `Learning 待機中: ${pendingSteps.length}語（次は ${escapeHtml(formatWaitRemaining(pendingSteps[0].dueAt, now))}）`}</p>
+                <button type="button" id="study-summary-resume-waiting" class="study-summary-waiting-btn">${readySteps.length
+                    ? `準備できた${readySteps.length}語を続けて復習`
+                    : `待機中の${pendingSteps.length}語を今すぐ確認`}</button>
+            </div>
+        ` : '';
+
         stage.innerHTML = `
             <div class="study-session-summary">
                 <div class="study-summary-mark">${SVG_ICONS.check}</div>
@@ -1580,6 +1720,7 @@
                     <div class="study-judge-stat known"><span>${SVG_ICONS.check}</span><strong>${session.stats.known}</strong></div>
                 </div>
                 <div class="study-summary-actions-stack">
+                    ${waitingBoxHtml}
                     ${remainingCount > 0 ? `
                         <div class="study-summary-continue-box">
                             <button type="button" id="study-summary-continue" class="study-primary-action study-summary-continue-btn">続けて次の${nextContinueCount}語を学習</button>
@@ -1610,6 +1751,9 @@
             if (btn) btn.textContent = `続けて次の${nextContinueCount}語を学習`;
             if (input && document.activeElement !== input) input.value = String(nextContinueCount);
         };
+        stage.querySelector('#study-summary-resume-waiting')?.addEventListener('click', () => {
+            resumeWaitingSteps(readySteps.length === 0);
+        });
         stage.querySelector('#study-summary-continue')?.addEventListener('click', () => continueNextSession(nextContinueCount));
         stage.querySelectorAll('[data-continue-step]').forEach(btn => {
             btn.addEventListener('click', () => updateContinueUi(nextContinueCount + (Number(btn.dataset.continueStep) || 0)));
@@ -1630,6 +1774,13 @@
         stage.querySelector('#study-summary-retry-missed')?.addEventListener('click', () => retryActiveSession('missed'));
         stage.querySelector('#study-summary-undo')?.addEventListener('click', undoLast);
         stage.querySelector('#study-summary-close')?.addEventListener('click', () => closeSession(true));
+        if (pendingSteps.length > 0 && !readySteps.length) {
+            const delay = Math.min(Math.max(1000, Number(pendingSteps[0].dueAt) - now + 150), 30000);
+            stepWaitTimer = window.setTimeout(() => {
+                stepWaitTimer = null;
+                if (session?.finished) renderSessionSummary();
+            }, delay);
+        }
     }
 
     function renderSession() {
@@ -1766,15 +1917,27 @@
         const after = Number(detail?.afterWeakness);
         const hasDelta = Number.isFinite(before) && Number.isFinite(after) && before !== after;
         const deltaText = hasDelta ? `苦手度 ${before} → ${after}` : '';
+        const intervalLabel = detail?.nextIntervalLabel ? String(detail.nextIntervalLabel) : '';
+        const isIntraDay = !!detail?.isIntraDayStep;
         if (detail?.weakCleared) return { title: '🎉 苦手克服！', sub: deltaText || '苦手判定を抜けました', special: true };
         if (detail?.result === 'known' && Number(detail?.currentStreak) >= 5) {
-            return { title: `🔥 ${detail.currentStreak} streak`, sub: deltaText || 'いい流れです', special: true };
+            return { title: `🔥 ${detail.currentStreak} streak`, sub: deltaText || (intervalLabel && isIntraDay ? `${intervalLabel}にもう一度確認` : 'いい流れです'), special: true };
         }
         if (detail?.result === 'known' && Number(detail?.currentStreak) >= 3) {
-            return { title: `🔥 ${detail.currentStreak}連続`, sub: deltaText || '連続正解', special: true };
+            return { title: `🔥 ${detail.currentStreak}連続`, sub: deltaText || (intervalLabel && isIntraDay ? `${intervalLabel}にもう一度確認` : '連続正解'), special: true };
         }
-        if (detail?.result === 'known') return { title: '✓ Nice!', sub: deltaText || (detail?.levelUp ? 'レベルアップ' : '定着中'), special: !!detail?.levelUp };
-        if (detail?.result === 'unsure') return { title: '△ 明日また復習', sub: '1日後に再出題します', special: false };
+        if (detail?.result === 'known') {
+            return { title: '✓ Nice!', sub: deltaText || (intervalLabel && isIntraDay ? `${intervalLabel}にもう一度確認` : (detail?.levelUp ? 'レベルアップ' : '定着中')), special: !!detail?.levelUp };
+        }
+        if (detail?.result === 'unsure') {
+            if (intervalLabel) {
+                return { title: isIntraDay ? '△ もう一度確認' : '△ また復習', sub: `${intervalLabel}に再出題します`, special: false };
+            }
+            return { title: '△ 明日また復習', sub: '1日後に再出題します', special: false };
+        }
+        if (intervalLabel && isIntraDay) {
+            return { title: '× もう一度出題', sub: `${intervalLabel}に再出題します`, special: false };
+        }
         return { title: '× もう一度出題', sub: 'このセッション内で再出題します', special: false };
     }
 
@@ -1858,11 +2021,22 @@
             if (rewardEntry?.word) rewardBefore = studyView(rewardEntry.word, rewardStudyMode);
         } catch (_) {}
 
-        answerCurrent(result, { deferRender: true });
+        const answerEffect = answerCurrent(result, { deferRender: true });
 
         try {
             if (session && rewardEntry?.word) {
                 const rewardAfter = studyView(rewardEntry.word, rewardStudyMode);
+                const fsrsInfo = answerEffect?.fsrsSchedule || null;
+                const isIntraDayStep = !!fsrsInfo?.isIntraDayStep;
+                let nextIntervalLabel = '';
+                if (fsrsInfo) {
+                    if (isIntraDayStep) {
+                        const diffMin = Math.max(1, Math.round((Number(fsrsInfo.nextReviewAt) - Date.now()) / 60000));
+                        nextIntervalLabel = diffMin < 60 ? `${diffMin}分後` : `${Math.max(1, Math.round(diffMin / 60))}時間後`;
+                    } else if (Number(fsrsInfo.intervalDays) >= 1) {
+                        nextIntervalLabel = `${Number(fsrsInfo.intervalDays)}日後`;
+                    }
+                }
                 const currentStreak = result === 'known'
                     ? (Number(session.stats.currentStreak) || 0) + 1
                     : 0;
@@ -1884,7 +2058,9 @@
                     currentStreak,
                     bestStreak: Number(session.stats.bestStreak) || 0,
                     levelUp: Number(rewardAfter?.study?.level) > Number(rewardBefore?.study?.level),
-                    mastered: !!rewardAfter?.mastered
+                    mastered: !!rewardAfter?.mastered,
+                    isIntraDayStep,
+                    nextIntervalLabel
                 };
                 showAnswerReward(feedbackDetail);
                 window.dispatchEvent(new CustomEvent('smartreader:study-answer-feedback', { detail: feedbackDetail }));
@@ -2100,6 +2276,7 @@
         const shouldShuffle = options.shuffle === true || (!options.preserveOrder && uiState.shuffle);
         const queue = shouldShuffle ? shuffleEntries(selected) : [...selected];
         stopAutoplay();
+        clearStepWaitTimer();
         clearAnswerFeedback();
         pendingCommit = null;
         const direction = ['term', 'meaning'].includes(options.direction) ? options.direction : uiState.cardFront;
@@ -2123,6 +2300,7 @@
             initialCount: selected.length,
             queue,
             nextRound: [],
+            waitingSteps: [],
             index: 0,
             round: 1,
             finished: false,
@@ -2898,6 +3076,9 @@
             .study-judge-stat.known{color:var(--study-green);background:var(--study-green-bg)}
             .study-judge-stat strong{font-size:1.05rem}
             .study-summary-actions-stack{display:grid;gap:10px;margin-top:14px}
+            .study-summary-waiting-box{display:grid;gap:8px;padding:11px 12px;border:1px solid #ecd9b5;border-radius:12px;background:#fcf6eb;text-align:center}
+            .study-summary-waiting-note{margin:0;font-size:.8rem;font-weight:700;color:#7f5a1f;line-height:1.4}
+            .study-summary-waiting-btn{width:100%;min-height:40px;padding:7px 12px;border:1px solid #e2c897;border-radius:10px;background:#fff;color:#75511b;font-size:.86rem;font-weight:700;cursor:pointer}
             .study-summary-retry-btn{width:100%;min-height:42px;padding:8px 14px;border:1px solid #e2d2c0;border-radius:11px;background:#f6eee4;color:#734f2d;font-size:.88rem;font-weight:700;cursor:pointer}
             .study-summary-actions{display:flex;align-items:center;justify-content:center;gap:10px}
             .study-summary-actions .study-primary-action{flex:1}
@@ -2954,12 +3135,15 @@
                 attempt: attempt ? { ...attempt } : { responses: 0, known: 0, unsure: 0, wrong: 0, firstResult: null }
             };
         });
+        const waitingList = Array.isArray(session.waitingSteps) ? session.waitingSteps : [];
         return {
             label: String(session.label || '学習'),
             startedAt: Number(session.startedAt) || null,
             finished: !!session.finished,
             initialCount: Number(session.initialCount) || entries.length,
             round: Number(session.round) || 1,
+            waitingStepsCount: waitingList.length,
+            nextStepDueAt: waitingList.length ? (Number(waitingList[0]?.dueAt) || null) : null,
             stats: { ...(session.stats || {}) },
             entries
         };
@@ -3001,6 +3185,7 @@
         const coreApi = {
             readStudy,
             studyView,
+            isIntraDayStepState,
             weaknessScore,
             adaptiveIntervalDays,
             previewNextIntervals,
@@ -3026,6 +3211,7 @@
             getWordMeaning: word => resolveStudyMeaning(word),
             getHistory: () => studyHistoryCache.map(item => ({ ...item, stats: { ...(item.stats || {}) }, words: Array.isArray(item.words) ? item.words.map(word => ({ ...word })) : [] })),
             getActiveSession: getActiveSessionSnapshot,
+            resumeWaitingSteps,
             retryActiveSession,
             loadHistory: () => ensureStudyHistoryLoaded(),
             isHistoryLoaded: () => studyHistoryLoaded,
