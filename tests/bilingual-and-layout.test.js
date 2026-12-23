@@ -381,3 +381,46 @@ test('bilingual reader supports bidirectional scroll sync, search highlights, ta
     assert.match(indexHtml, /id="bilingual-search-target"/);
     assert.match(appJs, /window\.SmartReaderBilingual\?\.isOpen\?\.\(\)/);
 });
+
+test('bilingual reader preserves scroll position on syncAfterReaderRender for the same article and chapter', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'bilingual-reader.js'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+    assert.match(src, /function syncAfterReaderRender\(\)\s*\{\s*if \(isOpen\) render\(\{\s*preserveScroll:\s*true\s*\}\);\s*\}/);
+    assert.match(src, /pane\.dataset\.bilingualArticleId = articleKey/);
+    assert.match(src, /pane\.dataset\.bilingualChapterKey = chapterKey/);
+    assert.match(src, /if \(Number\.isFinite\(preserveScrollTop\)\)/);
+    assert.match(indexHtml, /bilingual-reader\.js\?v=6/);
+});
+
+test('bilingual reader applies vocabulary and note highlights, supports mastery modes, and wires click navigation', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const bilingualSrc = fs.readFileSync(path.join(root, 'bilingual-reader.js'), 'utf8');
+    const highlightsSrc = fs.readFileSync(path.join(root, 'reader-vocabulary-highlights.js'), 'utf8');
+    const styleCss = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+    assert.match(highlightsSrc, /const selector = options\.selector \|\| 'p\[data-paragraph-index\]'/);
+    assert.match(bilingualSrc, /SmartReaderVocabularyHighlights\.apply\(rows, article\.words, chapterId, \{[\s\S]*selector: '\.bilingual-src'/);
+    assert.match(bilingualSrc, /span\.className = 'note-highlight'/);
+    assert.match(bilingualSrc, /syncReaderVocabHighlightModeUI/);
+    assert.match(indexHtml, /id="bilingual-reader-pane"[^>]*onclick="handleReaderClick\(event\)"/);
+    assert.match(styleCss, /#bilingual-reader-pane \.word-highlight:not\(\.word-highlight--pending\)\[data-mastery-tier="high"\]/);
+    assert.match(styleCss, /body\[data-vocab-highlight-mode="off"\] #bilingual-reader-pane \.word-highlight:not\(\.word-highlight--pending\)/);
+});
+
+test('bilingual reader search traverses nested highlight spans and jumpToItemInReader supports active bilingual pane', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const bilingualSrc = fs.readFileSync(path.join(root, 'bilingual-reader.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(bilingualSrc, /const collectTextNodes = root =>/);
+    assert.match(bilingualSrc, /collectTextNodes\(cell\)/);
+    assert.match(appSrc, /const bilingualPane = document\.getElementById\('bilingual-reader-pane'\);\s*if \(bilingualPane && !bilingualPane\.hidden\)/);
+});

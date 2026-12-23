@@ -431,14 +431,33 @@
                     overflow: hidden;
                 }
                 .study-session-header {
-                    grid-template-columns: 40px 1fr 40px;
+                    grid-template-columns: 36px minmax(0, 1fr) auto;
                     gap: 6px;
+                    flex: 0 0 auto;
+                    width: 100%;
+                    min-width: 0;
+                }
+                .study-session-header-right {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 4px;
                     flex: 0 0 auto;
                 }
                 .study-session-header .study-icon-action {
-                    width: 38px;
-                    height: 38px;
+                    width: 34px;
+                    height: 34px;
                     font-size: 1rem;
+                }
+                .study-session-progress-wrap {
+                    min-width: 0;
+                    overflow: hidden;
+                }
+                .study-session-progress-wrap strong,
+                .study-session-progress-wrap span {
+                    display: block;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
                 }
                 .study-session-progress-wrap strong {
                     font-size: 1.02rem;
@@ -582,6 +601,9 @@
                     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
                     gap: 12px !important;
                     margin: 2px auto 0 !important;
+                }
+                .study-touch-actions[hidden] {
+                    display: none !important;
                 }
                 .study-judge-button {
                     width: 100% !important;

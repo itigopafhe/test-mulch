@@ -431,6 +431,9 @@
 
     function renderTwoCardHome(model) {
         const settings = studySettings();
+        if (settings.cardFront === 'term' || settings.cardFront === 'meaning') {
+            uiState.direction = settings.cardFront;
+        }
         const dailyGoal = Math.max(1, Number(settings.dailyGoal) || 20);
         const doneToday = todayStudiedCount();
         const pct = Math.min(100, Math.round((doneToday / dailyGoal) * 100));
@@ -1282,7 +1285,9 @@
             if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
             else updateNavBadge();
         });
-        window.addEventListener('smartreader:study-settings-updated', () => {
+        window.addEventListener('smartreader:study-settings-updated', event => {
+            const front = event?.detail?.cardFront || studySettings().cardFront;
+            if (front === 'term' || front === 'meaning') uiState.direction = front;
             if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
         });
     }

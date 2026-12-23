@@ -159,6 +159,6 @@
     loadScript('note-structure-editor.js?v=4', 'note-structure-editor-loader');
     // Loaded before app.js so Chinese repair can recognize both sample versions.
     loadScript('global-vocab-card-display.js?v=1', 'global-vocab-card-display-loader');
-    loadScript('folder-study-range.js?v=1', 'folder-study-range-loader');
+    loadScript('folder-study-range.js?v=2', 'folder-study-range-loader');
     loadScript('flashcard-auto-audio.js?v=1', 'flashcard-auto-audio-loader');
 })();

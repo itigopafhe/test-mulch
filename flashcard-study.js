@@ -118,6 +118,8 @@
     let originalRenderList = null;
     let dragState = null;
     let pendingCommit = null;
+    let feedbackTimer = null;
+    let stageRewardTimer = null;
     let studyHistoryCache = [];
     let studyHistoryLoaded = false;
     let studyHistoryLoadPromise = null;
@@ -1012,6 +1014,9 @@
         }
         stopAutoplay();
         closeSessionSettingsSheet();
+        clearAnswerFeedback();
+        syncSessionStreak(0);
+        setSummaryLayoutMode(false);
         flushSave();
         void recordStudySession(session);
         session = null;
@@ -1385,6 +1390,7 @@
         const doneCount = session?.finished ? total : Math.min(session?.index || 0, total);
         if (progress) progress.textContent = session?.finished ? `${session.initialCount}語 完了` : `${Math.min(session.index + 1, total)} / ${total}`;
         if (round) round.textContent = session?.label || '';
+        syncSessionStreak(session?.stats?.currentStreak || 0);
         if (undo) undo.disabled = !(session?.history.length || pendingCommit);
         if (source) source.textContent = entry ? `${entry.articleTitle}${entry.chapterTitle ? ` / ${entry.chapterTitle}` : ''}` : '';
         if (fill) fill.style.width = `${Math.min(100, Math.round((doneCount / Math.max(1, total)) * 100))}%`;
@@ -1397,7 +1403,9 @@
             if (entry?.key) completed.add(entry.key);
         });
         if (session.continueSource === 'daily') {
-            return buildDailyQueue(getAllStudyEntries()).filter(entry => !completed.has(entry.key));
+            const daily = buildDailyQueue(getAllStudyEntries());
+            const combined = Array.isArray(daily?.combined) ? daily.combined : [];
+            return combined.filter(entry => !completed.has(entry.key));
         }
         if (Array.isArray(session.sourcePool) && session.sourcePool.length) {
             return dedupeEntries(session.sourcePool).filter(entry => !completed.has(entry.key));
@@ -1431,10 +1439,21 @@
         startSession(sliced, nextLabel, nextOptions);
     }
 
+    function setSummaryLayoutMode(active) {
+        const isSummary = !!active;
+        const stage = document.getElementById('study-session-stage');
+        const overlay = document.getElementById('study-session-overlay');
+        const shell = stage?.closest?.('.study-session-shell') || overlay?.querySelector?.('.study-session-shell') || document.querySelector('.study-session-shell');
+        stage?.classList?.toggle('study-summary-active', isSummary);
+        shell?.classList?.toggle('study-summary-mode', isSummary);
+        overlay?.classList?.toggle('study-summary-mode', isSummary);
+    }
+
     function renderSessionSummary() {
         stopAutoplay();
         const stage = document.getElementById('study-session-stage');
         if (!stage || !session) return;
+        setSummaryLayoutMode(true);
         const attempts = session.attempts instanceof Map ? session.attempts : new Map();
         const missedEntries = (session.initialEntries || []).filter(entry => {
             const attempt = attempts.get(entry.key);
@@ -1454,7 +1473,7 @@
             : `今日の目標まであと ${remainingGoal}語（${todayDone} / ${uiState.dailyGoal}語）`;
 
         stage.innerHTML = `
-            <div class="study-session-summary" data-reward-enhanced="1">
+            <div class="study-session-summary">
                 <div class="study-summary-mark">${SVG_ICONS.check}</div>
                 <h2>お疲れさまでした</h2>
                 <div class="study-summary-main"><strong>${session.answeredUnique.size || session.initialCount}</strong><span>語を学習</span></div>
@@ -1530,6 +1549,7 @@
             renderSessionSummary();
             return;
         }
+        setSummaryLayoutMode(false);
 
         const entry = currentSessionEntry();
         const intervals = previewNextIntervals(entry?.word, {
@@ -1614,9 +1634,118 @@
         if (judge) judge.textContent = '';
     }
 
+    function prefersReducedMotion() {
+        try {
+            return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function syncSessionStreak(count = 0) {
+        const streak = document.getElementById('study-session-streak');
+        if (!streak) return;
+        const value = Number(count) || 0;
+        streak.hidden = value < 2;
+        streak.textContent = value >= 2 ? `🔥 ${value}` : '';
+    }
+
+    function clearAnswerFeedback() {
+        if (feedbackTimer) {
+            window.clearTimeout(feedbackTimer);
+            feedbackTimer = null;
+        }
+        if (stageRewardTimer) {
+            window.clearTimeout(stageRewardTimer);
+            stageRewardTimer = null;
+        }
+        const node = document.getElementById('study-answer-feedback');
+        node?.classList?.remove('show', 'known', 'unsure', 'wrong', 'special');
+        const stage = document.getElementById('study-session-stage');
+        stage?.classList?.remove('reward-known', 'reward-special');
+    }
+
+    function rewardCopy(detail) {
+        const before = Number(detail?.beforeWeakness);
+        const after = Number(detail?.afterWeakness);
+        const hasDelta = Number.isFinite(before) && Number.isFinite(after) && before !== after;
+        const deltaText = hasDelta ? `苦手度 ${before} → ${after}` : '';
+        if (detail?.weakCleared) return { title: '🎉 苦手克服！', sub: deltaText || '苦手判定を抜けました', special: true };
+        if (detail?.result === 'known' && Number(detail?.currentStreak) >= 5) {
+            return { title: `🔥 ${detail.currentStreak} streak`, sub: deltaText || 'いい流れです', special: true };
+        }
+        if (detail?.result === 'known' && Number(detail?.currentStreak) >= 3) {
+            return { title: `🔥 ${detail.currentStreak}連続`, sub: deltaText || '連続正解', special: true };
+        }
+        if (detail?.result === 'known') return { title: '✓ Nice!', sub: deltaText || (detail?.levelUp ? 'レベルアップ' : '定着中'), special: !!detail?.levelUp };
+        if (detail?.result === 'unsure') return { title: '△ 明日また復習', sub: '1日後に再出題します', special: false };
+        return { title: '× もう一度出題', sub: 'このセッション内で再出題します', special: false };
+    }
+
+    function makeRewardBurst(detail) {
+        if (prefersReducedMotion() || (!detail?.weakCleared && Number(detail?.currentStreak) < 3)) return;
+        const shell = document.querySelector('.study-session-shell');
+        if (!shell) return;
+        const burst = document.createElement('div');
+        burst.className = `study-reward-burst ${detail.weakCleared ? 'is-weak-clear' : 'is-streak'}`;
+        burst.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 10; i += 1) {
+            const particle = document.createElement('i');
+            particle.style.setProperty('--reward-i', String(i));
+            burst.appendChild(particle);
+        }
+        shell.appendChild(burst);
+        window.setTimeout(() => burst.remove(), 850);
+    }
+
+    function showAnswerReward(detail = {}) {
+        const copy = rewardCopy(detail);
+        const node = document.getElementById('study-answer-feedback');
+        if (node) {
+            node.className = 'study-answer-feedback';
+            node.classList?.remove('show', 'known', 'unsure', 'wrong', 'special');
+            if (typeof node.replaceChildren === 'function') node.replaceChildren();
+            else node.innerHTML = '';
+            const title = document.createElement('strong');
+            title.textContent = copy.title;
+            const sub = document.createElement('span');
+            sub.textContent = copy.sub;
+            if (typeof node.append === 'function') node.append(title, sub);
+            else {
+                node.appendChild(title);
+                node.appendChild(sub);
+            }
+            node.classList?.add(detail?.result || 'known');
+            if (copy.special) node.classList?.add('special');
+            void node.offsetWidth;
+            node.classList?.add('show');
+            if (feedbackTimer) window.clearTimeout(feedbackTimer);
+            feedbackTimer = window.setTimeout(() => {
+                feedbackTimer = null;
+                node.classList?.remove('show', 'known', 'unsure', 'wrong', 'special');
+            }, 980);
+        }
+
+        syncSessionStreak(detail?.currentStreak);
+
+        const stage = document.getElementById('study-session-stage');
+        if (stage) {
+            stage.classList?.remove('reward-known', 'reward-special');
+            if (detail?.result === 'known') stage.classList?.add('reward-known');
+            if (copy.special) stage.classList?.add('reward-special');
+            if (stageRewardTimer) window.clearTimeout(stageRewardTimer);
+            stageRewardTimer = window.setTimeout(() => {
+                stageRewardTimer = null;
+                stage.classList?.remove('reward-known', 'reward-special');
+            }, 360);
+        }
+        makeRewardBurst(detail);
+    }
+
     function commitResult(result) {
         const card = document.getElementById('study-flashcard');
         if (!card || !session || session.finished || pendingCommit) return;
+        if (autoplayState.active) stopAutoplay();
         card.classList.add('is-committing');
         card.dataset.direction = result;
         const judge = card.querySelector('.study-card-judge');
@@ -1627,16 +1756,17 @@
         if (result === 'unsure') card.style.transform = 'translate3d(0, -110vh, 0)';
 
         const rewardEntry = session.queue[session.index] || null;
+        const rewardStudyMode = session.direction === 'meaning' ? 'meaning' : 'term';
         let rewardBefore = null;
         try {
-            if (rewardEntry?.word) rewardBefore = studyView(rewardEntry.word);
+            if (rewardEntry?.word) rewardBefore = studyView(rewardEntry.word, rewardStudyMode);
         } catch (_) {}
 
         answerCurrent(result, { deferRender: true });
 
         try {
             if (session && rewardEntry?.word) {
-                const rewardAfter = studyView(rewardEntry.word);
+                const rewardAfter = studyView(rewardEntry.word, rewardStudyMode);
                 const currentStreak = result === 'known'
                     ? (Number(session.stats.currentStreak) || 0) + 1
                     : 0;
@@ -1648,20 +1778,20 @@
                 const weakCleared = result === 'known' && !!rewardBefore?.difficult && !rewardAfter?.difficult;
                 if (weakCleared) session.stats.weakCleared = (Number(session.stats.weakCleared) || 0) + 1;
 
-                window.dispatchEvent(new CustomEvent('smartreader:study-answer-feedback', {
-                    detail: {
-                        result,
-                        key: rewardEntry.key || '',
-                        word: String(rewardEntry.word.word || rewardEntry.word.surfaceText || ''),
-                        beforeWeakness: Number.isFinite(beforeWeakness) ? beforeWeakness : null,
-                        afterWeakness: Number.isFinite(afterWeakness) ? afterWeakness : null,
-                        weakCleared,
-                        currentStreak,
-                        bestStreak: Number(session.stats.bestStreak) || 0,
-                        levelUp: Number(rewardAfter?.study?.level) > Number(rewardBefore?.study?.level),
-                        mastered: !!rewardAfter?.mastered
-                    }
-                }));
+                const feedbackDetail = {
+                    result,
+                    key: rewardEntry.key || '',
+                    word: String(rewardEntry.word.word || rewardEntry.word.surfaceText || ''),
+                    beforeWeakness: Number.isFinite(beforeWeakness) ? beforeWeakness : null,
+                    afterWeakness: Number.isFinite(afterWeakness) ? afterWeakness : null,
+                    weakCleared,
+                    currentStreak,
+                    bestStreak: Number(session.stats.bestStreak) || 0,
+                    levelUp: Number(rewardAfter?.study?.level) > Number(rewardBefore?.study?.level),
+                    mastered: !!rewardAfter?.mastered
+                };
+                showAnswerReward(feedbackDetail);
+                window.dispatchEvent(new CustomEvent('smartreader:study-answer-feedback', { detail: feedbackDetail }));
             }
         } catch (error) {
             console.warn('Study reward feedback skipped', error);
@@ -1874,6 +2004,7 @@
         const shouldShuffle = options.shuffle === true || (!options.preserveOrder && uiState.shuffle);
         const queue = shouldShuffle ? shuffleEntries(selected) : [...selected];
         stopAutoplay();
+        clearAnswerFeedback();
         pendingCommit = null;
         const direction = ['term', 'meaning'].includes(options.direction) ? options.direction : uiState.cardFront;
         const studyMode = direction === 'meaning' ? 'meaning' : 'term';
@@ -2532,6 +2663,14 @@
     }
 
     function openSessionSettingsSheet() {
+        if (autoplayState.active) {
+            autoplayState.token += 1;
+            if (autoplayState.timer) {
+                clearTimeout(autoplayState.timer);
+                autoplayState.timer = null;
+            }
+            try { window.speechSynthesis?.cancel?.(); } catch (_) {}
+        }
         syncSessionSettingsSheet();
         const backdrop = document.getElementById('study-session-settings-backdrop');
         if (backdrop) backdrop.hidden = false;
@@ -2539,7 +2678,11 @@
 
     function closeSessionSettingsSheet() {
         const backdrop = document.getElementById('study-session-settings-backdrop');
+        const wasOpen = !!backdrop && !backdrop.hidden;
         if (backdrop) backdrop.hidden = true;
+        if (wasOpen && autoplayState.active && session && !session.finished) {
+            scheduleAutoplayStep();
+        }
     }
 
     function injectStyles() {
@@ -2585,7 +2728,7 @@
             .study-hub-status{min-height:1em;margin:4px 0 6px;color:var(--study-red);font-size:.8rem}
             .study-session-overlay{position:fixed;inset:0;z-index:13000;display:none;background:#f6f2ed;overflow:auto;overscroll-behavior:none}.study-session-overlay.show{display:block}.study-session-open{overflow:hidden}
             .study-session-shell{position:relative;width:min(640px,100%);min-height:100%;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
-            .study-session-header{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:8px}
+            .study-session-header{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:8px}
             .study-session-header-right{display:inline-flex;align-items:center;gap:4px}
             .study-icon-action.is-active{background:var(--sr-primary,#7a5534);color:#fff;border-color:var(--sr-primary,#7a5534)}
             .study-launch-inline-group{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -2657,6 +2800,23 @@
             .study-summary-retry-btn{width:100%;min-height:42px;padding:8px 14px;border:1px solid #e2d2c0;border-radius:11px;background:#f6eee4;color:#734f2d;font-size:.88rem;font-weight:700;cursor:pointer}
             .study-summary-actions{display:flex;align-items:center;justify-content:center;gap:10px}
             .study-summary-actions .study-primary-action{flex:1}
+            .study-session-stage.reward-known .study-card-face{box-shadow:0 18px 44px rgba(54,143,87,.2)}
+            .study-session-stage.reward-special .study-card-face{box-shadow:0 20px 54px rgba(226,154,42,.27)}
+            .study-reward-burst{position:absolute;z-index:24;left:50%;top:42%;width:10px;height:10px;pointer-events:none}
+            .study-reward-burst i{--a:calc(var(--reward-i) * 36deg);position:absolute;left:0;top:0;width:7px;height:7px;border-radius:2px;background:#e5a83d;animation:study-reward-particle .72s ease-out forwards;transform:rotate(var(--a)) translateY(-8px)}
+            .study-reward-burst.is-weak-clear i:nth-child(3n){background:#64ad7d}.study-reward-burst i:nth-child(2n){border-radius:50%;background:#d87562}
+            @keyframes study-reward-particle{0%{opacity:1;transform:rotate(var(--a)) translateY(-8px) scale(1)}100%{opacity:0;transform:rotate(var(--a)) translateY(-115px) scale(.3)}}
+            .study-session-overlay.study-summary-mode{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+            .study-session-shell.study-summary-mode{height:auto;min-height:100%;overflow:visible;padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+            .study-session-stage.study-summary-active{flex:0 0 auto;min-height:0;padding:8px 0 12px}
+            .study-session-stage.study-summary-active .study-session-summary{box-sizing:border-box;width:min(480px,94vw);margin:0 auto;padding:18px 16px 16px;border-radius:18px}
+            .study-session-stage.study-summary-active .study-summary-mark{width:44px;height:44px;margin-bottom:6px}
+            .study-session-stage.study-summary-active .study-session-summary h2{margin:0 0 4px;font-size:1.18rem}
+            .study-session-stage.study-summary-active .study-summary-main strong{font-size:1.95rem}
+            .study-session-stage.study-summary-active .study-summary-main span{font-size:.84rem}
+            .study-session-stage.study-summary-active .study-summary-judges{gap:8px;margin:12px 0}
+            @media(max-width:520px){.study-session-stage.study-summary-active .study-session-summary{width:100%;padding:15px 14px 14px}}
+            @media(prefers-reduced-motion:reduce){.study-reward-burst{display:none}.study-session-stage.reward-known .study-card-face,.study-session-stage.reward-special .study-card-face{box-shadow:0 12px 32px rgba(72,58,46,.1)}}
             @media(max-width:700px){.study-overlay{padding:0}.study-launch-sheet{width:100%;border-radius:20px 20px 0 0;border-bottom:0}.study-today-card{margin:10px 0 14px;padding:12px}.study-today-stats{grid-template-columns:1fr 1fr}.global-study-controls{display:grid;grid-template-columns:1fr 1fr;grid-column:1/-1;gap:6px;width:100%}.global-study-controls select,.global-study-controls button{width:100%;min-width:0;font-size:13px}.study-session-shell{padding:max(10px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom))}.study-session-stage{min-height:0}.study-gesture-field{width:min(92vw,440px)}.study-card-face{padding:44px 18px 14px}}
         `;
         document.head.appendChild(style);
@@ -2673,10 +2833,11 @@
 
     function getActiveSessionSnapshot() {
         if (!session) return null;
+        const snapStudyMode = session.direction === 'meaning' ? 'meaning' : 'term';
         const entries = (Array.isArray(session.initialEntries) ? session.initialEntries : []).map(entry => {
             const attempt = session.attempts instanceof Map ? session.attempts.get(entry.key) : null;
             const senseDisplay = resolveStudySenseDisplay(entry.word || {});
-            const view = entry.word ? studyView(entry.word) : null;
+            const view = entry.word ? studyView(entry.word, snapStudyMode) : null;
             return {
                 key: entry.key || '',
                 articleId: entry.articleId ?? entry.article?.id ?? null,
@@ -2717,8 +2878,9 @@
         const label = mode === 'wrong'
             ? `×だけ再挑戦 · ${selected.length}語`
             : (mode === 'unsure' ? `△をもう一度 · ${selected.length}語` : `△・×を再挑戦 · ${selected.length}語`);
+        const direction = session.direction || uiState.cardFront || 'term';
         closeSession(true);
-        window.setTimeout(() => startSession(selected, label, { preserveOrder: true }), 0);
+        window.setTimeout(() => startSession(selected, label, { preserveOrder: true, direction }), 0);
         return true;
     }
 

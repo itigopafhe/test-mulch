@@ -528,14 +528,15 @@
         }
         if (study.open.__folderStudyRangeWrapped) return;
 
-        originalOpen = study.open.bind(study);
+        const previousOpen = study.open.bind(study);
+        originalOpen = previousOpen;
         const wrappedOpen = function (entries, label) {
             if (!isFolderContext(entries, label)) {
                 hidePanelForNonFolder();
-                return originalOpen(entries, label);
+                return previousOpen(entries, label);
             }
             resetState(entries, label);
-            const result = originalOpen(state.rawEntries, state.label);
+            const result = previousOpen(state.rawEntries, state.label);
             injectStyles();
             ensurePanel();
             bindContextCapture();

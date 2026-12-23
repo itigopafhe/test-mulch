@@ -4161,9 +4161,10 @@ function playReaderFromSelection() {
 function hasActiveReaderTextSelection() {
     const selection = window.getSelection?.();
     const display = document.getElementById('text-display');
-    if (!selection || selection.isCollapsed || !selection.toString().trim() || !display || !selection.rangeCount) return false;
+    const bilingualPane = document.getElementById('bilingual-reader-pane');
+    if (!selection || selection.isCollapsed || !selection.toString().trim() || !selection.rangeCount) return false;
     const range = selection.getRangeAt(0);
-    return display.contains(range.commonAncestorContainer);
+    return !!(display?.contains(range.commonAncestorContainer) || bilingualPane?.contains(range.commonAncestorContainer));
 }
 
 function handleReaderClick(e) {
@@ -4237,6 +4238,19 @@ async function jumpToItemInReader(id, type = 'word', sourceIndex = null) {
     if (item.chapterId !== undefined && item.chapterId !== null && hasStoredChapters(currentArticle)
         && typeof switchToChapter === 'function' && String(item.chapterId) !== String(getCurrentChapterId())) {
         await switchToChapter(item.chapterId);
+    }
+
+    const bilingualPane = document.getElementById('bilingual-reader-pane');
+    if (bilingualPane && !bilingualPane.hidden) {
+        const selector = isNote ? '.note-highlight' : '.word-highlight';
+        const bilingualTarget = Array.from(bilingualPane.querySelectorAll(selector)).find(element => {
+            if (isNote) {
+                return hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id);
+            }
+            return (hasGlobalWordId(item.id) && globalIdsEqual(element.dataset.jumpId, item.id))
+                || Number.parseInt(element.dataset.wordIndex, 10) === resolvedIndex;
+        });
+        if (flashTemporaryReaderElement(bilingualTarget)) return;
     }
 
     const display = document.getElementById('text-display');
