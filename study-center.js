@@ -10,7 +10,23 @@
 
     let originalHideAllSections = null;
     let activityCalendarMonth = null;
+    let stepRefreshTimer = null;
     let studyCenterSettings = loadStudyCenterSettings();
+
+    function clearStepRefreshTimer() {
+        if (stepRefreshTimer) {
+            clearTimeout(stepRefreshTimer);
+            stepRefreshTimer = null;
+        }
+    }
+
+    function formatWaitRemaining(dueAt, now = Date.now()) {
+        const diffMs = Math.max(0, Number(dueAt) - now);
+        if (diffMs <= 0) return '今すぐ';
+        if (diffMs < 60000) return `あと${Math.ceil(diffMs / 1000)}秒`;
+        if (diffMs < 3600000) return `あと${Math.ceil(diffMs / 60000)}分`;
+        return `あと${Math.max(1, Math.round(diffMs / 3600000))}時間`;
+    }
 
     function normalizeCustomLimit(value) {
         const parsed = Number(value);
@@ -163,21 +179,25 @@
         const knownCount = Number(raw.knownCount) || 0;
         const unsureCount = Number(raw.unsureCount) || 0;
         const wrongCount = Number(raw.wrongCount) || 0;
-        const nextReviewAt = Number.isFinite(Number(raw.nextReviewAt)) ? Number(raw.nextReviewAt) : null;
+        const nextReviewAt = (raw.nextReviewAt !== null && raw.nextReviewAt !== undefined && raw.nextReviewAt !== '' && Number.isFinite(Number(raw.nextReviewAt))) ? Number(raw.nextReviewAt) : null;
         const today = startOfLocalDay();
         const tomorrow = localDayAfter(1);
+        const now = Date.now();
+        const fsrsState = raw.fsrs && typeof raw.fsrs === 'object' ? raw.fsrs : null;
+        const intraDayStep = !!fsrsState && (Number(fsrsState.state) === 1 || Number(fsrsState.state) === 3) && (Number(fsrsState.scheduledDays) || 0) === 0;
+        const stepWaiting = intraDayStep && nextReviewAt !== null && nextReviewAt > now;
         const isNew = seenCount === 0 && knownCount === 0 && unsureCount === 0 && wrongCount === 0 && !word?.memorized;
         const overdue = nextReviewAt !== null && nextReviewAt < today;
-        const dueToday = nextReviewAt !== null && nextReviewAt >= today && nextReviewAt < tomorrow;
-        const due = nextReviewAt !== null && nextReviewAt < tomorrow;
+        const dueToday = nextReviewAt !== null && nextReviewAt >= today && nextReviewAt < tomorrow && !stepWaiting;
+        const due = nextReviewAt !== null && nextReviewAt < tomorrow && !stepWaiting;
         const suspended = !!raw.suspended;
         const manualMastered = !!raw.manualMasteredAt && !!word?.memorized;
         const level = Number(raw.level) || (word?.memorized ? 4 : 0);
         const mastered = manualMastered || !!word?.memorized || level >= 4;
-        const weakness = Number.isFinite(Number(raw.difficultyScore)) ? Number(raw.difficultyScore) : 45;
+        const weakness = (raw.difficultyScore !== null && raw.difficultyScore !== undefined && raw.difficultyScore !== '' && Number.isFinite(Number(raw.difficultyScore))) ? Number(raw.difficultyScore) : 45;
         return {
             study: { ...raw, level, nextReviewAt, seenCount, knownCount, unsureCount, wrongCount, lapseCount: Number(raw.lapseCount) || 0, difficultyScore: weakness },
-            isNew, overdue, dueToday, due, mastered, manualMastered, suspended,
+            isNew, overdue, dueToday, due, intraDayStep, stepWaiting, mastered, manualMastered, suspended,
             difficult: !suspended && !manualMastered && weakness >= 65,
             weaknessScore: weakness,
             accuracy: seenCount ? knownCount / seenCount : null
@@ -197,16 +217,39 @@
 
     function buildDailyModel(entries = allEntries()) {
         if (window.SmartReaderStudy?.buildDailyQueue) {
-            return window.SmartReaderStudy.buildDailyQueue(entries);
+            const built = window.SmartReaderStudy.buildDailyQueue(entries) || {};
+            return {
+                ...built,
+                due: Array.isArray(built.due) ? built.due : [],
+                fresh: Array.isArray(built.fresh) ? built.fresh : [],
+                waiting: Array.isArray(built.waiting) ? built.waiting : [],
+                combined: Array.isArray(built.combined) ? built.combined : [],
+                reviewCount: Number(built.reviewCount) || 0,
+                newCount: Number(built.newCount) || 0,
+                waitingCount: Number(built.waitingCount) || 0,
+                nextWaitingDueAt: built.nextWaitingDueAt ?? null
+            };
         }
         const active = entries.filter(entry => {
             const view = wordView(entry.word);
             return !view.suspended && !view.manualMastered;
         });
         const due = active.filter(entry => wordView(entry.word).due);
-        const dueKeys = new Set(due.map(entry => entry.key));
-        const fresh = active.filter(entry => wordView(entry.word).isNew && !dueKeys.has(entry.key)).slice(0, 10);
-        return { due, fresh, combined: [...due, ...fresh], reviewCount: due.length, newCount: fresh.length };
+        const waiting = active
+            .filter(entry => wordView(entry.word).stepWaiting)
+            .sort((a, b) => (Number(wordView(a.word).study?.nextReviewAt) || 0) - (Number(wordView(b.word).study?.nextReviewAt) || 0));
+        const excludedKeys = new Set([...due.map(entry => entry.key), ...waiting.map(entry => entry.key)]);
+        const fresh = active.filter(entry => wordView(entry.word).isNew && !excludedKeys.has(entry.key)).slice(0, 10);
+        return {
+            due,
+            fresh,
+            waiting,
+            combined: [...due, ...fresh],
+            reviewCount: due.length,
+            newCount: fresh.length,
+            waitingCount: waiting.length,
+            nextWaitingDueAt: waiting.length ? (wordView(waiting[0].word).study?.nextReviewAt ?? null) : null
+        };
     }
 
     function reviewModel() {
@@ -224,9 +267,12 @@
             dueNow: daily.due,
             urgent,
             newWords: daily.fresh,
+            waiting: daily.waiting || [],
             dailyQueue: daily.combined,
             reviewCount: daily.reviewCount,
             newCount: daily.newCount,
+            waitingCount: Number(daily.waitingCount) || 0,
+            nextWaitingDueAt: daily.nextWaitingDueAt ?? null,
             difficult,
             held
         };
@@ -460,6 +506,7 @@
                     <div class="study-queue-dots">
                         <span><i class="study-dot is-review"></i>復習 ${model.reviewCount}</span>
                         <span><i class="study-dot is-new"></i>新規 ${model.newCount}</span>
+                        ${model.waitingCount ? `<span><i class="study-dot is-waiting"></i>待機 ${model.waitingCount}</span>` : ''}
                     </div>
                     <div class="study-slim-segment" role="group" aria-label="復習語数">
                         ${[['10', '10語'], ['20', '20語'], ['all', '全部'], ['custom', 'カスタム']].map(([val, label]) => `
@@ -478,7 +525,7 @@
                         </div>
                     ` : ''}
                     <button type="button" class="study-daily-cta" data-start-daily ${dailyTotal ? '' : 'disabled'}>
-                        ${dailyTotal ? `復習をはじめる（${plannedDaily}語）` : '今日の復習は完了です'}
+                        ${dailyTotal ? `復習をはじめる（${plannedDaily}語）` : (model.waitingCount > 0 ? `次の復習まで ${formatWaitRemaining(model.nextWaitingDueAt)}（待機 ${model.waitingCount}語）` : '今日の復習は完了です')}
                     </button>
                 </section>
 
@@ -532,10 +579,19 @@
     function render() {
         const section = document.getElementById(SECTION_ID);
         if (!section) return;
+        clearStepRefreshTimer();
         const model = reviewModel();
         const content = section.querySelector('[data-study-content]');
         if (content) content.innerHTML = renderTwoCardHome(model);
         updateNavBadge(model);
+        if (model.waitingCount > 0 && model.nextWaitingDueAt && section.style?.display !== 'none') {
+            const delay = Math.min(Math.max(1000, Number(model.nextWaitingDueAt) - Date.now() + 200), 60000);
+            stepRefreshTimer = setTimeout(() => {
+                stepRefreshTimer = null;
+                const currentSection = document.getElementById(SECTION_ID);
+                if (currentSection && currentSection.style?.display !== 'none') render();
+            }, delay);
+        }
     }
 
     // --- Multi-select Scope Picker Bottom Sheet ---
@@ -699,6 +755,30 @@
             if (event.target.closest('[data-open-activity-calendar]')) {
                 overlay.hidden = true;
                 openActivityCalendar();
+                return;
+            }
+            if (event.target.closest('[data-export-review-events]')) {
+                void (async () => {
+                    const payload = await window.SmartReaderStudy?.exportReviewEventsJson?.();
+                    if (!payload) return;
+                    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `smart-reader-review-events-${localDateKey(Date.now())}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                })();
+                return;
+            }
+            if (event.target.closest('[data-clear-review-events]')) {
+                if (!window.confirm('このスペースの学習分析ログをすべて削除しますか？（単語データや復習予定は消えません）')) return;
+                void (async () => {
+                    await window.SmartReaderStudy?.clearReviewEvents?.();
+                    openStatsSheet();
+                })();
             }
         });
         return overlay;
@@ -760,7 +840,21 @@
                     </div>
                     ${recentRows || '<p class="study-sheet-empty">まだ学習履歴がありません。</p>'}
                 </div>
+                <div class="study-sheet-block">
+                    <div class="study-sheet-block-head">
+                        <h3>FSRS 分析ログ</h3>
+                        <span id="study-review-events-count" class="study-center-muted">読み込み中...</span>
+                    </div>
+                    <div class="study-slim-segment" role="group" aria-label="分析ログ操作">
+                        <button type="button" data-export-review-events>JSON 書き出し</button>
+                        <button type="button" data-clear-review-events>ログ削除</button>
+                    </div>
+                </div>
             `;
+            void window.SmartReaderStudy?.getReviewEventCounts?.().then(counts => {
+                const el = document.getElementById('study-review-events-count');
+                if (el && counts) el.textContent = `記録済み ${counts.valid}件`;
+            });
         }
         overlay.hidden = false;
     }
@@ -813,6 +907,8 @@
         overlay.addEventListener('change', event => {
             if (event.target?.id === 'study-setting-requeue') {
                 window.SmartReaderStudy?.updateSettings?.({ autoRequeueWrong: !!event.target.checked });
+            } else if (event.target?.id === 'study-setting-record-events') {
+                window.SmartReaderStudy?.updateSettings?.({ recordReviewEvents: !!event.target.checked });
             }
         });
         return overlay;
@@ -830,6 +926,13 @@
                     <span>間違えたカードを最後に1回出し直します</span>
                 </div>
                 <input type="checkbox" id="study-setting-requeue" ${s.autoRequeueWrong ? 'checked' : ''}>
+            </label>
+            <label class="study-setting-toggle-row">
+                <div>
+                    <strong>学習分析ログを記録する</strong>
+                    <span>FSRS最適化用の最小回答ログを端末内に保存します</span>
+                </div>
+                <input type="checkbox" id="study-setting-record-events" ${s.recordReviewEvents !== false ? 'checked' : ''}>
             </label>
             <div class="study-setting-group">
                 <span class="study-setting-group-label">1日の復習目標</span>
