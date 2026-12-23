@@ -81,12 +81,12 @@ test('Study Center uses clean 2-card UI with multi-select sheet, stats/settings 
     assert.match(centerJs, /<h2>今日の復習<\/h2>/);
     assert.match(centerJs, /<h2>絞り込み学習<\/h2>/);
     assert.match(centerJs, /\$\{doneToday\} \/ \$\{dailyGoal\}語/);
-    assert.match(centerJs, /study-scope-picker-overlay/);
     assert.match(centerJs, /study-stats-sheet-overlay/);
     assert.match(centerJs, /study-settings-sheet-overlay/);
-    assert.match(centerJs, /data-open-scope-picker/);
-    assert.match(centerJs, /data-toggle-sort-popover/);
-    assert.match(centerCss, /\.study-picker-sheet|\.study-sheet-overlay/);
+    assert.match(centerJs, /data-toggle-panel="docs"|data-toggle-panel/);
+    assert.match(centerJs, /data-toggle-status/);
+    assert.match(centerJs, /data-filter-limit/);
+    assert.match(centerCss, /\.study-sheet-overlay/);
 });
 
 test('Flashcard session uses symbol-only × / △ / ✓ buttons, interval hints, card-back actions, and no UI emojis', () => {
@@ -226,12 +226,12 @@ test('reverse study, flashcard settings sheet, autoplay, and continue-studying c
   assert.match(flashcardJs, /id="study-summary-continue-input"/);
 });
 
-test('study scope picker list prevents horizontal overflow and truncates long labels with ellipsis', () => {
+test('filtered study doc tree prevents horizontal overflow and truncates long labels with ellipsis', () => {
     const centerCss = read('study-center.css');
-    assert.match(centerCss, /\.study-picker-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-    assert.match(centerCss, /\.study-picker-list\s*\{[^}]*overflow-x:\s*hidden/);
-    assert.match(centerCss, /\.study-picker-row\s*\{[^}]*min-width:\s*0/);
-    assert.match(centerCss, /\.study-picker-row-label\s*\{[^}]*text-overflow:\s*ellipsis/);
+    assert.match(centerCss, /\.study-doc-tree\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    assert.match(centerCss, /\.study-doc-tree\s*\{[^}]*overflow-x:\s*hidden/);
+    assert.match(centerCss, /\.study-doc-row\s*\{[^}]*min-width:\s*0/);
+    assert.match(centerCss, /\.study-doc-label\s*\{[^}]*text-overflow:\s*ellipsis/);
 });
 
 test('folder study button opens launch sheet without recursion when study-preset-settings and folder-study-range are both loaded', () => {
@@ -700,4 +700,71 @@ test('audit fixes: mobile autoplay hides touch actions, reward UI is integrated 
   // 8. study-center syncs uiState.direction with saved cardFront setting
   assert.match(centerSrc, /smartreader:study-settings-updated', event =>[\s\S]*?uiState\.direction = front/);
   assert.match(centerSrc, /if \(settings\.cardFront === 'term' \|\| settings\.cardFront === 'meaning'\)/);
+});
+
+test('filtered study: doc tree, status OR filter, excluded articles, and saved conditions', () => {
+  const DAY = 86400000;
+  const now = Date.now();
+  const word = (id, study, extra = {}) => ({ id, word: id, meaning: id, study, ...extra });
+  const libraryItems = [
+    { id: 'f1', type: 'folder', name: '英語', parentId: null },
+    { id: 'f2', type: 'folder', name: 'VOA', parentId: 'f1' },
+    { id: 'a1', type: 'article', name: '記事A', parentId: 'f2', words: [
+      word('new1', {}),
+      word('weakdue', { seenCount: 3, wrongCount: 2, difficultyScore: 90, nextReviewAt: now - DAY }),
+      word('due1', { seenCount: 2, knownCount: 2, difficultyScore: 45, nextReviewAt: now - DAY }),
+      word('other1', { seenCount: 2, knownCount: 2, difficultyScore: 45, nextReviewAt: now + 7 * DAY }),
+      word('suspended1', { seenCount: 1, difficultyScore: 90, nextReviewAt: now - DAY, suspended: true })
+    ] },
+    { id: 'a2', type: 'article', name: '記事B', parentId: 'f1', words: [
+      word('excluded1', { seenCount: 3, wrongCount: 2, difficultyScore: 90, nextReviewAt: now - DAY })
+    ] },
+    { id: 'a3', type: 'article', name: '単独記事', parentId: null, words: [
+      word('rootweak', { seenCount: 3, wrongCount: 2, difficultyScore: 90, nextReviewAt: now + 7 * DAY }, { tags: ['重要'] })
+    ] }
+  ];
+  const storage = new Map();
+  storage.set('smart-reader-study-center-settings-v1', JSON.stringify({
+    filtered: { excludedArticleIds: ['a2'], selectedTags: [], status: ['weak', 'due'], sort: 'weak', limit: '10', customLimit: 30 }
+  }));
+  const makeEl = () => ({
+    style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, addEventListener() {}, appendChild(c) { return c; },
+    querySelector: () => null, querySelectorAll: () => []
+  });
+  const sandbox = {
+    console, setTimeout, clearTimeout, Date, Math, JSON, Number, String, Array, Object, Set, Map, RegExp, Promise,
+    localStorage: {
+      getItem: k => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: k => storage.delete(k)
+    },
+    document: {
+      readyState: 'complete', body: makeEl(), head: makeEl(), hidden: false,
+      getElementById: () => null, createElement: makeEl,
+      querySelector: () => null, querySelectorAll: () => [], addEventListener() {}
+    },
+    navigator: {},
+    libraryItems,
+    hideAllSections() {}
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.addEventListener = () => {};
+  sandbox.dispatchEvent = () => {};
+  vm.runInNewContext(read('study-center.js'), sandbox, { filename: 'study-center.js' });
+
+  const api = sandbox.SmartReaderStudyCenter;
+  // Saved conditions are restored.
+  assert.deepEqual([...api.getSettings().filtered.status], ['weak', 'due']);
+  assert.deepEqual([...api.getSettings().filtered.excludedArticleIds], ['a2']);
+  // weak OR due: weak+due and due-only and weak-only are in;
+  // new, other, suspended, and the excluded article are out.
+  const ids = [...api.getFilteredEntries().map(entry => entry.word.id)].sort();
+  assert.deepEqual(ids, ['due1', 'rootweak', 'weakdue']);
+  // One tree: the parent folder covers the subfolder article and its own.
+  const tree = api.getDocTree();
+  const english = tree.find(node => node.id === 'f1');
+  assert.deepEqual([...english.articleIds].sort(), ['a1', 'a2']);
+  assert.equal(tree.find(node => node.id === 'a3').type, 'article');
 });
