@@ -2719,8 +2719,8 @@
                         <span class="study-launch-label">出題順</span>
                         <div class="study-launch-segment study-launch-sort-grid" role="group" aria-label="出題順">
                             <button type="button" data-launch-sort="weak" class="active" aria-pressed="true">苦手優先</button>
-                            <button type="button" data-launch-sort="due" aria-pressed="false">期限順</button>
-                            <button type="button" data-launch-sort="unlearned" aria-pressed="false">未習得</button>
+                            <button type="button" data-launch-sort="due" aria-pressed="false">期限優先</button>
+                            <button type="button" data-launch-sort="unlearned" aria-pressed="false">未習得優先</button>
                             <button type="button" data-launch-sort="random" aria-pressed="false">ランダム</button>
                         </div>
                     </div>

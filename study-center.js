@@ -11,6 +11,22 @@
     let originalHideAllSections = null;
     let activityCalendarMonth = null;
     let stepRefreshTimer = null;
+    const STATUS_KEYS = ['unlearned', 'weak', 'due', 'other'];
+
+    const SORT_LABELS = {
+        weak: '苦手優先',
+        due: '期限優先',
+        unlearned: '未習得優先',
+        random: 'ランダム'
+    };
+
+    const STATUS_LABELS = {
+        unlearned: '未習得',
+        weak: '苦手',
+        due: '期限が来たもの',
+        other: 'その他'
+    };
+
     let studyCenterSettings = loadStudyCenterSettings();
 
     function clearStepRefreshTimer() {
@@ -37,15 +53,19 @@
     const uiState = {
         dailyLimit: '20',
         customDailyLimit: DEFAULT_CUSTOM_DAILY_LIMIT,
-        scope: 'all', // 'all' | 'folder' | 'article' | 'tag'
-        selectedFolders: new Set(),
-        selectedArticles: new Set(),
-        selectedTags: new Set(),
+        // Filtered study: articles are all selected unless excluded, so
+        // newly added articles join the target automatically.
+        excludedArticleIds: new Set(),
+        selectedTags: new Set(), // empty means all tags
+        status: new Set(STATUS_KEYS),
         sort: 'weak', // 'weak' | 'due' | 'unlearned' | 'random'
         direction: 'term', // 'term' | 'meaning'
-        sortPopoverOpen: false,
-        pickerSearch: '',
-        pickerDraft: new Set()
+        filterLimit: '20', // '10' | '20' | 'all' | 'custom'
+        filterCustomLimit: DEFAULT_CUSTOM_DAILY_LIMIT,
+        openPanel: '', // '' | 'docs' | 'tags'
+        docSearch: '',
+        tagSearch: '',
+        collapsedFolders: new Set()
     };
 
     const SVG = {
@@ -58,17 +78,26 @@
         check: '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
     };
 
-    const SORT_LABELS = {
-        weak: '苦手優先',
-        due: '期限順',
-        unlearned: '未習得',
-        random: 'ランダム'
-    };
-
     function normalizeQuickReviewLimit(value) {
         const number = Math.round(Number(value));
         if (!Number.isFinite(number)) return DEFAULT_QUICK_REVIEW_LIMIT;
         return Math.max(1, Math.min(999, number));
+    }
+
+    function normalizeFilteredSettings(raw) {
+        const source = raw && typeof raw === 'object' ? raw : {};
+        const stringList = value => (Array.isArray(value) ? value.map(item => String(item)).filter(Boolean) : []);
+        const status = stringList(source.status).filter(key => STATUS_KEYS.includes(key));
+        return {
+            excludedArticleIds: stringList(source.excludedArticleIds),
+            selectedTags: stringList(source.selectedTags),
+            // An absent status list means "all selected"; an empty list is a
+            // deliberate choice and is kept as-is.
+            status: Array.isArray(source.status) ? status : [...STATUS_KEYS],
+            sort: Object.prototype.hasOwnProperty.call(SORT_LABELS, source.sort) ? source.sort : 'weak',
+            limit: ['10', '20', 'all', 'custom'].includes(String(source.limit)) ? String(source.limit) : '20',
+            customLimit: normalizeCustomLimit(source.customLimit)
+        };
     }
 
     function loadStudyCenterSettings() {
@@ -78,13 +107,15 @@
             return {
                 quickReviewLimit: normalizeQuickReviewLimit(raw.quickReviewLimit),
                 dailyLimit,
-                customDailyLimit: normalizeCustomLimit(raw.customDailyLimit)
+                customDailyLimit: normalizeCustomLimit(raw.customDailyLimit),
+                filtered: normalizeFilteredSettings(raw.filtered)
             };
         } catch (_) {
             return {
                 quickReviewLimit: DEFAULT_QUICK_REVIEW_LIMIT,
                 dailyLimit: '20',
-                customDailyLimit: DEFAULT_CUSTOM_DAILY_LIMIT
+                customDailyLimit: DEFAULT_CUSTOM_DAILY_LIMIT,
+                filtered: normalizeFilteredSettings(null)
             };
         }
     }
@@ -99,11 +130,38 @@
 
     uiState.dailyLimit = studyCenterSettings.dailyLimit || '20';
     uiState.customDailyLimit = normalizeCustomLimit(studyCenterSettings.customDailyLimit);
+    uiState.excludedArticleIds = new Set(studyCenterSettings.filtered.excludedArticleIds);
+    uiState.selectedTags = new Set(studyCenterSettings.filtered.selectedTags);
+    uiState.status = new Set(studyCenterSettings.filtered.status);
+    uiState.sort = studyCenterSettings.filtered.sort;
+    uiState.filterLimit = studyCenterSettings.filtered.limit;
+    uiState.filterCustomLimit = studyCenterSettings.filtered.customLimit;
+
+    function saveFilteredSettings() {
+        studyCenterSettings = {
+            ...studyCenterSettings,
+            filtered: {
+                excludedArticleIds: [...uiState.excludedArticleIds],
+                selectedTags: [...uiState.selectedTags],
+                status: [...uiState.status],
+                sort: uiState.sort,
+                limit: uiState.filterLimit,
+                customLimit: uiState.filterCustomLimit
+            }
+        };
+        saveStudyCenterSettings();
+    }
 
     function resolveDailyLimit(total) {
         if (uiState.dailyLimit === 'all') return total;
         if (uiState.dailyLimit === 'custom') return Math.min(total, normalizeCustomLimit(uiState.customDailyLimit));
         return Math.min(total, Number(uiState.dailyLimit) || 20);
+    }
+
+    function resolveFilterLimit(total) {
+        if (uiState.filterLimit === 'all') return total;
+        if (uiState.filterLimit === 'custom') return Math.min(total, normalizeCustomLimit(uiState.filterCustomLimit));
+        return Math.min(total, Number(uiState.filterLimit) || 20);
     }
 
     function startOfLocalDay(timestamp = Date.now()) {
@@ -171,10 +229,13 @@
         return entries;
     }
 
-    function wordView(word) {
-        const apiView = window.SmartReaderStudy?.getWordView?.(word) || window.SmartReaderStudyCore?.studyView?.(word);
+    function wordView(word, direction = 'term') {
+        const mode = direction === 'meaning' ? 'meaning' : 'term';
+        const apiView = window.SmartReaderStudyCore?.studyView?.(word, mode)
+            || (mode === 'term' ? window.SmartReaderStudy?.getWordView?.(word) : null);
         if (apiView) return apiView;
-        const raw = word?.study && typeof word.study === 'object' ? word.study : {};
+        const rawSource = mode === 'meaning' ? word?.reverseStudy : word?.study;
+        const raw = rawSource && typeof rawSource === 'object' ? rawSource : {};
         const seenCount = Number(raw.seenCount) || 0;
         const knownCount = Number(raw.knownCount) || 0;
         const unsureCount = Number(raw.unsureCount) || 0;
@@ -186,14 +247,14 @@
         const fsrsState = raw.fsrs && typeof raw.fsrs === 'object' ? raw.fsrs : null;
         const intraDayStep = !!fsrsState && (Number(fsrsState.state) === 1 || Number(fsrsState.state) === 3) && (Number(fsrsState.scheduledDays) || 0) === 0;
         const stepWaiting = intraDayStep && nextReviewAt !== null && nextReviewAt > now;
-        const isNew = seenCount === 0 && knownCount === 0 && unsureCount === 0 && wrongCount === 0 && !word?.memorized;
+        const isNew = seenCount === 0 && knownCount === 0 && unsureCount === 0 && wrongCount === 0 && (mode === 'meaning' || !word?.memorized);
         const overdue = nextReviewAt !== null && nextReviewAt < today;
         const dueToday = nextReviewAt !== null && nextReviewAt >= today && nextReviewAt < tomorrow && !stepWaiting;
         const due = nextReviewAt !== null && nextReviewAt < tomorrow && !stepWaiting;
         const suspended = !!raw.suspended;
-        const manualMastered = !!raw.manualMasteredAt && !!word?.memorized;
-        const level = Number(raw.level) || (word?.memorized ? 4 : 0);
-        const mastered = manualMastered || !!word?.memorized || level >= 4;
+        const manualMastered = mode === 'term' && !!raw.manualMasteredAt && !!word?.memorized;
+        const level = Number(raw.level) || (mode === 'term' && word?.memorized ? 4 : 0);
+        const mastered = manualMastered || (mode === 'term' && !!word?.memorized) || level >= 4;
         const weakness = (raw.difficultyScore !== null && raw.difficultyScore !== undefined && raw.difficultyScore !== '' && Number.isFinite(Number(raw.difficultyScore))) ? Number(raw.difficultyScore) : 45;
         return {
             study: { ...raw, level, nextReviewAt, seenCount, knownCount, unsureCount, wrongCount, lapseCount: Number(raw.lapseCount) || 0, difficultyScore: weakness },
@@ -278,73 +339,38 @@
         };
     }
 
-    function folderDescendantIds(folderId) {
-        const items = rawLibraryItems();
-        const ids = new Set([String(folderId)]);
-        let changed = true;
-        while (changed) {
-            changed = false;
-            items.forEach(item => {
-                if (!item || item.type !== 'folder') return;
-                const parent = item.parentId === null || item.parentId === undefined ? '' : String(item.parentId);
-                const key = String(item.id);
-                if (ids.has(parent) && !ids.has(key)) {
-                    ids.add(key);
-                    changed = true;
-                }
-            });
-        }
-        return ids;
+    function entryStatusKeys(view) {
+        const keys = [];
+        if (view.isNew) keys.push('unlearned');
+        if (view.difficult) keys.push('weak');
+        if (view.due) keys.push('due');
+        if (!keys.length) keys.push('other');
+        return keys;
     }
 
-    function buildFolderTreeOptions(entries) {
-        const items = rawLibraryItems().filter(item => item && item.type === 'folder');
-        const byParent = new Map();
-        const allFolderIds = new Set(items.map(f => String(f.id)));
-        items.forEach(folder => {
-            const rawParent = folder.parentId === null || folder.parentId === undefined ? '' : String(folder.parentId);
-            const parentKey = rawParent && allFolderIds.has(rawParent) ? rawParent : '';
-            if (!byParent.has(parentKey)) byParent.set(parentKey, []);
-            byParent.get(parentKey).push(folder);
-        });
-        const result = [];
-        const walk = (parentKey, depth) => {
-            const children = (byParent.get(parentKey) || []).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja'));
-            children.forEach(folder => {
-                const desc = folderDescendantIds(folder.id);
-                const count = entries.filter(entry => {
-                    const pid = entry.article?.parentId;
-                    return pid !== null && pid !== undefined && desc.has(String(pid));
-                }).length;
-                result.push({
-                    id: String(folder.id),
-                    label: String(folder.name || 'フォルダ'),
-                    depth,
-                    count
-                });
-                walk(String(folder.id), depth + 1);
-            });
-        };
-        walk('', 0);
-        return result;
+    function matchesStatusFilter(view) {
+        return entryStatusKeys(view).some(key => uiState.status.has(key));
     }
 
-    function buildArticleOptions(entries) {
-        const counts = new Map();
-        entries.forEach(entry => {
-            const key = String(entry.articleId);
-            counts.set(key, (counts.get(key) || 0) + 1);
+    function matchesTagFilter(word) {
+        if (!uiState.selectedTags.size) return true;
+        const tags = Array.isArray(word?.tags) ? word.tags : [];
+        return tags.some(tag => uiState.selectedTags.has(String(tag || '').trim()));
+    }
+
+    // Entries matching tag + status (article selection applied separately so
+    // the document tree can show counts before an article is excluded).
+    function filterEntriesByTagAndStatus(entries) {
+        return entries.filter(entry => {
+            const view = wordView(entry.word, uiState.direction);
+            if (view.suspended || view.manualMastered || view.stepWaiting) return false;
+            return matchesTagFilter(entry.word) && matchesStatusFilter(view);
         });
-        return rawLibraryItems()
-            .filter(item => item && item.type === 'article')
-            .map(article => ({
-                id: String(article.id),
-                label: articleTitle(article),
-                depth: 0,
-                count: counts.get(String(article.id)) || 0
-            }))
-            .filter(item => item.count > 0)
-            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'));
+    }
+
+    function filteredEntries(entries) {
+        return filterEntriesByTagAndStatus(entries)
+            .filter(entry => !uiState.excludedArticleIds.has(String(entry.articleId)));
     }
 
     function buildTagOptions(entries) {
@@ -358,64 +384,66 @@
             });
         });
         return Array.from(counts.entries())
-            .map(([tag, count]) => ({ id: tag, label: tag, depth: 0, count }))
+            .map(([tag, count]) => ({ id: tag, label: tag, count }))
             .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'));
     }
 
-    function activeSelectionSet(scope = uiState.scope) {
-        if (scope === 'folder') return uiState.selectedFolders;
-        if (scope === 'article') return uiState.selectedArticles;
-        if (scope === 'tag') return uiState.selectedTags;
-        return new Set();
+    // One tree for folders and articles: a folder checkbox covers every
+    // article below it, and shows a partial state when only some are in.
+    function buildDocTree(entries) {
+        const items = rawLibraryItems().filter(item => item && (item.type === 'folder' || item.type === 'article'));
+        const folderIds = new Set(items.filter(item => item.type === 'folder').map(item => String(item.id)));
+        const countsByArticle = new Map();
+        filterEntriesByTagAndStatus(entries).forEach(entry => {
+            const key = String(entry.articleId);
+            countsByArticle.set(key, (countsByArticle.get(key) || 0) + 1);
+        });
+        const byParent = new Map();
+        items.forEach(item => {
+            const rawParent = item.parentId === null || item.parentId === undefined ? '' : String(item.parentId);
+            const parentKey = rawParent && folderIds.has(rawParent) ? rawParent : '';
+            if (!byParent.has(parentKey)) byParent.set(parentKey, []);
+            byParent.get(parentKey).push(item);
+        });
+        const build = (parentKey, depth) => (byParent.get(parentKey) || []).map(item => {
+            if (item.type === 'article') {
+                return {
+                    type: 'article',
+                    id: String(item.id),
+                    label: articleTitle(item),
+                    depth,
+                    articleIds: [String(item.id)],
+                    count: countsByArticle.get(String(item.id)) || 0,
+                    children: []
+                };
+            }
+            const children = build(String(item.id), depth + 1);
+            return {
+                type: 'folder',
+                id: String(item.id),
+                label: String(item.name || 'フォルダ'),
+                depth,
+                articleIds: children.flatMap(child => child.articleIds),
+                count: children.reduce((sum, child) => sum + child.count, 0),
+                children
+            };
+        });
+        return build('', 0);
     }
 
-    function optionsForScope(scope, entries) {
-        if (scope === 'folder') return buildFolderTreeOptions(entries);
-        if (scope === 'article') return buildArticleOptions(entries);
-        if (scope === 'tag') return buildTagOptions(entries);
-        return [];
+    function docSelectionSummary(tree) {
+        const articleIds = tree.flatMap(node => node.articleIds);
+        const selected = articleIds.filter(id => !uiState.excludedArticleIds.has(id));
+        if (!articleIds.length) return '資料がありません';
+        if (selected.length === articleIds.length) return 'すべて';
+        if (!selected.length) return '未選択';
+        return `${selected.length} / ${articleIds.length}記事`;
     }
 
-    function filterEntriesByScope(entries, scope = uiState.scope, selectedSet = activeSelectionSet(scope)) {
-        const active = entries.filter(entry => !wordView(entry.word).suspended);
-        if (scope === 'all') return active;
-        if (!selectedSet || selectedSet.size === 0) return [];
-        if (scope === 'folder') {
-            const matchedFolderIds = new Set();
-            selectedSet.forEach(id => {
-                folderDescendantIds(id).forEach(descId => matchedFolderIds.add(descId));
-            });
-            return active.filter(entry => {
-                const pid = entry.article?.parentId;
-                return pid !== null && pid !== undefined && matchedFolderIds.has(String(pid));
-            });
-        }
-        if (scope === 'article') {
-            return active.filter(entry => selectedSet.has(String(entry.articleId)));
-        }
-        if (scope === 'tag') {
-            return active.filter(entry => {
-                const tags = Array.isArray(entry.word?.tags) ? entry.word.tags : [];
-                return tags.some(tag => selectedSet.has(String(tag || '').trim()));
-            });
-        }
-        return active;
-    }
-
-    function scopeTriggerSummary(scope, entries) {
-        const selected = activeSelectionSet(scope);
-        const options = optionsForScope(scope, entries);
-        const placeholders = { folder: 'フォルダを選択', article: '記事を選択', tag: 'タグを選択' };
-        if (!selected.size) {
-            return { text: placeholders[scope] || '選択してください', count: 0, isPlaceholder: true };
-        }
-        const byId = new Map(options.map(opt => [opt.id, opt.label]));
-        const names = Array.from(selected).map(id => byId.get(id)).filter(Boolean);
-        if (!names.length) {
-            return { text: placeholders[scope] || '選択してください', count: 0, isPlaceholder: true };
-        }
-        const preview = names.slice(0, 2).join('、') + (names.length > 2 ? ' ほか' : '');
-        return { text: preview, count: names.length, isPlaceholder: false };
+    function tagSelectionSummary() {
+        if (!uiState.selectedTags.size) return 'すべて';
+        const names = [...uiState.selectedTags];
+        return names.slice(0, 2).join('、') + (names.length > 2 ? ' ほか' : '');
     }
 
     function historySessions() {
@@ -475,6 +503,87 @@
         }).join('')}</div>`;
     }
 
+    function renderDocRows(nodes) {
+        const query = uiState.docSearch.trim().toLowerCase();
+        const matches = node => !query
+            || node.label.toLowerCase().includes(query)
+            || node.children.some(matches);
+        const renderNode = node => {
+            if (!matches(node)) return '';
+            const selectedCount = node.articleIds.filter(id => !uiState.excludedArticleIds.has(id)).length;
+            const stateClass = selectedCount === node.articleIds.length && node.articleIds.length
+                ? 'is-on'
+                : selectedCount > 0 ? 'is-partial' : '';
+            const mark = stateClass === 'is-on' ? SVG.check : stateClass === 'is-partial' ? '−' : '';
+            const collapsed = !query && uiState.collapsedFolders.has(node.id);
+            const toggle = node.type === 'folder' && node.children.length
+                ? `<button type="button" class="study-doc-toggle ${collapsed ? '' : 'is-open'}" data-toggle-folder="${escapeHtml(node.id)}" aria-label="${escapeHtml(node.label)}を${collapsed ? '開く' : '閉じる'}">${SVG.chevronRight}</button>`
+                : '<span class="study-doc-toggle-spacer"></span>';
+            const row = `
+                <div class="study-doc-row ${node.type === 'folder' ? 'is-folder' : ''}" style="padding-left:${6 + node.depth * 18}px">
+                    ${toggle}
+                    <button type="button" class="study-doc-check ${stateClass}" data-toggle-doc="${escapeHtml(node.articleIds.join(','))}" aria-pressed="${stateClass === 'is-on'}" aria-label="${escapeHtml(node.label)}を選択">${mark}</button>
+                    <span class="study-doc-label">${escapeHtml(node.label)}</span>
+                    <span class="study-doc-count">${node.count}語</span>
+                </div>`;
+            return row + (collapsed ? '' : node.children.map(renderNode).join(''));
+        };
+        const html = nodes.map(renderNode).join('');
+        return html || '<div class="study-filter-empty">一致する資料がありません。</div>';
+    }
+
+    function renderDocsPanel(tree) {
+        return `
+            <div class="study-filter-panel">
+                <div class="study-filter-tools">
+                    <label class="study-filter-search">${SVG.search}<input type="search" data-doc-search placeholder="検索..." value="${escapeHtml(uiState.docSearch)}" autocomplete="off"></label>
+                    <button type="button" data-doc-select-all>すべて選択</button>
+                    <button type="button" data-doc-clear>クリア</button>
+                </div>
+                <div class="study-doc-tree">${renderDocRows(tree)}</div>
+            </div>`;
+    }
+
+    function renderTagRows(tagOptions) {
+        const query = uiState.tagSearch.trim().toLowerCase();
+        const visible = tagOptions.filter(option => !query || option.label.toLowerCase().includes(query));
+        const rows = visible.map(option => {
+            const selected = uiState.selectedTags.has(option.id);
+            return `
+                <div class="study-doc-row">
+                    <span class="study-doc-toggle-spacer"></span>
+                    <button type="button" class="study-doc-check ${selected ? 'is-on' : ''}" data-toggle-tag="${escapeHtml(option.id)}" aria-pressed="${selected}" aria-label="タグ${escapeHtml(option.label)}を選択">${selected ? SVG.check : ''}</button>
+                    <span class="study-doc-label">${escapeHtml(option.label)}</span>
+                    <span class="study-doc-count">${option.count}語</span>
+                </div>`;
+        }).join('');
+        return rows || '<div class="study-filter-empty">タグがありません。</div>';
+    }
+
+    function renderTagsPanel(tagOptions) {
+        return `
+            <div class="study-filter-panel">
+                <div class="study-filter-tools">
+                    <label class="study-filter-search">${SVG.search}<input type="search" data-tag-search placeholder="検索..." value="${escapeHtml(uiState.tagSearch)}" autocomplete="off"></label>
+                    <button type="button" data-tag-clear>クリア</button>
+                </div>
+                <div class="study-doc-tree">${renderTagRows(tagOptions)}</div>
+            </div>`;
+    }
+
+    function renderFold(title, summary, panelKey, panelHtml) {
+        const open = uiState.openPanel === panelKey;
+        return `
+            <div class="study-filter-fold">
+                <button type="button" class="study-filter-fold-head" data-toggle-panel="${panelKey}" aria-expanded="${open}">
+                    <span class="study-filter-fold-title">${title}</span>
+                    <span class="study-filter-fold-summary">${escapeHtml(summary)}</span>
+                    <span class="study-filter-chevron ${open ? 'is-open' : ''}">${SVG.chevronRight}</span>
+                </button>
+                ${open ? panelHtml : ''}
+            </div>`;
+    }
+
     function renderTwoCardHome(model) {
         const settings = studySettings();
         if (settings.cardFront === 'term' || settings.cardFront === 'meaning') {
@@ -487,8 +596,10 @@
         const dailyTotal = model.dailyQueue.length;
         const plannedDaily = resolveDailyLimit(dailyTotal);
 
-        const customEntries = filterEntriesByScope(model.entries);
-        const trigger = scopeTriggerSummary(uiState.scope, model.entries);
+        const customEntries = filteredEntries(model.entries);
+        const plannedCustom = resolveFilterLimit(customEntries.length);
+        const docTree = buildDocTree(model.entries);
+        const tagOptions = buildTagOptions(model.entries);
 
         return `
             <div class="study-home-stack">
@@ -537,39 +648,42 @@
                             <button type="button" data-custom-direction="meaning" class="${uiState.direction === 'meaning' ? 'active' : ''}" aria-pressed="${uiState.direction === 'meaning'}">逆向き</button>
                         </div>
                     </div>
-                    <div class="study-slim-segment study-scope-segment" role="group" aria-label="絞り込み範囲">
-                        ${[['all', 'すべて'], ['folder', 'フォルダ'], ['article', '記事'], ['tag', 'タグ']].map(([val, label]) => `
-                            <button type="button" data-custom-scope="${val}" class="${uiState.scope === val ? 'active' : ''}" aria-pressed="${uiState.scope === val}">${label}</button>
+                    ${renderFold('資料', docSelectionSummary(docTree), 'docs', renderDocsPanel(docTree))}
+                    ${renderFold('タグ', tagSelectionSummary(), 'tags', renderTagsPanel(tagOptions))}
+                    <div class="study-filter-label">対象</div>
+                    <div class="study-filter-chips" role="group" aria-label="対象">
+                        ${STATUS_KEYS.map(key => `
+                            <button type="button" data-toggle-status="${key}" class="${uiState.status.has(key) ? 'active' : ''}" aria-pressed="${uiState.status.has(key)}">${STATUS_LABELS[key]}</button>
                         `).join('')}
                     </div>
-                    ${uiState.scope !== 'all' ? `
-                        <button type="button" class="study-picker-trigger ${trigger.isPlaceholder ? 'is-placeholder' : ''}" data-open-scope-picker>
-                            <span class="study-picker-trigger-text">${escapeHtml(trigger.text)}</span>
-                            <span class="study-picker-trigger-right">
-                                ${trigger.count ? `<span class="study-picker-count-pill">${trigger.count}件</span>` : ''}
-                                ${SVG.chevronRight}
-                            </span>
-                        </button>
-                    ` : ''}
-                    <div class="study-custom-meta-row">
-                        <div class="study-sort-chip-wrap">
-                            <button type="button" class="study-sort-chip" data-toggle-sort-popover aria-expanded="${uiState.sortPopoverOpen}">
-                                <span>出題順：${escapeHtml(SORT_LABELS[uiState.sort] || '苦手優先')}</span>
-                                ${SVG.chevronDown}
-                            </button>
-                            <div class="study-sort-popover" role="menu" ${uiState.sortPopoverOpen ? '' : 'hidden'}>
-                                ${Object.entries(SORT_LABELS).map(([key, label]) => `
-                                    <button type="button" role="menuitem" data-select-sort="${key}" class="${uiState.sort === key ? 'active' : ''}">
-                                        <span>${escapeHtml(label)}</span>
-                                        ${uiState.sort === key ? SVG.check : ''}
-                                    </button>
-                                `).join('')}
+                    <div class="study-filter-label">出題順</div>
+                    <div class="study-filter-chips" role="group" aria-label="出題順">
+                        ${Object.entries(SORT_LABELS).map(([key, label]) => `
+                            <button type="button" data-select-sort="${key}" class="${uiState.sort === key ? 'active' : ''}" aria-pressed="${uiState.sort === key}">${label}</button>
+                        `).join('')}
+                    </div>
+                    <div class="study-filter-label">出題数</div>
+                    <div class="study-slim-segment" role="group" aria-label="出題数">
+                        ${[['10', '10語'], ['20', '20語'], ['all', '全部'], ['custom', 'カスタム']].map(([val, label]) => `
+                            <button type="button" data-filter-limit="${val}" class="${uiState.filterLimit === val ? 'active' : ''}" aria-pressed="${uiState.filterLimit === val}">${label}</button>
+                        `).join('')}
+                    </div>
+                    ${uiState.filterLimit === 'custom' ? `
+                        <div class="study-custom-limit-row">
+                            <span class="study-custom-limit-label">出題数</span>
+                            <div class="study-custom-stepper">
+                                <button type="button" class="study-stepper-btn" data-filter-custom-step="-5" aria-label="5語減らす">−5</button>
+                                <input type="number" inputmode="numeric" min="1" max="999" step="1" value="${uiState.filterCustomLimit}" data-filter-custom-input aria-label="カスタム出題数">
+                                <span class="study-custom-limit-unit">語</span>
+                                <button type="button" class="study-stepper-btn" data-filter-custom-step="5" aria-label="5語増やす">+5</button>
                             </div>
                         </div>
+                    ` : ''}
+                    <div class="study-custom-meta-row">
                         <span class="study-match-count">該当 ${customEntries.length}語</span>
                     </div>
                     <button type="button" class="study-custom-cta" data-start-custom ${customEntries.length ? '' : 'disabled'}>
-                        この条件ではじめる
+                        この条件ではじめる（${plannedCustom}語）
                     </button>
                 </section>
             </div>
@@ -592,140 +706,6 @@
                 if (currentSection && currentSection.style?.display !== 'none') render();
             }, delay);
         }
-    }
-
-    // --- Multi-select Scope Picker Bottom Sheet ---
-    function ensureScopePickerOverlay() {
-        let overlay = document.getElementById('study-scope-picker-overlay');
-        if (overlay) return overlay;
-        overlay = document.createElement('div');
-        overlay.id = 'study-scope-picker-overlay';
-        overlay.className = 'study-sheet-overlay';
-        overlay.hidden = true;
-        overlay.innerHTML = `
-            <div class="study-sheet study-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="study-picker-title">
-                <div class="study-sheet-handle" aria-hidden="true"></div>
-                <div class="study-sheet-head">
-                    <h2 id="study-picker-title">選択</h2>
-                    <button type="button" class="study-sheet-close" data-close-picker aria-label="閉じる">${SVG.close}</button>
-                </div>
-                <div class="study-picker-search-wrap">
-                    ${SVG.search}
-                    <input type="search" id="study-picker-search" placeholder="検索..." autocomplete="off">
-                </div>
-                <div class="study-picker-toolbar">
-                    <span id="study-picker-selected-label">0件選択中</span>
-                    <div class="study-picker-toolbar-actions">
-                        <button type="button" data-picker-select-all>すべて選択</button>
-                        <button type="button" data-picker-clear>クリア</button>
-                    </div>
-                </div>
-                <div id="study-picker-list" class="study-picker-list"></div>
-                <div class="study-picker-footer">
-                    <button type="button" id="study-picker-apply" class="study-daily-cta">適用する</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
-        overlay.addEventListener('click', event => {
-            if (event.target === overlay || event.target.closest('[data-close-picker]')) {
-                closeScopePicker();
-                return;
-            }
-            if (event.target.closest('[data-picker-select-all]')) {
-                const entries = allEntries();
-                const opts = filteredPickerOptions(optionsForScope(uiState.scope, entries));
-                opts.forEach(opt => uiState.pickerDraft.add(opt.id));
-                renderScopePickerBody();
-                return;
-            }
-            if (event.target.closest('[data-picker-clear]')) {
-                uiState.pickerDraft.clear();
-                renderScopePickerBody();
-                return;
-            }
-            const row = event.target.closest('[data-picker-id]');
-            if (row) {
-                const id = row.dataset.pickerId;
-                if (uiState.pickerDraft.has(id)) uiState.pickerDraft.delete(id);
-                else uiState.pickerDraft.add(id);
-                renderScopePickerBody();
-                return;
-            }
-            if (event.target.closest('#study-picker-apply')) {
-                const target = activeSelectionSet(uiState.scope);
-                target.clear();
-                uiState.pickerDraft.forEach(id => target.add(id));
-                closeScopePicker();
-                render();
-            }
-        });
-        overlay.querySelector('#study-picker-search')?.addEventListener('input', event => {
-            uiState.pickerSearch = String(event.target.value || '').trim().toLowerCase();
-            renderScopePickerBody();
-        });
-        return overlay;
-    }
-
-    function filteredPickerOptions(options) {
-        if (!uiState.pickerSearch) return options;
-        return options.filter(opt => opt.label.toLowerCase().includes(uiState.pickerSearch));
-    }
-
-    function renderScopePickerBody() {
-        const overlay = document.getElementById('study-scope-picker-overlay');
-        if (!overlay) return;
-        const entries = allEntries();
-        const allOptions = optionsForScope(uiState.scope, entries);
-        const visible = filteredPickerOptions(allOptions);
-        const titles = { folder: 'フォルダを選択', article: '記事を選択', tag: 'タグを選択' };
-        const titleEl = overlay.querySelector('#study-picker-title');
-        if (titleEl) titleEl.textContent = titles[uiState.scope] || '選択';
-
-        const selectedLabel = overlay.querySelector('#study-picker-selected-label');
-        if (selectedLabel) selectedLabel.textContent = `${uiState.pickerDraft.size}件選択中`;
-
-        const listEl = overlay.querySelector('#study-picker-list');
-        if (listEl) {
-            if (!visible.length) {
-                listEl.innerHTML = '<div class="study-picker-empty">一致する項目がありません。</div>';
-            } else {
-                listEl.innerHTML = visible.map(opt => {
-                    const checked = uiState.pickerDraft.has(opt.id);
-                    const pad = opt.depth ? `style="padding-left:${12 + opt.depth * 16}px"` : '';
-                    return `
-                        <button type="button" class="study-picker-row ${checked ? 'is-selected' : ''}" data-picker-id="${escapeHtml(opt.id)}" ${pad}>
-                            <span class="study-picker-check">${checked ? SVG.check : ''}</span>
-                            <span class="study-picker-row-label">${escapeHtml(opt.label)}</span>
-                            <span class="study-picker-row-count">${opt.count}語</span>
-                        </button>
-                    `;
-                }).join('');
-            }
-        }
-
-        const matchedCount = filterEntriesByScope(entries, uiState.scope, uiState.pickerDraft).length;
-        const applyBtn = overlay.querySelector('#study-picker-apply');
-        if (applyBtn) {
-            applyBtn.textContent = uiState.pickerDraft.size
-                ? `この${uiState.pickerDraft.size}件を適用（該当 ${matchedCount}語）`
-                : '選択をクリアして戻る';
-        }
-    }
-
-    function openScopePicker() {
-        const overlay = ensureScopePickerOverlay();
-        uiState.pickerSearch = '';
-        uiState.pickerDraft = new Set(activeSelectionSet(uiState.scope));
-        const input = overlay.querySelector('#study-picker-search');
-        if (input) input.value = '';
-        renderScopePickerBody();
-        overlay.hidden = false;
-    }
-
-    function closeScopePicker() {
-        const overlay = document.getElementById('study-scope-picker-overlay');
-        if (overlay) overlay.hidden = true;
     }
 
     // --- Stats & History Bottom Sheet ---
@@ -1264,7 +1244,6 @@
         if (main) main.scrollTop = 0;
         section.style.display = 'block';
         section.scrollTop = 0;
-        uiState.sortPopoverOpen = false;
         render();
         const historyLoad = window.SmartReaderStudy?.loadHistory?.();
         if (historyLoad && typeof historyLoad.then === 'function') {
@@ -1337,12 +1316,10 @@
 
         section.addEventListener('click', event => {
             if (event.target.closest('[data-open-stats-sheet]')) {
-                uiState.sortPopoverOpen = false;
                 openStatsSheet();
                 return;
             }
             if (event.target.closest('[data-open-settings-sheet]')) {
-                uiState.sortPopoverOpen = false;
                 openSettingsSheet();
                 return;
             }
@@ -1396,59 +1373,158 @@
                 return;
             }
 
-            const scopeBtn = event.target.closest('[data-custom-scope]');
-            if (scopeBtn) {
-                const nextScope = scopeBtn.dataset.customScope;
-                uiState.scope = nextScope;
-                uiState.sortPopoverOpen = false;
+            const panelBtn = event.target.closest('[data-toggle-panel]');
+            if (panelBtn) {
+                const panel = panelBtn.dataset.togglePanel;
+                uiState.openPanel = uiState.openPanel === panel ? '' : panel;
                 render();
                 return;
             }
 
-            if (event.target.closest('[data-open-scope-picker]')) {
-                uiState.sortPopoverOpen = false;
-                openScopePicker();
-                return;
-            }
-
-            if (event.target.closest('[data-toggle-sort-popover]')) {
-                uiState.sortPopoverOpen = !uiState.sortPopoverOpen;
+            const folderToggle = event.target.closest('[data-toggle-folder]');
+            if (folderToggle) {
+                const id = folderToggle.dataset.toggleFolder;
+                if (uiState.collapsedFolders.has(id)) uiState.collapsedFolders.delete(id);
+                else uiState.collapsedFolders.add(id);
                 render();
                 return;
             }
 
-            const sortItem = event.target.closest('[data-select-sort]');
-            if (sortItem) {
-                uiState.sort = sortItem.dataset.selectSort;
-                uiState.sortPopoverOpen = false;
+            const docCheck = event.target.closest('[data-toggle-doc]');
+            if (docCheck) {
+                const articleIds = docCheck.dataset.toggleDoc.split(',').filter(Boolean);
+                const allSelected = articleIds.every(id => !uiState.excludedArticleIds.has(id));
+                articleIds.forEach(id => {
+                    if (allSelected) uiState.excludedArticleIds.add(id);
+                    else uiState.excludedArticleIds.delete(id);
+                });
+                saveFilteredSettings();
                 render();
+                return;
+            }
+
+            if (event.target.closest('[data-doc-select-all]')) {
+                uiState.excludedArticleIds.clear();
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            if (event.target.closest('[data-doc-clear]')) {
+                buildDocTree(allEntries()).flatMap(node => node.articleIds)
+                    .forEach(id => uiState.excludedArticleIds.add(id));
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            const tagCheck = event.target.closest('[data-toggle-tag]');
+            if (tagCheck) {
+                const tag = tagCheck.dataset.toggleTag;
+                if (uiState.selectedTags.has(tag)) uiState.selectedTags.delete(tag);
+                else uiState.selectedTags.add(tag);
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            if (event.target.closest('[data-tag-clear]')) {
+                uiState.selectedTags.clear();
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            const statusBtn = event.target.closest('[data-toggle-status]');
+            if (statusBtn) {
+                const key = statusBtn.dataset.toggleStatus;
+                if (uiState.status.has(key)) uiState.status.delete(key);
+                else uiState.status.add(key);
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            const sortBtn = event.target.closest('[data-select-sort]');
+            if (sortBtn) {
+                uiState.sort = sortBtn.dataset.selectSort;
+                saveFilteredSettings();
+                render();
+                return;
+            }
+
+            const filterLimitBtn = event.target.closest('[data-filter-limit]');
+            if (filterLimitBtn) {
+                uiState.filterLimit = filterLimitBtn.dataset.filterLimit;
+                saveFilteredSettings();
+                render();
+                if (uiState.filterLimit === 'custom') {
+                    section.querySelector('[data-filter-custom-input]')?.focus();
+                }
+                return;
+            }
+
+            const filterStepBtn = event.target.closest('[data-filter-custom-step]');
+            if (filterStepBtn) {
+                const delta = Number(filterStepBtn.dataset.filterCustomStep) || 0;
+                uiState.filterCustomLimit = normalizeCustomLimit(uiState.filterCustomLimit + delta);
+                saveFilteredSettings();
+                const input = section.querySelector('[data-filter-custom-input]');
+                if (input) input.value = String(uiState.filterCustomLimit);
+                const cta = section.querySelector('[data-start-custom]');
+                const total = filteredEntries(allEntries()).length;
+                if (cta && total > 0) {
+                    cta.textContent = `この条件ではじめる（${resolveFilterLimit(total)}語）`;
+                }
                 return;
             }
 
             if (event.target.closest('[data-start-custom]')) {
-                const entries = filterEntriesByScope(allEntries());
+                const entries = filteredEntries(allEntries());
                 const ordered = window.SmartReaderStudy?.sortEntriesByMode
                     ? window.SmartReaderStudy.sortEntriesByMode(entries, uiState.sort, uiState.direction)
                     : entries;
-                const scopeNames = { all: 'すべて', folder: 'フォルダ', article: '記事', tag: 'タグ' };
-                const baseLabel = `絞り込み（${scopeNames[uiState.scope] || '学習'}）`;
-                startDirectSession(ordered, `${baseLabel} · ${ordered.length}語`, {
+                const limit = resolveFilterLimit(ordered.length);
+                const selected = ordered.slice(0, limit);
+                startDirectSession(selected, `絞り込み · ${selected.length}語`, {
                     direction: uiState.direction,
                     continueSource: 'pool',
                     sourcePool: ordered,
-                    requestedCount: ordered.length,
-                    baseLabel
+                    requestedCount: limit,
+                    baseLabel: '絞り込み'
                 });
                 return;
-            }
-
-            if (uiState.sortPopoverOpen && !event.target.closest('.study-sort-chip-wrap')) {
-                uiState.sortPopoverOpen = false;
-                render();
             }
         });
 
         section.addEventListener('input', event => {
+            const docSearch = event.target.closest('[data-doc-search]');
+            if (docSearch) {
+                uiState.docSearch = docSearch.value;
+                const treeEl = section.querySelector('.study-doc-tree');
+                if (treeEl) treeEl.innerHTML = renderDocRows(buildDocTree(allEntries()));
+                return;
+            }
+            const tagSearch = event.target.closest('[data-tag-search]');
+            if (tagSearch) {
+                uiState.tagSearch = tagSearch.value;
+                const treeEl = section.querySelector('.study-doc-tree');
+                if (treeEl) treeEl.innerHTML = renderTagRows(buildTagOptions(allEntries()));
+                return;
+            }
+            const filterInput = event.target.closest('[data-filter-custom-input]');
+            if (filterInput) {
+                const parsed = Number(filterInput.value);
+                if (!Number.isFinite(parsed) || parsed < 1) return;
+                uiState.filterCustomLimit = normalizeCustomLimit(parsed);
+                saveFilteredSettings();
+                const cta = section.querySelector('[data-start-custom]');
+                const total = filteredEntries(allEntries()).length;
+                if (cta && total > 0) {
+                    cta.textContent = `この条件ではじめる（${resolveFilterLimit(total)}語）`;
+                }
+                return;
+            }
             const customInput = event.target.closest('[data-daily-custom-input]');
             if (!customInput) return;
             const parsed = Number(customInput.value);
@@ -1464,6 +1540,18 @@
         });
 
         section.addEventListener('change', event => {
+            const filterInput = event.target.closest('[data-filter-custom-input]');
+            if (filterInput) {
+                uiState.filterCustomLimit = normalizeCustomLimit(filterInput.value);
+                filterInput.value = String(uiState.filterCustomLimit);
+                saveFilteredSettings();
+                const cta = section.querySelector('[data-start-custom]');
+                const total = filteredEntries(allEntries()).length;
+                if (cta && total > 0) {
+                    cta.textContent = `この条件ではじめる（${resolveFilterLimit(total)}語）`;
+                }
+                return;
+            }
             const customInput = event.target.closest('[data-daily-custom-input]');
             if (!customInput) return;
             uiState.customDailyLimit = normalizeCustomLimit(customInput.value);
@@ -1478,10 +1566,6 @@
         });
 
         document.addEventListener('click', event => {
-            if (uiState.sortPopoverOpen && !event.target.closest('.study-sort-chip-wrap')) {
-                uiState.sortPopoverOpen = false;
-                if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
-            }
             if (event.target.closest('.study-judge-button, #study-session-undo, #study-summary-undo, #study-summary-close')) {
                 window.setTimeout(() => {
                     if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
@@ -1495,16 +1579,11 @@
         });
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape') {
-                closeScopePicker();
                 const statsOverlay = document.getElementById('study-stats-sheet-overlay');
                 if (statsOverlay && !statsOverlay.hidden) statsOverlay.hidden = true;
                 const settingsOverlay = document.getElementById('study-settings-sheet-overlay');
                 if (settingsOverlay && !settingsOverlay.hidden) settingsOverlay.hidden = true;
                 if (!document.getElementById('study-activity-calendar-overlay')?.hidden) closeActivityCalendar();
-                if (uiState.sortPopoverOpen) {
-                    uiState.sortPopoverOpen = false;
-                    if (document.getElementById(SECTION_ID)?.style.display !== 'none') render();
-                }
             }
         });
         window.addEventListener('smartreader:study-history-updated', () => {
@@ -1530,6 +1609,8 @@
             show: showStudyCenter,
             refresh: render,
             getReviewModel: reviewModel,
+            getFilteredEntries: () => filteredEntries(allEntries()),
+            getDocTree: () => buildDocTree(allEntries()),
             openActivityCalendar,
             openStatsSheet,
             openSettingsSheet,
