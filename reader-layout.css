@@ -795,9 +795,17 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
 /* Unified tab-first layout: remove redundant page titles & standardize 1-line summary bars and control scale */
 body.learning-ui #discover-section .discover-heading,
 body.learning-ui #vocabulary-section .vocabulary-title-row,
-body.learning-ui #study-center-section .study-center-header,
 body.learning-ui #problems-section .problems-title-row {
     display: none !important;
+}
+
+/* Study keeps its stats/settings actions; only the redundant page title is hidden. */
+body.learning-ui #study-center-section .study-center-header {
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+body.learning-ui #study-center-section .study-center-header .learning-section-heading {
+    display: none;
 }
 
 body.learning-ui #library-section,
