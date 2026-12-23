@@ -752,6 +752,12 @@
                 overlay.hidden = true;
                 return;
             }
+            const rangeBtn = event.target.closest('[data-stats-range]');
+            if (rangeBtn) {
+                uiState.statsRange = rangeBtn.dataset.statsRange === '30' ? 30 : 7;
+                renderStatsForecast(overlay);
+                return;
+            }
             if (event.target.closest('[data-open-activity-calendar]')) {
                 overlay.hidden = true;
                 openActivityCalendar();
@@ -782,6 +788,109 @@
             }
         });
         return overlay;
+    }
+
+    let lastCardStats = null;
+
+    function computeCardStats(now) {
+        const core = window.SmartReaderStudyStats;
+        if (!core?.computeCardStats) return null;
+        const bridge = window.SmartReaderFsrs;
+        const cards = allEntries().map(entry => {
+            const view = wordView(entry.word);
+            const fsrs = bridge?.migrateLegacyStudyToFsrs
+                ? bridge.migrateLegacyStudyToFsrs(entry.word, view.study, 'term', now)
+                : null;
+            return {
+                state: fsrs ? fsrs.state : (view.isNew ? 0 : 2),
+                scheduledDays: fsrs ? fsrs.scheduledDays : (Number(view.study?.intervalDays) || 0),
+                nextReviewAt: view.study?.nextReviewAt ?? null,
+                suspended: view.suspended,
+                manualMastered: view.manualMastered,
+                retrievability: fsrs && bridge?.getRetrievability ? bridge.getRetrievability(fsrs, now) : null
+            };
+        });
+        return core.computeCardStats(cards, now);
+    }
+
+    function renderStatsForecast(overlay) {
+        const host = overlay.querySelector('#study-stats-forecast');
+        if (!host || !lastCardStats) return;
+        const range = uiState.statsRange === 30 ? 30 : 7;
+        overlay.querySelectorAll('[data-stats-range]').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.statsRange) === range);
+        });
+        const now = Date.now();
+        const labels = range === 7
+            ? lastCardStats.forecast7.map((_, i) => {
+                if (i === 0) return '今日';
+                if (i === 1) return '明日';
+                const d = new Date(localDayAfter(i, now));
+                return `${d.getMonth() + 1}/${d.getDate()}`;
+            })
+            : ['今日', '1週', '2週', '3週', '4週'];
+        const values = range === 7 ? lastCardStats.forecast7 : lastCardStats.forecast30;
+        const max = Math.max(1, ...values);
+        host.innerHTML = values.map((value, i) => `
+            <div class="${i === 0 ? 'is-today' : ''}">
+                <strong>${value}</strong>
+                <span class="bar"><i style="height:${Math.max(3, Math.round((value / max) * 100))}%"></i></span>
+                <small>${labels[i]}</small>
+            </div>
+        `).join('');
+    }
+
+    function renderCardStatsBlocks(cardStats, streak) {
+        if (!cardStats) return '';
+        const s = cardStats.states;
+        const total = Math.max(1, cardStats.total);
+        const pct = n => ((n / total) * 100).toFixed(1);
+        const b = cardStats.backlog;
+        return `
+            <div class="study-stats-kpi-grid is-3">
+                <div><span>覚えている推定</span><strong>${cardStats.estimatedKnown.toLocaleString()}</strong></div>
+                <div><span>全単語</span><strong>${cardStats.total.toLocaleString()}</strong></div>
+                <div><span>連続</span><strong>${streak}日</strong></div>
+            </div>
+            <div class="study-sheet-block">
+                <div class="study-sheet-block-head"><h3>復習予定</h3></div>
+                <div class="study-slim-segment" role="group" aria-label="復習予定の期間">
+                    <button type="button" data-stats-range="7">7日</button>
+                    <button type="button" data-stats-range="30">30日</button>
+                </div>
+                <div id="study-stats-forecast" class="study-stats-forecast"></div>
+            </div>
+            <div class="study-sheet-block">
+                <div class="study-sheet-block-head"><h3>状態</h3></div>
+                <div class="study-stats-stack">
+                    <i style="width:${pct(s.fresh)}%;background:#c9b8a3"></i>
+                    <i style="width:${pct(s.learning)}%;background:#e0a458"></i>
+                    <i style="width:${pct(s.review)}%;background:#8b572a"></i>
+                    <i style="width:${pct(s.mature)}%;background:#3d7a52"></i>
+                    <i style="width:${pct(s.suspended)}%;background:#9a9a9a"></i>
+                </div>
+                <div class="study-stats-legend">
+                    <div><span class="dot" style="background:#c9b8a3"></span>新規<b>${s.fresh}</b></div>
+                    <div><span class="dot" style="background:#e0a458"></span>学習中<b>${s.learning}</b></div>
+                    <div><span class="dot" style="background:#8b572a"></span>復習中<b>${s.review}</b></div>
+                    <div><span class="dot" style="background:#3d7a52"></span>定着<b>${s.mature}</b></div>
+                    <div><span class="dot" style="background:#9a9a9a"></span>停止中<b>${s.suspended}</b></div>
+                </div>
+            </div>
+            <div class="study-sheet-block">
+                <div class="study-sheet-block-head"><h3>保持率</h3></div>
+                <div id="study-stats-retention"><p class="study-sheet-empty">—</p></div>
+            </div>
+            <div class="study-sheet-block">
+                <div class="study-sheet-block-head"><h3>滞留 ${cardStats.backlogTotal}</h3></div>
+                <div class="study-stats-age">
+                    <div><span>今日</span><b>${b.today}</b></div>
+                    <div><span>1〜7日</span><b>${b.week}</b></div>
+                    <div><span>8〜30日</span><b>${b.month}</b></div>
+                    <div class="is-hot"><span>30日〜</span><b>${b.older}</b></div>
+                </div>
+            </div>
+        `;
     }
 
     function openStatsSheet() {
@@ -819,14 +928,16 @@
             `;
         }).join('');
 
+        lastCardStats = computeCardStats(now);
         if (body) {
             body.innerHTML = `
+                ${lastCardStats ? renderCardStatsBlocks(lastCardStats, streak) : `
                 <div class="study-stats-kpi-grid">
                     <div><span>連続学習</span><strong>${streak}日</strong></div>
                     <div><span>直近7日</span><strong>${words7}語</strong></div>
                     <div><span>正解率(7日)</span><strong>${accuracy}%</strong></div>
                     <div><span>直近30日</span><strong>${words30}語</strong></div>
-                </div>
+                </div>`}
                 <div class="study-sheet-block">
                     <div class="study-sheet-block-head">
                         <h3>直近7日間</h3>
@@ -851,6 +962,18 @@
                     </div>
                 </div>
             `;
+            renderStatsForecast(overlay);
+            void window.SmartReaderStudy?.getReviewEvents?.().then(events => {
+                const host = document.getElementById('study-stats-retention');
+                const core = window.SmartReaderStudyStats;
+                if (!host || !core?.computeRetention) return;
+                const retention = core.computeRetention(events, Date.now());
+                const row = (label, item) => `
+                    <div class="study-stats-retention-row"><span>${label}</span><b>${item.rate === null ? '—' : `${item.rate}%`}</b></div>
+                    <div class="study-stats-meter"><i style="width:${item.rate ?? 0}%"></i><em style="left:90%"></em></div>
+                `;
+                host.innerHTML = row('7日', retention.last7) + row('30日', retention.last30);
+            }).catch(() => undefined);
             void window.SmartReaderStudy?.getReviewEventCounts?.().then(counts => {
                 const el = document.getElementById('study-review-events-count');
                 if (el && counts) el.textContent = `記録済み ${counts.valid}件`;
