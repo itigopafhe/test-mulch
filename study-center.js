@@ -65,7 +65,7 @@
         openPanel: '', // '' | 'docs' | 'tags'
         docSearch: '',
         tagSearch: '',
-        collapsedFolders: new Set()
+        expandedFolders: new Set() // folders start collapsed
     };
 
     const SVG = {
@@ -515,12 +515,12 @@
                 ? 'is-on'
                 : selectedCount > 0 ? 'is-partial' : '';
             const mark = stateClass === 'is-on' ? SVG.check : stateClass === 'is-partial' ? '−' : '';
-            const collapsed = !query && uiState.collapsedFolders.has(node.id);
+            const collapsed = !query && !uiState.expandedFolders.has(node.id);
             const toggle = node.type === 'folder' && node.children.length
                 ? `<button type="button" class="study-doc-toggle ${collapsed ? '' : 'is-open'}" data-toggle-folder="${escapeHtml(node.id)}" aria-label="${escapeHtml(node.label)}を${collapsed ? '開く' : '閉じる'}">${SVG.chevronRight}</button>`
                 : '<span class="study-doc-toggle-spacer"></span>';
             const row = `
-                <div class="study-doc-row ${node.type === 'folder' ? 'is-folder' : ''}" style="padding-left:${6 + node.depth * 18}px">
+                <div class="study-doc-row ${node.type === 'folder' ? 'is-folder' : ''}" style="padding-left:${4 + node.depth * 14}px">
                     ${toggle}
                     <button type="button" class="study-doc-check ${stateClass}" data-toggle-doc="${escapeHtml(node.articleIds.join(','))}" aria-pressed="${stateClass === 'is-on'}" aria-label="${escapeHtml(node.label)}を選択">${mark}</button>
                     <span class="study-doc-label">${escapeHtml(node.label)}</span>
@@ -993,6 +993,13 @@
                 render();
                 return;
             }
+            const newLimitBtn = event.target.closest('[data-set-new-limit]');
+            if (newLimitBtn) {
+                window.SmartReaderStudy?.updateSettings?.({ newLimit: Number(newLimitBtn.dataset.setNewLimit) });
+                renderSettingsSheetBody();
+                render();
+                return;
+            }
             const orderBtn = event.target.closest('[data-set-srs-order]');
             if (orderBtn) {
                 window.SmartReaderStudy?.updateSettings?.({ srsOrder: orderBtn.dataset.setSrsOrder });
@@ -1041,6 +1048,12 @@
                 <span class="study-setting-group-label">1日の復習目標</span>
                 <div class="study-slim-segment" role="group" aria-label="1日の復習目標">
                     ${[10, 20, 30, 50].map(val => `<button type="button" data-set-daily-goal="${val}" class="${Number(s.dailyGoal) === val ? 'active' : ''}">${val}語</button>`).join('')}
+                </div>
+            </div>
+            <div class="study-setting-group">
+                <span class="study-setting-group-label">1日の新規上限</span>
+                <div class="study-slim-segment" role="group" aria-label="1日の新規上限">
+                    ${[0, 5, 10, 15, 20].map(val => `<button type="button" data-set-new-limit="${val}" class="${Number(s.newLimit ?? 10) === val ? 'active' : ''}">${val}語</button>`).join('')}
                 </div>
             </div>
             <div class="study-setting-group">
@@ -1384,8 +1397,8 @@
             const folderToggle = event.target.closest('[data-toggle-folder]');
             if (folderToggle) {
                 const id = folderToggle.dataset.toggleFolder;
-                if (uiState.collapsedFolders.has(id)) uiState.collapsedFolders.delete(id);
-                else uiState.collapsedFolders.add(id);
+                if (uiState.expandedFolders.has(id)) uiState.expandedFolders.delete(id);
+                else uiState.expandedFolders.add(id);
                 render();
                 return;
             }

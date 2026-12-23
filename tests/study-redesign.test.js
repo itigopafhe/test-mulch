@@ -86,6 +86,8 @@ test('Study Center uses clean 2-card UI with multi-select sheet, stats/settings 
     assert.match(centerJs, /data-toggle-panel="docs"|data-toggle-panel/);
     assert.match(centerJs, /data-toggle-status/);
     assert.match(centerJs, /data-filter-limit/);
+    assert.match(centerJs, /data-set-new-limit/);
+    assert.match(centerJs, /expandedFolders/);
     assert.match(centerCss, /\.study-sheet-overlay/);
 });
 
