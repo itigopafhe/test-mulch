@@ -2552,3 +2552,6 @@ body[data-vocab-highlight-mode="off"] #bilingual-reader-pane .word-highlight:not
     padding-right: 10px;
     max-width: 170px;
 }
+
+/* Word editor opened from the study session summary sits above the session. */
+#unified-modal-overlay.study-above-session { z-index: 14000; }

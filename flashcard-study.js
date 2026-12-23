@@ -28,6 +28,7 @@
         play: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="7 5 19 12 7 19 7 5"/></svg>',
         pause: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
         settings: '<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        edit: '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
         prev: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
         next: '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>'
     };
@@ -1173,25 +1174,7 @@
     }
 
     function openCurrentArticle() {
-        const entry = currentSessionEntry();
-        if (!entry) return;
-        const articleId = entry.articleId ?? entry.article?.id ?? null;
-        const wordId = entry.word?.id ?? null;
-        closeSession(true);
-        if (articleId === null || articleId === undefined) return;
-        window.setTimeout(() => {
-            try {
-                if (wordId !== null && typeof openArticleAndJump === 'function') {
-                    openArticleAndJump(articleId, wordId, 'word');
-                } else if (typeof openArticle === 'function') {
-                    openArticle(articleId);
-                } else if (typeof window.openArticle === 'function') {
-                    window.openArticle(articleId);
-                }
-            } catch (error) {
-                console.error('Failed to open source article from study', error);
-            }
-        }, 40);
+        openEntryArticle(currentSessionEntry());
     }
 
     function undoLast() {
@@ -1668,6 +1651,142 @@
         overlay?.classList?.toggle('study-summary-mode', isSummary);
     }
 
+    const summaryTableState = { hideWord: false, hideMeaning: false, revealed: new Set() };
+
+    function summaryWordEntries() {
+        const seen = new Set();
+        return (session?.initialEntries || []).filter(entry => {
+            if (!entry || seen.has(entry.key)) return false;
+            seen.add(entry.key);
+            return true;
+        });
+    }
+
+    function renderSummaryWordTable() {
+        const entries = summaryWordEntries();
+        if (!entries.length) return '';
+        const attempts = session.attempts instanceof Map ? session.attempts : new Map();
+        const markFor = entry => {
+            const first = attempts.get(entry.key)?.firstResult;
+            if (first === 'wrong') return '<span class="study-summary-mark-wrong" aria-label="×">×</span>';
+            if (first === 'unsure') return '<span class="study-summary-mark-unsure" aria-label="△">△</span>';
+            if (first === 'known') return '<span class="study-summary-mark-known" aria-label="✓">✓</span>';
+            return '<span class="study-summary-mark-none" aria-label="未回答">−</span>';
+        };
+        const cell = (entry, kind, text) => {
+            const hidden = (kind === 'word' ? summaryTableState.hideWord : summaryTableState.hideMeaning)
+                && !summaryTableState.revealed.has(`${entry.key}:${kind}`);
+            return hidden
+                ? `<button type="button" class="study-summary-cell is-hidden" data-summary-reveal="${escapeHtml(entry.key)}:${kind}" aria-label="タップで表示">・・・</button>`
+                : `<span class="study-summary-cell">${escapeHtml(text || '')}</span>`;
+        };
+        const rows = entries.map((entry, index) => `
+            <tr>
+                <td class="study-summary-td-mark">${markFor(entry)}</td>
+                <td>${cell(entry, 'word', entry.word?.word)}</td>
+                <td>${cell(entry, 'meaning', entry.word?.meaning)}</td>
+                <td class="study-summary-td-actions">
+                    <button type="button" class="study-summary-row-btn" data-summary-edit="${index}" aria-label="単語を編集" title="編集">${SVG_ICONS.edit}</button>
+                    <button type="button" class="study-summary-row-btn" data-summary-article="${index}" aria-label="元記事を開く" title="元記事">${SVG_ICONS.article}</button>
+                </td>
+            </tr>`).join('');
+        return `
+            <div class="study-summary-words">
+                <div class="study-summary-words-head">
+                    <strong>出題された単語（${entries.length}語）</strong>
+                    <div class="study-summary-hide-chips">
+                        <button type="button" data-summary-hide="word" class="${summaryTableState.hideWord ? 'active' : ''}" aria-pressed="${summaryTableState.hideWord}">英単語を隠す</button>
+                        <button type="button" data-summary-hide="meaning" class="${summaryTableState.hideMeaning ? 'active' : ''}" aria-pressed="${summaryTableState.hideMeaning}">意味を隠す</button>
+                    </div>
+                </div>
+                <table class="study-summary-table">
+                    <thead><tr><th aria-label="判定"></th><th>英単語</th><th>意味</th><th aria-label="操作"></th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>`;
+    }
+
+    function openEntryArticle(entry) {
+        if (!entry) return;
+        const articleId = entry.articleId ?? entry.article?.id ?? null;
+        const wordId = entry.word?.id ?? null;
+        closeSession(true);
+        if (articleId === null || articleId === undefined) return;
+        window.setTimeout(() => {
+            try {
+                if (wordId !== null && typeof openArticleAndJump === 'function') {
+                    openArticleAndJump(articleId, wordId, 'word');
+                } else if (typeof openArticle === 'function') {
+                    openArticle(articleId);
+                } else if (typeof window.openArticle === 'function') {
+                    window.openArticle(articleId);
+                }
+            } catch (error) {
+                console.error('Failed to open source article from study', error);
+            }
+        }, 40);
+    }
+
+    function bindSummaryWordTable(stage) {
+        const entries = summaryWordEntries();
+        stage.querySelectorAll('[data-summary-hide]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (btn.dataset.summaryHide === 'word') summaryTableState.hideWord = !summaryTableState.hideWord;
+                else summaryTableState.hideMeaning = !summaryTableState.hideMeaning;
+                summaryTableState.revealed.clear();
+                rerenderSummaryPreservingScroll();
+            });
+        });
+        stage.querySelectorAll('[data-summary-reveal]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                summaryTableState.revealed.add(btn.dataset.summaryReveal);
+                rerenderSummaryPreservingScroll();
+            });
+        });
+        stage.querySelectorAll('[data-summary-edit]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const entry = entries[Number(btn.dataset.summaryEdit)];
+                if (!entry) return;
+                window.SmartReaderWordEditor?.openByRef?.(
+                    entry.articleId ?? entry.article?.id,
+                    entry.word?.id,
+                    entry.sourceIndex ?? null
+                );
+            });
+        });
+        stage.querySelectorAll('[data-summary-article]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                openEntryArticle(entries[Number(btn.dataset.summaryArticle)]);
+            });
+        });
+    }
+
+    function rerenderSummaryPreservingScroll() {
+        const overlay = document.getElementById('study-session-overlay');
+        const scrollTop = overlay ? overlay.scrollTop : 0;
+        renderSessionSummary();
+        if (overlay) overlay.scrollTop = scrollTop;
+    }
+
+    function refreshSummaryEntriesAfterEdit(event) {
+        if (!session?.finished) return;
+        const detail = event?.detail || {};
+        (session.initialEntries || []).forEach(entry => {
+            if (String(entry.articleId ?? entry.article?.id) !== String(detail.articleId)) return;
+            const words = Array.isArray(entry.article?.words) ? entry.article.words : [];
+            const fresh = detail.deleted
+                ? null
+                : words.find(word => word && String(word.id) === String(detail.wordId))
+                    || words[detail.sourceIndex]
+                    || null;
+            if (fresh) entry.word = fresh;
+            else if (detail.deleted) entry.word = { ...entry.word, word: '（削除済み）', meaning: '' };
+        });
+        rerenderSummaryPreservingScroll();
+    }
+
+    window.addEventListener('smartreader:word-edited', refreshSummaryEntriesAfterEdit);
+
     function renderSessionSummary() {
         stopAutoplay();
         clearStepWaitTimer();
@@ -1742,6 +1861,7 @@
                         <button type="button" id="study-summary-close" class="${remainingCount > 0 ? 'study-summary-close-secondary' : 'study-primary-action'}">終了</button>
                     </div>
                 </div>
+                ${renderSummaryWordTable()}
             </div>
         `;
         const updateContinueUi = value => {
@@ -1774,6 +1894,7 @@
         stage.querySelector('#study-summary-retry-missed')?.addEventListener('click', () => retryActiveSession('missed'));
         stage.querySelector('#study-summary-undo')?.addEventListener('click', undoLast);
         stage.querySelector('#study-summary-close')?.addEventListener('click', () => closeSession(true));
+        bindSummaryWordTable(stage);
         if (pendingSteps.length > 0 && !readySteps.length) {
             const delay = Math.min(Math.max(1000, Number(pendingSteps[0].dueAt) - now + 150), 30000);
             stepWaitTimer = window.setTimeout(() => {
@@ -2310,6 +2431,9 @@
             history: [],
             stats: { responses: 0, known: 0, unsure: 0, wrong: 0, promoted: 0, demoted: 0, lapses: 0, currentStreak: 0, bestStreak: 0, weakCleared: 0 }
         };
+        summaryTableState.hideWord = false;
+        summaryTableState.hideMeaning = false;
+        summaryTableState.revealed.clear();
         closeStudyHub();
         renderSession();
     }
@@ -3081,6 +3205,25 @@
             .study-summary-waiting-btn{width:100%;min-height:40px;padding:7px 12px;border:1px solid #e2c897;border-radius:10px;background:#fff;color:#75511b;font-size:.86rem;font-weight:700;cursor:pointer}
             .study-summary-retry-btn{width:100%;min-height:42px;padding:8px 14px;border:1px solid #e2d2c0;border-radius:11px;background:#f6eee4;color:#734f2d;font-size:.88rem;font-weight:700;cursor:pointer}
             .study-summary-actions{display:flex;align-items:center;justify-content:center;gap:10px}
+            .study-summary-words{margin-top:18px;text-align:left}
+            .study-summary-words-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+            .study-summary-words-head strong{font-size:.9rem;color:#3f352d}
+            .study-summary-hide-chips{display:flex;gap:6px}
+            .study-summary-hide-chips button{min-height:30px;padding:4px 11px;border:1px solid #e2d7cc;border-radius:999px;background:#fff;color:#77695c;font-size:.76rem;font-weight:700;cursor:pointer}
+            .study-summary-hide-chips button.active{border-color:var(--sr-primary,#7a5534);color:var(--sr-primary,#7a5534);background:#f5eee6}
+            .study-summary-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.86rem}
+            .study-summary-table th{padding:6px 6px;border-bottom:1.5px solid #e6ddd3;color:#8a7c6e;font-size:.72rem;font-weight:800;text-align:left}
+            .study-summary-table td{padding:7px 6px;border-bottom:1px solid #f0e8de;color:#3f352d;vertical-align:middle;overflow-wrap:anywhere}
+            .study-summary-table th:first-child,.study-summary-td-mark{width:26px;text-align:center;font-weight:900}
+            .study-summary-table th:last-child,.study-summary-td-actions{width:72px;text-align:right;white-space:nowrap}
+            .study-summary-mark-wrong{color:var(--study-red)}
+            .study-summary-mark-unsure{color:var(--study-amber)}
+            .study-summary-mark-known{color:var(--study-green)}
+            .study-summary-mark-none{color:#b7a99a}
+            .study-summary-cell{display:block;min-width:0}
+            button.study-summary-cell{border:0;background:transparent;padding:0;color:#b7a99a;font-size:.86rem;cursor:pointer;text-align:left}
+            .study-summary-row-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid #e3d9ce;border-radius:9px;background:#faf6f1;color:#66584b;cursor:pointer;margin-left:4px}
+            .study-summary-row-btn:hover{background:#f1e9df}
             .study-summary-actions .study-primary-action{flex:1}
             .study-session-stage.reward-known .study-card-face{box-shadow:0 18px 44px rgba(54,143,87,.2)}
             .study-session-stage.reward-special .study-card-face{box-shadow:0 20px 54px rgba(226,154,42,.27)}
