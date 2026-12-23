@@ -163,7 +163,7 @@
         const knownCount = Number(raw.knownCount) || 0;
         const unsureCount = Number(raw.unsureCount) || 0;
         const wrongCount = Number(raw.wrongCount) || 0;
-        const nextReviewAt = Number.isFinite(Number(raw.nextReviewAt)) ? Number(raw.nextReviewAt) : null;
+        const nextReviewAt = (raw.nextReviewAt !== null && raw.nextReviewAt !== undefined && raw.nextReviewAt !== '' && Number.isFinite(Number(raw.nextReviewAt))) ? Number(raw.nextReviewAt) : null;
         const today = startOfLocalDay();
         const tomorrow = localDayAfter(1);
         const isNew = seenCount === 0 && knownCount === 0 && unsureCount === 0 && wrongCount === 0 && !word?.memorized;
@@ -174,7 +174,7 @@
         const manualMastered = !!raw.manualMasteredAt && !!word?.memorized;
         const level = Number(raw.level) || (word?.memorized ? 4 : 0);
         const mastered = manualMastered || !!word?.memorized || level >= 4;
-        const weakness = Number.isFinite(Number(raw.difficultyScore)) ? Number(raw.difficultyScore) : 45;
+        const weakness = (raw.difficultyScore !== null && raw.difficultyScore !== undefined && raw.difficultyScore !== '' && Number.isFinite(Number(raw.difficultyScore))) ? Number(raw.difficultyScore) : 45;
         return {
             study: { ...raw, level, nextReviewAt, seenCount, knownCount, unsureCount, wrongCount, lapseCount: Number(raw.lapseCount) || 0, difficultyScore: weakness },
             isNew, overdue, dueToday, due, mastered, manualMastered, suspended,
@@ -699,6 +699,30 @@
             if (event.target.closest('[data-open-activity-calendar]')) {
                 overlay.hidden = true;
                 openActivityCalendar();
+                return;
+            }
+            if (event.target.closest('[data-export-review-events]')) {
+                void (async () => {
+                    const payload = await window.SmartReaderStudy?.exportReviewEventsJson?.();
+                    if (!payload) return;
+                    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `smart-reader-review-events-${localDateKey(Date.now())}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                })();
+                return;
+            }
+            if (event.target.closest('[data-clear-review-events]')) {
+                if (!window.confirm('このスペースの学習分析ログをすべて削除しますか？（単語データや復習予定は消えません）')) return;
+                void (async () => {
+                    await window.SmartReaderStudy?.clearReviewEvents?.();
+                    openStatsSheet();
+                })();
             }
         });
         return overlay;
@@ -760,7 +784,21 @@
                     </div>
                     ${recentRows || '<p class="study-sheet-empty">まだ学習履歴がありません。</p>'}
                 </div>
+                <div class="study-sheet-block">
+                    <div class="study-sheet-block-head">
+                        <h3>FSRS 分析ログ</h3>
+                        <span id="study-review-events-count" class="study-center-muted">読み込み中...</span>
+                    </div>
+                    <div class="study-slim-segment" role="group" aria-label="分析ログ操作">
+                        <button type="button" data-export-review-events>JSON 書き出し</button>
+                        <button type="button" data-clear-review-events>ログ削除</button>
+                    </div>
+                </div>
             `;
+            void window.SmartReaderStudy?.getReviewEventCounts?.().then(counts => {
+                const el = document.getElementById('study-review-events-count');
+                if (el && counts) el.textContent = `記録済み ${counts.valid}件`;
+            });
         }
         overlay.hidden = false;
     }
@@ -813,6 +851,8 @@
         overlay.addEventListener('change', event => {
             if (event.target?.id === 'study-setting-requeue') {
                 window.SmartReaderStudy?.updateSettings?.({ autoRequeueWrong: !!event.target.checked });
+            } else if (event.target?.id === 'study-setting-record-events') {
+                window.SmartReaderStudy?.updateSettings?.({ recordReviewEvents: !!event.target.checked });
             }
         });
         return overlay;
@@ -830,6 +870,13 @@
                     <span>間違えたカードを最後に1回出し直します</span>
                 </div>
                 <input type="checkbox" id="study-setting-requeue" ${s.autoRequeueWrong ? 'checked' : ''}>
+            </label>
+            <label class="study-setting-toggle-row">
+                <div>
+                    <strong>学習分析ログを記録する</strong>
+                    <span>FSRS最適化用の最小回答ログを端末内に保存します</span>
+                </div>
+                <input type="checkbox" id="study-setting-record-events" ${s.recordReviewEvents !== false ? 'checked' : ''}>
             </label>
             <div class="study-setting-group">
                 <span class="study-setting-group-label">1日の復習目標</span>

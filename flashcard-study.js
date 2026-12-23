@@ -72,7 +72,8 @@
             cardFront,
             autoSpeakTerm: typeof saved.autoSpeakTerm === 'boolean' ? saved.autoSpeakTerm : true,
             autoSpeakMeaning: typeof saved.autoSpeakMeaning === 'boolean' ? saved.autoSpeakMeaning : false,
-            autoplayDelaySec
+            autoplayDelaySec,
+            recordReviewEvents: typeof saved.recordReviewEvents === 'boolean' ? saved.recordReviewEvents : true
         };
     }
 
@@ -95,6 +96,7 @@
         autoSpeakTerm: savedStudySettings.autoSpeakTerm,
         autoSpeakMeaning: savedStudySettings.autoSpeakMeaning,
         autoplayDelaySec: savedStudySettings.autoplayDelaySec,
+        recordReviewEvents: savedStudySettings.recordReviewEvents,
         contextEntries: null,
         contextLabel: '',
         launchSort: 'weak',
@@ -386,6 +388,9 @@
     }
 
     function weaknessScore(study) {
+        if (study?.fsrs && typeof window !== 'undefined' && window.SmartReaderFsrs?.weaknessScoreFromFsrs) {
+            return window.SmartReaderFsrs.weaknessScoreFromFsrs(study.fsrs);
+        }
         const seen = Math.max(0, Number(study?.seenCount) || 0);
         const known = Math.max(0, Number(study?.knownCount) || 0);
         const attempts = Math.max(0, Number(study?.lastSessionAttempts) || 0);
@@ -421,6 +426,11 @@
     function previewNextIntervals(word, options = {}) {
         const mode = options.mode === 'meaning' ? 'meaning' : 'term';
         const study = readStudy(word, mode);
+        const fsrsBridge = typeof window !== 'undefined' ? window.SmartReaderFsrs : null;
+        if (fsrsBridge?.isAvailable?.()) {
+            const fsrsPreview = fsrsBridge.previewIntervals(word, study, Date.now(), mode);
+            if (fsrsPreview) return fsrsPreview;
+        }
         const autoRequeue = typeof options.autoRequeueWrong === 'boolean'
             ? options.autoRequeueWrong
             : uiState.autoRequeueWrong;
@@ -701,9 +711,9 @@
         const srsOrder = options.srsOrder || uiState.srsOrder;
         const newLimit = options.newLimit !== undefined ? clampInteger(options.newLimit, 0, 200, uiState.newLimit) : uiState.newLimit;
         const active = dedupeEntries(entries).filter(entry => !studyView(entry.word).manualMastered);
-        const due = sortDue(active.filter(entry => studyView(entry.word).due), srsOrder);
+        const due = sortDue(active.filter(entry => studyView(entry.word).due), srsOrder).map(entry => ({ ...entry, _selectionReason: 'due' }));
         const dueKeys = new Set(due.map(entry => entry.key));
-        const fresh = active.filter(entry => studyView(entry.word).isNew && !dueKeys.has(entry.key)).slice(0, newLimit);
+        const fresh = active.filter(entry => studyView(entry.word).isNew && !dueKeys.has(entry.key)).slice(0, newLimit).map(entry => ({ ...entry, _selectionReason: 'new' }));
         const combined = [...due, ...fresh];
         return {
             due,
@@ -784,6 +794,8 @@
             word.memorized = false;
         }
 
+        const preAnswerStudy = { ...study, fsrs: study.fsrs ? { ...study.fsrs } : null };
+
         attempt.responses += 1;
         attempt[result] += 1;
         if (!attempt.firstResult) attempt.firstResult = result;
@@ -798,7 +810,49 @@
         let promoted = false;
         let demoted = false;
         let lapse = false;
-        if (firstEvaluation) {
+        let fsrsSchedule = null;
+        const fsrsBridge = typeof window !== 'undefined' ? window.SmartReaderFsrs : null;
+        if (fsrsBridge?.isAvailable?.()) {
+            const rawPreScheduled = preAnswerStudy.fsrs?.scheduledDays;
+            const preScheduledDays = (rawPreScheduled !== null && rawPreScheduled !== undefined && rawPreScheduled !== '' && Number.isFinite(Number(rawPreScheduled)))
+                ? Number(rawPreScheduled)
+                : (Number(preAnswerStudy.intervalDays) || null);
+            fsrsSchedule = fsrsBridge.scheduleAnswer(word, preAnswerStudy, result, timestamp, studyMode);
+            if (fsrsSchedule) {
+                fsrsSchedule.preScheduledDays = preScheduledDays;
+                study.fsrs = fsrsSchedule.nextFsrs;
+                study.level = fsrsSchedule.derivedLevel;
+                study.difficultyScore = fsrsSchedule.derivedDifficultyScore;
+                study.intervalDays = fsrsSchedule.intervalDays;
+                study.nextReviewAt = fsrsSchedule.nextReviewAt;
+                if (firstEvaluation) {
+                    session.evaluated.add(entry.key);
+                    study.sessionCount += 1;
+                    study.firstResponseCount += 1;
+                    study.lastReviewResult = result;
+                    study.lastReviewAt = timestamp;
+                    study.lastSessionFirstResult = result;
+                    if (result === 'known') {
+                        study.firstKnownCount += 1;
+                        study.correctStreak += 1;
+                    } else {
+                        study.correctStreak = 0;
+                        if (result === 'wrong' && wasPreviouslyLearned) {
+                            lapse = true;
+                            study.lapseCount += 1;
+                        }
+                    }
+                }
+                if (!isReverse) {
+                    word.memorized = manualMasteredBeforeAnswer && result !== 'wrong'
+                        ? true
+                        : fsrsSchedule.autoMastered;
+                    window.SmartReaderChinese?.normalizeLearning(word, entry.article);
+                }
+                promoted = study.level > previousLevel;
+                demoted = study.level < previousLevel;
+            }
+        } else if (firstEvaluation) {
             session.evaluated.add(entry.key);
             study.sessionCount += 1;
             study.firstResponseCount += 1;
@@ -857,7 +911,7 @@
 
         if (isReverse) word.reverseStudy = study;
         else word.study = study;
-        return { firstEvaluation, previousLevel, nextLevel: study.level, promoted, demoted, lapse };
+        return { firstEvaluation, previousLevel, nextLevel: study.level, promoted, demoted, lapse, fsrsSchedule };
     }
 
     function sessionSnapshot(entry) {
@@ -905,10 +959,45 @@
     function answerCurrent(result, { deferRender = false } = {}) {
         if (!session || session.finished || !session.queue[session.index]) return;
         const entry = session.queue[session.index];
-        session.history.push(sessionSnapshot(entry));
-        if (session.history.length > 30) session.history.shift();
-
+        const snapshot = sessionSnapshot(entry);
+        const answerNow = Date.now();
+        const answerTimeMs = session.cardShownAt ? Math.max(0, answerNow - session.cardShownAt) : 0;
+        const preStudy = readStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
         const effect = applyStudyResult(entry, result);
+        if (uiState.recordReviewEvents !== false && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.recordEvent) {
+            const eventId = `${answerNow}-${Math.random().toString(36).slice(2, 8)}`;
+            snapshot.reviewEventId = eventId;
+            snapshot.reviewEventTimestamp = answerNow;
+            const fsrsInfo = effect.fsrsSchedule;
+            const preFsrs = fsrsInfo?.preFsrs || {
+                state: preStudy.fsrs?.state ?? (preStudy.seenCount > 0 ? 2 : 0),
+                stability: preStudy.fsrs?.stability ?? (Number(preStudy.intervalDays) || 0),
+                difficulty: preStudy.fsrs?.difficulty ?? 5.05,
+                reps: preStudy.fsrs?.reps ?? preStudy.sessionCount,
+                lapses: preStudy.fsrs?.lapses ?? preStudy.lapseCount,
+                lastReviewAt: preStudy.lastReviewAt,
+                nextReviewAt: preStudy.nextReviewAt
+            };
+            const selectionReason = entry._selectionReason
+                || session.selectionReason
+                || (entry._requeued ? 'retry' : (preStudy.nextReviewAt !== null ? 'due' : 'new'));
+            void window.SmartReaderReviewEvents.recordEvent({
+                eventId,
+                timestamp: answerNow,
+                wordKey: entry.key,
+                direction: session.direction === 'meaning' ? 'meaning' : 'term',
+                rating: fsrsInfo?.rating || (result === 'wrong' ? 1 : result === 'unsure' ? 2 : 3),
+                result,
+                selectionReason,
+                fsrsVersion: fsrsInfo?.fsrsVersion || 'FSRS-6.0',
+                fsrsParamsId: fsrsInfo?.fsrsParamsId || 'fsrs-6-default-r90',
+                preState: { ...preFsrs, nextReviewAt: preStudy.nextReviewAt },
+                scheduledDays: fsrsInfo ? fsrsInfo.preScheduledDays : (preStudy.intervalDays || null),
+                answerTimeMs
+            }, true);
+        }
+        session.history.push(snapshot);
+        if (session.history.length > 30) session.history.shift();
         session.answeredUnique.add(entry.key);
         session.stats.responses += 1;
         session.stats[result] += 1;
@@ -998,6 +1087,9 @@
             return;
         }
         const snapshot = session.history.pop();
+        if (snapshot?.reviewEventId && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.markUndone) {
+            void window.SmartReaderReviewEvents.markUndone(snapshot.reviewEventId, snapshot.reviewEventTimestamp);
+        }
         restoreSnapshot(snapshot);
         renderSession();
         refreshStudySurfaces();
@@ -1019,6 +1111,9 @@
         setSummaryLayoutMode(false);
         flushSave();
         void recordStudySession(session);
+        if (typeof window !== 'undefined' && window.SmartReaderReviewEvents?.flush) {
+            void window.SmartReaderReviewEvents.flush();
+        }
         session = null;
         const overlay = document.getElementById('study-session-overlay');
         if (overlay) overlay.classList.remove('show');
@@ -1294,6 +1389,7 @@
         const showContextBack = !!context && uiState.exampleMode !== 'none';
         const tags = Array.isArray(word.tags) ? word.tags.filter(Boolean) : [];
         const part = String(word.partOfSpeech || '').trim();
+        if (session) session.cardShownAt = Date.now();
         const card = document.getElementById('study-flashcard');
         if (!card) return;
         card.classList.remove('flipped', 'is-committing');
@@ -1575,15 +1671,15 @@
             <div class="study-touch-actions" aria-label="判定操作" ${autoplayState.active ? 'hidden' : ''}>
                 <div class="study-judge-control">
                     <button type="button" class="study-judge-button wrong" data-result="wrong" aria-label="思い出せなかった">${SVG_ICONS.wrong}</button>
-                    <small class="study-judge-interval">${escapeHtml(intervals.wrong)}</small>
+                    <small class="study-judge-interval">忘れた · ${escapeHtml(intervals.wrong)}</small>
                 </div>
                 <div class="study-judge-control">
-                    <button type="button" class="study-judge-button unsure" data-result="unsure" aria-label="あやふや">${SVG_ICONS.unsure}</button>
-                    <small class="study-judge-interval">${escapeHtml(intervals.unsure)}</small>
+                    <button type="button" class="study-judge-button unsure" data-result="unsure" aria-label="思い出せたが怪しい">${SVG_ICONS.unsure}</button>
+                    <small class="study-judge-interval">怪しい · ${escapeHtml(intervals.unsure)}</small>
                 </div>
                 <div class="study-judge-control">
                     <button type="button" class="study-judge-button known" data-result="known" aria-label="思い出せた">${SVG_ICONS.check}</button>
-                    <small class="study-judge-interval">${escapeHtml(intervals.known)}</small>
+                    <small class="study-judge-interval">覚えた · ${escapeHtml(intervals.known)}</small>
                 </div>
             </div>
             <div id="study-autoplay-bar" class="study-autoplay-bar" aria-label="聞き流し操作" ${autoplayState.active ? '' : 'hidden'}>
@@ -2017,6 +2113,8 @@
             completedKeys: options.completedKeys instanceof Set ? new Set(options.completedKeys) : new Set(),
             requestedCount: clampInteger(options.requestedCount, 1, 999, selected.length),
             startedAt: Date.now(),
+            cardShownAt: Date.now(),
+            selectionReason: options.selectionReason || null,
             initialEntries: [...selected],
             initialStates: new Map(selected.map(entry => {
                 const view = studyView(entry.word, studyMode);
@@ -2115,7 +2213,8 @@
                 cardFront: uiState.cardFront,
                 autoSpeakTerm: uiState.autoSpeakTerm,
                 autoSpeakMeaning: uiState.autoSpeakMeaning,
-                autoplayDelaySec: uiState.autoplayDelaySec
+                autoplayDelaySec: uiState.autoplayDelaySec,
+                recordReviewEvents: uiState.recordReviewEvents !== false
             }));
             localStorage.setItem(EXAMPLE_MODE_KEY, uiState.exampleMode);
         } catch (_) {}
@@ -2134,7 +2233,8 @@
             cardFront: uiState.cardFront,
             autoSpeakTerm: uiState.autoSpeakTerm,
             autoSpeakMeaning: uiState.autoSpeakMeaning,
-            autoplayDelaySec: uiState.autoplayDelaySec
+            autoplayDelaySec: uiState.autoplayDelaySec,
+            recordReviewEvents: uiState.recordReviewEvents !== false
         };
     }
 
@@ -2151,6 +2251,7 @@
         if (['term', 'meaning'].includes(patch.cardFront)) uiState.cardFront = patch.cardFront;
         if (typeof patch.autoSpeakTerm === 'boolean') uiState.autoSpeakTerm = patch.autoSpeakTerm;
         if (typeof patch.autoSpeakMeaning === 'boolean') uiState.autoSpeakMeaning = patch.autoSpeakMeaning;
+        if (typeof patch.recordReviewEvents === 'boolean') uiState.recordReviewEvents = patch.recordReviewEvents;
         if ([2, 3, 5].includes(Number(patch.autoplayDelaySec))) uiState.autoplayDelaySec = Number(patch.autoplayDelaySec);
         persistStudySettings();
         window.dispatchEvent(new CustomEvent('smartreader:study-settings-updated', { detail: getSettings() }));
@@ -2928,6 +3029,10 @@
             retryActiveSession,
             loadHistory: () => ensureStudyHistoryLoaded(),
             isHistoryLoaded: () => studyHistoryLoaded,
+            getReviewEvents: () => window.SmartReaderReviewEvents?.getAllEvents?.() || Promise.resolve([]),
+            getReviewEventCounts: () => window.SmartReaderReviewEvents?.getCounts?.() || Promise.resolve({ total: 0, valid: 0 }),
+            exportReviewEventsJson: () => window.SmartReaderReviewEvents?.buildJsonExport?.() || Promise.resolve(null),
+            clearReviewEvents: () => window.SmartReaderReviewEvents?.clearAllEvents?.() || Promise.resolve(false),
             refresh: refreshStudySurfaces
         };
     }
