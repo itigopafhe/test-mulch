@@ -620,32 +620,75 @@ test('daily study session renders result summary with continue button and mobile
     baseLabel: '今日の復習'
   });
 
-  // Judge both cards as known -> should complete and render summary without throwing
+  // Judge both cards as known -> feedback/streak update and session completes with summary layout classes
   for (let i = 0; i < 2; i += 1) {
     const stage = byId.get('study-session-stage');
     const knownBtn = stage.querySelectorAll('[data-result]').find(b => b.dataset.result === 'known');
     assert.ok(knownBtn, `known button should exist on card ${i + 1}`);
-    assert.doesNotThrow(() => { knownBtn.click(); flushTimers(); });
+    assert.doesNotThrow(() => { knownBtn.click(); });
+    const feedback = byId.get('study-answer-feedback');
+    assert.equal(feedback?.classList.contains('show'), true, `feedback should show on card ${i + 1}`);
+    assert.equal(feedback?.classList.contains('known'), true, `feedback should mark known on card ${i + 1}`);
+    flushTimers();
   }
 
-  const stageHtml = byId.get('study-session-stage')?.innerHTML || '';
+  const streak = byId.get('study-session-streak');
+  assert.equal(streak?.hidden, false);
+  assert.equal(streak?.textContent, '🔥 2');
+
+  const stageEl = byId.get('study-session-stage');
+  const overlayEl = byId.get('study-session-overlay');
+  assert.equal(stageEl?.classList.contains('study-summary-active'), true);
+  assert.equal(overlayEl?.classList.contains('study-summary-mode'), true);
+
+  const stageHtml = stageEl?.innerHTML || '';
   assert.match(stageHtml, /study-session-summary/);
+  assert.doesNotMatch(stageHtml, /data-reward-enhanced/);
+  assert.doesNotMatch(stageHtml, /study-reward-retry/);
   assert.match(stageHtml, /お疲れさまでした/);
   assert.match(stageHtml, /続けて次の2語を学習/);
+
+  // Closing the session resets summary layout mode and streak badge
+  byId.get('study-summary-close')?.click();
+  assert.equal(stageEl?.classList.contains('study-summary-active'), false);
+  assert.equal(overlayEl?.classList.contains('study-summary-mode'), false);
+  assert.equal(streak?.hidden, true);
+  assert.equal(streak?.textContent, '');
+
+  // Session with an unsure card renders a single native retry button without legacy duplicates
+  sandbox.SmartReaderStudy.startEntries(entries, '今日の復習 · 2語', {
+    preserveOrder: true,
+    continueSource: 'daily',
+    requestedCount: 2,
+    baseLabel: '今日の復習'
+  });
+  byId.get('study-session-stage').querySelectorAll('[data-result]').find(b => b.dataset.result === 'unsure').click();
+  flushTimers();
+  byId.get('study-session-stage').querySelectorAll('[data-result]').find(b => b.dataset.result === 'known').click();
+  flushTimers();
+  const retryHtml = byId.get('study-session-stage')?.innerHTML || '';
+  assert.equal((retryHtml.match(/id="study-summary-retry-missed"/g) || []).length, 1);
+  assert.doesNotMatch(retryHtml, /study-reward-retry/);
 });
 
-test('audit fixes: mobile autoplay hides touch actions, reward UI avoids duplicate retry, reverse mode & autoplay safety work', () => {
+test('audit fixes: mobile autoplay hides touch actions, reward UI is integrated into flashcard-study, reverse mode & autoplay safety work', () => {
   const tuningSrc = read('flashcard-ui-tuning.js');
-  const rewardSrc = read('study-reward-ui.js');
+  const indexHtml = read('index.html');
   const studySrc = read('flashcard-study.js');
   const centerSrc = read('study-center.js');
 
   // 1. Mobile .study-touch-actions respects [hidden]
   assert.match(tuningSrc, /\.study-touch-actions\[hidden\]\s*\{[\s\S]*?display:\s*none\s*!important/);
 
-  // 2. study-reward-ui places recap above .study-summary-actions-stack and skips duplicate retry when #study-summary-retry-missed exists
-  assert.match(rewardSrc, /summary\.querySelector\('\.study-summary-actions-stack'\)/);
-  assert.match(rewardSrc, /!summary\.querySelector\('#study-summary-retry-missed'\)/);
+  // 2. study-reward-ui.js is removed and integrated into flashcard-study.js without MutationObserver or data-reward-enhanced
+  assert.equal(fs.existsSync(path.join(root, 'study-reward-ui.js')), false);
+  assert.doesNotMatch(indexHtml, /study-reward-ui\.js/);
+  assert.match(studySrc, /function showAnswerReward\(/);
+  assert.match(studySrc, /function setSummaryLayoutMode\(/);
+  assert.match(studySrc, /\.study-summary-active/);
+  assert.match(studySrc, /\.study-summary-mode/);
+  assert.doesNotMatch(studySrc, /MutationObserver/);
+  assert.doesNotMatch(studySrc, /data-reward-enhanced/);
 
   // 5, 6, 7. flashcard-study preserves direction on retry, passes mode to studyView in commitResult & snapshot, and guards autoplay
   assert.match(studySrc, /const direction = session\.direction \|\| uiState\.cardFront \|\| 'term';[\s\S]*?startSession\(selected, label, \{ preserveOrder: true, direction \}\)/);
