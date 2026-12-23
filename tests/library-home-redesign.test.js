@@ -73,7 +73,7 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v21'/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v22'/);
   assert.match(index, /style\.css\?v=1\.26/);
   assert.match(index, /learning-ui\.js\?v=4/);
   assert.match(index, /app\.js\?v=4\.38/);
@@ -85,6 +85,13 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(polish, /#recent-article \.recent-history-list\s*\{[\s\S]*min-width:\s*0;/);
   assert.match(style, /#recent-article \.recent-history-popover\s*\{[\s\S]*flex-direction:\s*column;[\s\S]*align-items:\s*stretch;[\s\S]*overflow-y:\s*auto;/);
   assert.match(app, /popover\.scrollTop = 0;/);
+});
+
+test('Study stats and settings actions stay reachable while the page title is hidden', () => {
+  assert.match(studyCenter, /data-open-stats-sheet/);
+  assert.match(studyCenter, /data-open-settings-sheet/);
+  assert.doesNotMatch(readerLayout, /#study-center-section \.study-center-header,\n[^}]*display:\s*none/);
+  assert.match(readerLayout, /#study-center-section \.study-center-header \.learning-section-heading\s*\{\s*display:\s*none;/);
 });
 
 test('getRecentViewedArticles and metadata helpers work across folders and cap at 10 items', () => {
