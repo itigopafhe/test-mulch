@@ -673,7 +673,7 @@
             await renderSinglePdfPage(stage, p, token);
         }
 
-        if (state.article?.pdfMeta) {
+        if (state.article?.pdfMeta && Number(state.article.pdfMeta.lastPage || 1) !== state.currentPage) {
             state.article.pdfMeta.lastPage = state.currentPage;
             scheduleLastPageSave();
         }

@@ -451,20 +451,135 @@
         const quotaRow = aboutInfoRow('端末内の保存使用量', '確認中…');
         const quotaValue = quotaRow.querySelector('.settings-hub-about-value');
         list.appendChild(quotaRow);
+
+        const pdfRow = aboutInfoRow('保存済みPDF本体', '確認中…');
+        const pdfValue = pdfRow.querySelector('.settings-hub-about-value');
+        list.appendChild(pdfRow);
         block.appendChild(list);
 
-        if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
-            navigator.storage.estimate().then(est => {
-                if (!quotaValue || !quotaValue.isConnected) return;
-                const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
-                const quotaMb = est.quota ? `${Math.round(est.quota / (1024 * 1024))} MB` : '';
-                quotaValue.textContent = quotaMb ? `${usedMb} MB / ${quotaMb}` : `${usedMb} MB`;
-            }).catch(() => {
-                if (quotaValue) quotaValue.textContent = '端末内保存（IndexedDB）';
-            });
-        } else if (quotaValue) {
-            quotaValue.textContent = '端末内保存（IndexedDB）';
+        const statusNote = document.createElement('p');
+        statusNote.className = 'settings-hub-about-note';
+        statusNote.hidden = true;
+
+        function refreshQuota() {
+            if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+                navigator.storage.estimate().then(est => {
+                    if (!quotaValue || !quotaValue.isConnected) return;
+                    const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
+                    const quotaMb = est.quota ? `${Math.round(est.quota / (1024 * 1024))} MB` : '';
+                    quotaValue.textContent = quotaMb ? `${usedMb} MB / ${quotaMb}` : `${usedMb} MB`;
+                }).catch(() => {
+                    if (quotaValue) quotaValue.textContent = '端末内保存（IndexedDB）';
+                });
+            } else if (quotaValue) {
+                quotaValue.textContent = '端末内保存（IndexedDB）';
+            }
         }
+
+        async function collectReferencedPdfHashes() {
+            const hashes = new Set();
+            const collectFromItems = (items) => {
+                if (!Array.isArray(items)) return;
+                items.forEach(item => {
+                    const hash = item?.pdfMeta?.sha256;
+                    if (item?.type === 'article' && item.renderMode === 'pdf' && typeof hash === 'string' && hash) {
+                        hashes.add(hash);
+                    }
+                });
+            };
+            try {
+                if (typeof libraryItems !== 'undefined') collectFromItems(libraryItems);
+            } catch (_) {}
+            try {
+                const dbRef = database();
+                const wsApi = window.SmartReaderWorkspace;
+                if (dbRef && wsApi?.readWorkspaceState) {
+                    const state = await wsApi.readWorkspaceState(dbRef);
+                    const workspaces = Array.isArray(state?.workspaces) ? state.workspaces : [];
+                    for (const ws of workspaces) {
+                        if (!ws || ws.id === state.activeWorkspaceId || !ws.libraryKey) continue;
+                        const items = await dbRef.getItem(ws.libraryKey).catch(() => null);
+                        collectFromItems(items);
+                    }
+                }
+            } catch (_) {}
+            return hashes;
+        }
+
+        async function refreshPdfSummary() {
+            const store = window.SmartReaderStorage?.getDefaultAssetsStore?.();
+            if (!store || typeof store.listPdfBlobMetas !== 'function') {
+                if (pdfValue && pdfValue.isConnected) pdfValue.textContent = '0件（0 MB）';
+                return [];
+            }
+            try {
+                const listItems = await store.listPdfBlobMetas();
+                const totalBytes = listItems.reduce((sum, item) => sum + (Number(item?.fileSize) || 0), 0);
+                const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
+                if (pdfValue && pdfValue.isConnected) {
+                    pdfValue.textContent = `${listItems.length}件（${totalMb} MB）`;
+                }
+                return listItems;
+            } catch (_) {
+                if (pdfValue && pdfValue.isConnected) pdfValue.textContent = '取得できませんでした';
+                return [];
+            }
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'settings-hub-actions';
+        actions.append(
+            button('不要なPDFを整理', 'btn-sub', async () => {
+                const store = window.SmartReaderStorage?.getDefaultAssetsStore?.();
+                if (!store || typeof store.listPdfBlobMetas !== 'function') return;
+                const allPdfs = await store.listPdfBlobMetas();
+                const referenced = await collectReferencedPdfHashes();
+                const orphans = allPdfs.filter(item => item?.sha256 && !referenced.has(item.sha256));
+                if (orphans.length === 0) {
+                    statusNote.textContent = '記事から参照されていない不要なPDFはありませんでした。';
+                    statusNote.hidden = false;
+                    return;
+                }
+                const orphanMb = (orphans.reduce((s, x) => s + (Number(x?.fileSize) || 0), 0) / (1024 * 1024)).toFixed(2);
+                if (typeof window.confirm === 'function' && !window.confirm(`どの記事からも参照されていないPDF本体 ${orphans.length}件（${orphanMb} MB）を削除しますか？
+記事・単語・学習履歴は残ります。`)) {
+                    return;
+                }
+                for (const item of orphans) {
+                    await store.deletePdfBlob(item.sha256);
+                }
+                await refreshPdfSummary();
+                refreshQuota();
+                statusNote.textContent = `不要なPDF本体を ${orphans.length}件（${orphanMb} MB）削除しました。使用量の反映にはブラウザの再起動が必要な場合があります。`;
+                statusNote.hidden = false;
+            }),
+            button('PDF本体をすべて削除', 'btn-sub', async () => {
+                const store = window.SmartReaderStorage?.getDefaultAssetsStore?.();
+                if (!store || typeof store.listPdfBlobMetas !== 'function') return;
+                const allPdfs = await store.listPdfBlobMetas();
+                if (allPdfs.length === 0) {
+                    statusNote.textContent = '保存されているPDF本体はありません。';
+                    statusNote.hidden = false;
+                    return;
+                }
+                const totalMb = (allPdfs.reduce((s, x) => s + (Number(x?.fileSize) || 0), 0) / (1024 * 1024)).toFixed(2);
+                if (typeof window.confirm === 'function' && !window.confirm(`端末内に保存されているPDF本体 ${allPdfs.length}件（${totalMb} MB）をすべて削除しますか？
+記事・単語・学習履歴はそのまま残ります。`)) {
+                    return;
+                }
+                for (const item of allPdfs) {
+                    if (item?.sha256) await store.deletePdfBlob(item.sha256);
+                }
+                await refreshPdfSummary();
+                refreshQuota();
+                statusNote.textContent = `PDF本体を ${allPdfs.length}件（${totalMb} MB）削除しました。使用量の反映にはブラウザの再起動が必要な場合があります。`;
+                statusNote.hidden = false;
+            })
+        );
+        block.append(actions, statusNote);
+
+        refreshQuota();
+        void refreshPdfSummary();
         return block;
     }
 

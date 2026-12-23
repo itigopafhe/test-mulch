@@ -649,3 +649,11 @@ test('localAssetsStore persists Blob as Uint8Array bytes and does not call table
     assert.equal((await first.blob.arrayBuffer()).byteLength, 8);
     assert.equal((await second.blob.arrayBuffer()).byteLength, 8);
 });
+
+test('pdf-viewer and app.js skip redundant saveToDB calls when PDF page is unchanged on open/close', () => {
+    const pvSrc = fs.readFileSync(path.join(__dirname, '..', 'pdf-viewer.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+    assert.match(pvSrc, /Number\(state\.article\.pdfMeta\.lastPage \|\| 1\) !== state\.currentPage/);
+    assert.match(appSrc, /Number\(currentArticle\.pdfMeta\.lastPage \|\| 1\) !== page/);
+    assert.match(appSrc, /viewedAt - prevOpenedAt >= 60000/);
+});

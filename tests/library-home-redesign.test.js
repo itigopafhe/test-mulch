@@ -73,11 +73,11 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v19'/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v20'/);
   assert.match(index, /style\.css\?v=1\.26/);
   assert.match(index, /learning-ui\.js\?v=4/);
-  assert.match(index, /app\.js\?v=4\.37/);
-  assert.match(index, /note-structure-ui\.js\?v=2\.9/);
+  assert.match(index, /app\.js\?v=4\.38/);
+  assert.match(index, /note-structure-ui\.js\?v=2\.10/);
   assert.match(index, /main-navigation\.js\?v=3/);
 
   // Regression check: override legacy .learning-resume > div horizontal flex so top items never clip
