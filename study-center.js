@@ -1000,6 +1000,13 @@
                 render();
                 return;
             }
+            const reentryLimitBtn = event.target.closest('[data-set-reentry-limit]');
+            if (reentryLimitBtn) {
+                window.SmartReaderStudy?.updateSettings?.({ reentryDailyLimit: Number(reentryLimitBtn.dataset.setReentryLimit) });
+                renderSettingsSheetBody();
+                render();
+                return;
+            }
             const orderBtn = event.target.closest('[data-set-srs-order]');
             if (orderBtn) {
                 window.SmartReaderStudy?.updateSettings?.({ srsOrder: orderBtn.dataset.setSrsOrder });
@@ -1019,6 +1026,15 @@
                 window.SmartReaderStudy?.updateSettings?.({ autoRequeueWrong: !!event.target.checked });
             } else if (event.target?.id === 'study-setting-record-events') {
                 window.SmartReaderStudy?.updateSettings?.({ recordReviewEvents: !!event.target.checked });
+            } else if (event.target?.id === 'study-setting-reentry') {
+                const enable = !!event.target.checked;
+                if (enable && !window.confirm('再入門モードをONにします。学習データの書き出し（バックアップ）は済んでいますか？\n\n滞留単語を1日上限まで取り込み、×の語はセッション内で練習してから10分後確認へ回します。')) {
+                    event.target.checked = false;
+                    return;
+                }
+                window.SmartReaderStudy?.updateSettings?.({ reentryMode: enable });
+                renderSettingsSheetBody();
+                render();
             }
         });
         return overlay;
@@ -1044,6 +1060,19 @@
                 </div>
                 <input type="checkbox" id="study-setting-record-events" ${s.recordReviewEvents !== false ? 'checked' : ''}>
             </label>
+            <label class="study-setting-toggle-row">
+                <div>
+                    <strong>滞留単語の再入門モード</strong>
+                    <span>×の語をセッション内で練習し、覚えたら10分後確認へ回します</span>
+                </div>
+                <input type="checkbox" id="study-setting-reentry" ${s.reentryMode ? 'checked' : ''}>
+            </label>
+            <div class="study-setting-group">
+                <span class="study-setting-group-label">再入門の1日上限</span>
+                <div class="study-slim-segment" role="group" aria-label="再入門の1日上限">
+                    ${[10, 20, 30, 40].map(val => `<button type="button" data-set-reentry-limit="${val}" class="${Number(s.reentryDailyLimit ?? 20) === val ? 'active' : ''}">${val}語</button>`).join('')}
+                </div>
+            </div>
             <div class="study-setting-group">
                 <span class="study-setting-group-label">1日の復習目標</span>
                 <div class="study-slim-segment" role="group" aria-label="1日の復習目標">

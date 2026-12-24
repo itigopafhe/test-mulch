@@ -38,11 +38,13 @@ test('computeRetention uses first answer per card per day, review cards only', (
     { timestamp: now - DAY, wordKey: 'b', direction: 'term', rating: 2, preState: { state: 2 } }, // Hard = retained
     { timestamp: now - DAY, wordKey: 'c', direction: 'term', rating: 3, preState: { state: 0 } }, // new card, ignored
     { timestamp: now - DAY, wordKey: 'd', direction: 'term', rating: 3, preState: { state: 2 }, undone: true }, // undone, ignored
+    { timestamp: now - DAY - 600000, wordKey: 'f', direction: 'term', rating: 3, phase: 'practice', isCanonical: false, preState: { state: 2 } }, // practice, ignored
+    { timestamp: now - DAY, wordKey: 'f', direction: 'term', rating: 1, phase: 'initial', isCanonical: true, preState: { state: 2 } },
     { timestamp: now - 20 * DAY, wordKey: 'e', direction: 'term', rating: 3, preState: { state: 2 } }
   ];
   const result = stats.computeRetention(events, now);
-  assert.deepEqual(result.last7, { rate: 50, count: 2 });
-  assert.deepEqual(result.last30, { rate: 67, count: 3 });
+  assert.deepEqual(result.last7, { rate: 33, count: 3 });
+  assert.deepEqual(result.last30, { rate: 50, count: 4 });
 });
 
 test('computeRetention returns null rate with no data', () => {

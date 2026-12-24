@@ -8,6 +8,8 @@
     const DEFAULT_DAILY_GOAL = 20;
     const DEFAULT_CUSTOM_LAUNCH_LIMIT = 30;
     const DEFAULT_DIFFICULTY = 45;
+    const DEFAULT_REENTRY_DAILY_LIMIT = 20;
+    const REENTRY_INTAKE_KEY = 'smart-reader-reentry-intake-v1';
     const EXAMPLE_MODE_KEY = 'smart-reader-study-example-mode';
     const STUDY_SETTINGS_KEY = 'smart-reader-study-settings-v1';
     const STUDY_HISTORY_KEY = 'study_history_v1';
@@ -74,7 +76,9 @@
             autoSpeakTerm: typeof saved.autoSpeakTerm === 'boolean' ? saved.autoSpeakTerm : true,
             autoSpeakMeaning: typeof saved.autoSpeakMeaning === 'boolean' ? saved.autoSpeakMeaning : false,
             autoplayDelaySec,
-            recordReviewEvents: typeof saved.recordReviewEvents === 'boolean' ? saved.recordReviewEvents : true
+            recordReviewEvents: typeof saved.recordReviewEvents === 'boolean' ? saved.recordReviewEvents : true,
+            reentryMode: typeof saved.reentryMode === 'boolean' ? saved.reentryMode : false,
+            reentryDailyLimit: clampInteger(saved.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT)
         };
     }
 
@@ -98,6 +102,8 @@
         autoSpeakMeaning: savedStudySettings.autoSpeakMeaning,
         autoplayDelaySec: savedStudySettings.autoplayDelaySec,
         recordReviewEvents: savedStudySettings.recordReviewEvents,
+        reentryMode: savedStudySettings.reentryMode,
+        reentryDailyLimit: savedStudySettings.reentryDailyLimit,
         contextEntries: null,
         contextLabel: '',
         launchSort: 'weak',
@@ -750,13 +756,70 @@
         });
     }
 
+    function reentryIntakeRecord(now = Date.now()) {
+        const today = startOfLocalDay(now);
+        let workspaceId = 'workspace-main';
+        try { workspaceId = localStorage.getItem('smart_reader_active_workspace_id') || workspaceId; } catch (_) {}
+        try {
+            const parsed = JSON.parse(localStorage.getItem(REENTRY_INTAKE_KEY) || 'null');
+            if (parsed && parsed.workspaceId === workspaceId && Number(parsed.day) === today && Array.isArray(parsed.keys)) {
+                return { workspaceId, day: today, keys: [...new Set(parsed.keys.map(String))] };
+            }
+        } catch (_) {}
+        return { workspaceId, day: today, keys: [] };
+    }
+
+    function recordReentryIntake(entries, now = Date.now()) {
+        const keys = (entries || []).filter(entry => entry?._reentryCandidate).map(entry => String(entry.key));
+        if (!keys.length) return;
+        const record = reentryIntakeRecord(now);
+        record.keys = [...new Set([...record.keys, ...keys])];
+        try { localStorage.setItem(REENTRY_INTAKE_KEY, JSON.stringify(record)); } catch (_) {}
+    }
+
+    function isReentryCandidate(entry, now = Date.now()) {
+        const view = studyView(entry.word, 'term', now);
+        if (!view.due || !view.overdue || view.suspended || view.manualMastered) return false;
+        const state = view.study.fsrs?.state;
+        return state === 2 || (state === undefined && Number(view.study.seenCount) > 0);
+    }
+
     function buildDailyQueue(entries = getAllStudyEntries(), options = {}) {
         const srsOrder = options.srsOrder || uiState.srsOrder;
         const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
         const newLimit = options.newLimit !== undefined ? clampInteger(options.newLimit, 0, 200, uiState.newLimit) : uiState.newLimit;
         const active = dedupeEntries(entries).filter(entry => !studyView(entry.word, 'term', now).manualMastered);
-        const due = sortDue(active.filter(entry => studyView(entry.word, 'term', now).due), srsOrder, now)
+        const reentryMode = typeof options.reentryMode === 'boolean' ? options.reentryMode : uiState.reentryMode === true;
+        const reentryDailyLimit = options.reentryDailyLimit !== undefined
+            ? clampInteger(options.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT)
+            : uiState.reentryDailyLimit;
+        let due = sortDue(active.filter(entry => studyView(entry.word, 'term', now).due), srsOrder, now)
             .map(entry => ({ ...entry, _selectionReason: 'due' }));
+        let reentryCount = 0;
+        let reentryDeferredCount = 0;
+        if (reentryMode) {
+            const intakeKeys = new Set(Array.isArray(options.reentryIntakeKeys)
+                ? options.reentryIntakeKeys.map(String)
+                : reentryIntakeRecord(now).keys);
+            let acceptedNew = 0;
+            const kept = [];
+            due.forEach(entry => {
+                if (!isReentryCandidate(entry, now)) {
+                    kept.push(entry);
+                    return;
+                }
+                const alreadyIntaken = intakeKeys.has(String(entry.key));
+                const allowance = Math.max(0, reentryDailyLimit - intakeKeys.size - acceptedNew);
+                if (alreadyIntaken || allowance > 0) {
+                    if (!alreadyIntaken) acceptedNew += 1;
+                    reentryCount += 1;
+                    kept.push({ ...entry, _reentryCandidate: true });
+                } else {
+                    reentryDeferredCount += 1;
+                }
+            });
+            due = kept;
+        }
         const waiting = active
             .filter(entry => studyView(entry.word, 'term', now).stepWaiting)
             .sort((a, b) => (readStudy(a.word).nextReviewAt || 0) - (readStudy(b.word).nextReviewAt || 0));
@@ -775,6 +838,8 @@
             reviewCount: due.length,
             newCount: fresh.length,
             waitingCount: waiting.length,
+            reentryCount,
+            reentryDeferredCount,
             nextWaitingDueAt: waiting.length ? (readStudy(waiting[0].word).nextReviewAt ?? null) : null
         };
     }
@@ -988,7 +1053,8 @@
                 stats: { ...session.stats },
                 evaluated: [...session.evaluated],
                 answeredUnique: [...session.answeredUnique],
-                attempts: Array.from(session.attempts.entries()).map(([key, value]) => [key, { ...value }])
+                attempts: Array.from(session.attempts.entries()).map(([key, value]) => [key, { ...value }]),
+                careCandidates: (session.careCandidates || []).map(item => ({ ...item }))
             }
         };
     }
@@ -1010,6 +1076,7 @@
         session.evaluated = new Set(snapshot.sessionState.evaluated);
         session.answeredUnique = new Set(snapshot.sessionState.answeredUnique);
         session.attempts = new Map((snapshot.sessionState.attempts || []).map(([key, value]) => [key, { ...value }]));
+        session.careCandidates = (snapshot.sessionState.careCandidates || []).map(item => ({ ...item }));
         scheduleSave();
     }
 
@@ -1065,12 +1132,125 @@
         return true;
     }
 
+    function addCareCandidate(entry) {
+        if (!Array.isArray(session.careCandidates)) session.careCandidates = [];
+        if (!session.careCandidates.some(item => item.key === entry.key)) {
+            session.careCandidates.push({ ...entry });
+        }
+    }
+
+    function deferReentryToTomorrow(entry, now = Date.now()) {
+        const study = ensureStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+        const dueAt = localDayAfter(1, now);
+        study.nextReviewAt = dueAt;
+        study.intervalDays = 1;
+        if (study.fsrs) {
+            study.fsrs = { ...study.fsrs, dueAt, scheduledDays: 1 };
+        }
+        addCareCandidate(entry);
+        return dueAt;
+    }
+
+    function insertReentryPractice(entry, practiceAttempt) {
+        const upcoming = session.queue.slice(session.index + 1).filter(item => item.key !== entry.key);
+        if (!upcoming.length) return false;
+        const insertAt = session.index + 1 + Math.min(4, upcoming.length);
+        session.queue.splice(insertAt, 0, {
+            ...entry,
+            _requeued: true,
+            _reentryPractice: true,
+            _practiceAttempt: practiceAttempt,
+            _selectionReason: 'retry'
+        });
+        return true;
+    }
+
+    function answerReentryPractice(entry, result, snapshot, answerNow, answerTimeMs, deferRender) {
+        if (result === 'unsure') return null;
+        const preStudy = readStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+        const attempt = sessionAttemptState(entry.key);
+        attempt.responses += 1;
+        attempt[result] += 1;
+        if (!attempt.firstResult) attempt.firstResult = result;
+
+        if (uiState.recordReviewEvents !== false && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.recordEvent) {
+            const eventId = `${answerNow}-${Math.random().toString(36).slice(2, 8)}`;
+            snapshot.reviewEventId = eventId;
+            snapshot.reviewEventTimestamp = answerNow;
+            void window.SmartReaderReviewEvents.recordEvent({
+                eventId,
+                timestamp: answerNow,
+                wordKey: entry.key,
+                direction: session.direction === 'meaning' ? 'meaning' : 'term',
+                rating: result === 'wrong' ? 1 : 3,
+                result,
+                selectionReason: 'retry',
+                sessionId: session.id || null,
+                attemptIndex: attempt.responses,
+                phase: 'practice',
+                isCanonical: false,
+                preState: {
+                    state: preStudy.fsrs?.state ?? 3,
+                    stability: preStudy.fsrs?.stability ?? (Number(preStudy.intervalDays) || 0),
+                    difficulty: preStudy.fsrs?.difficulty ?? 5.05,
+                    reps: preStudy.fsrs?.reps ?? preStudy.sessionCount,
+                    lapses: preStudy.fsrs?.lapses ?? preStudy.lapseCount,
+                    lastReviewAt: preStudy.lastReviewAt,
+                    nextReviewAt: preStudy.nextReviewAt
+                },
+                scheduledDays: preStudy.fsrs?.scheduledDays ?? null,
+                answerTimeMs
+            }, true);
+        }
+
+        session.history.push(snapshot);
+        if (session.history.length > 30) session.history.shift();
+        session.answeredUnique.add(entry.key);
+        session.stats.responses += 1;
+        session.stats[result] += 1;
+        if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
+        session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
+
+        if (result === 'known') {
+            const dueAt = answerNow + 10 * 60000;
+            const study = ensureStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+            study.nextReviewAt = dueAt;
+            if (study.fsrs) study.fsrs = { ...study.fsrs, dueAt, scheduledDays: 0 };
+            session.waitingSteps.push({
+                entry: { ...entry, _requeued: true, _reentryPractice: false, _reentryConfirmation: true, _stepDueAt: dueAt },
+                dueAt,
+                result
+            });
+            session.waitingSteps.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+        } else if (Number(entry._practiceAttempt) < 2 && insertReentryPractice(entry, Number(entry._practiceAttempt) + 1)) {
+            // Second and final practice attempt is queued a few cards later.
+        } else {
+            deferReentryToTomorrow(entry, answerNow);
+        }
+
+        if (result !== 'known' && !session.nextRound.some(item => item.key === entry.key)) {
+            session.nextRound.push(entry);
+        }
+        session.index += 1;
+        promoteReadyWaitingSteps(answerNow);
+        if (session.index >= session.queue.length) session.finished = true;
+        scheduleSave();
+        if (!deferRender) {
+            refreshStudySurfaces();
+            renderSession();
+        }
+        return { practice: true, firstEvaluation: false, fsrsSchedule: null };
+    }
+
     function answerCurrent(result, { deferRender = false } = {}) {
         if (!session || session.finished || !session.queue[session.index]) return;
         const entry = session.queue[session.index];
         const snapshot = sessionSnapshot(entry);
         const answerNow = Date.now();
         const answerTimeMs = session.cardShownAt ? Math.max(0, answerNow - session.cardShownAt) : 0;
+        if (entry._reentryPractice) {
+            return answerReentryPractice(entry, result, snapshot, answerNow, answerTimeMs, deferRender);
+        }
         const preStudy = readStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
         const effect = applyStudyResult(entry, result);
         if (uiState.recordReviewEvents !== false && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.recordEvent) {
@@ -1087,9 +1267,16 @@
                 lastReviewAt: preStudy.lastReviewAt,
                 nextReviewAt: preStudy.nextReviewAt
             };
-            const selectionReason = entry._selectionReason
-                || session.selectionReason
-                || (entry._requeued ? 'retry' : (preStudy.nextReviewAt !== null ? 'due' : 'new'));
+            const attemptIndex = Math.max(1, Number(session.attempts?.get(entry.key)?.responses) || 1);
+            const preStateValue = Number(preFsrs.state);
+            const phase = (preStateValue === 1 || preStateValue === 3)
+                ? 'confirmation'
+                : ((entry._requeued || attemptIndex > 1) ? 'practice' : 'initial');
+            const selectionReason = entry._requeued
+                ? 'retry'
+                : (entry._selectionReason
+                    || session.selectionReason
+                    || (preStudy.nextReviewAt !== null ? 'due' : 'new'));
             void window.SmartReaderReviewEvents.recordEvent({
                 eventId,
                 timestamp: answerNow,
@@ -1098,6 +1285,10 @@
                 rating: fsrsInfo?.rating || (result === 'wrong' ? 1 : result === 'unsure' ? 2 : 3),
                 result,
                 selectionReason,
+                sessionId: session.id || null,
+                attemptIndex,
+                phase,
+                isCanonical: phase !== 'practice',
                 fsrsVersion: fsrsInfo?.fsrsVersion || 'FSRS-6.0',
                 fsrsParamsId: fsrsInfo?.fsrsParamsId || 'fsrs-6-default-r90',
                 preState: { ...preFsrs, nextReviewAt: preStudy.nextReviewAt },
@@ -1116,7 +1307,11 @@
 
         if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
         session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
-        if (effect.fsrsSchedule?.isIntraDayStep) {
+        if (uiState.reentryMode && entry._reentryCandidate && result === 'wrong' && !entry._requeued) {
+            if (!insertReentryPractice(entry, 1)) deferReentryToTomorrow(entry, answerNow);
+        } else if (uiState.reentryMode && entry._reentryConfirmation && result === 'wrong') {
+            deferReentryToTomorrow(entry, answerNow);
+        } else if (effect.fsrsSchedule?.isIntraDayStep) {
             if (result !== 'wrong' || uiState.autoRequeueWrong) {
                 session.waitingSteps.push({
                     entry: { ...entry, _requeued: true, _stepDueAt: effect.fsrsSchedule.nextReviewAt },
@@ -1831,6 +2026,22 @@
             ? `今日の目標達成（${todayDone} / ${uiState.dailyGoal}語）`
             : `今日の目標まであと ${remainingGoal}語（${todayDone} / ${uiState.dailyGoal}語）`;
 
+        const careCandidates = Array.isArray(session.careCandidates) ? session.careCandidates : [];
+        const careBoxHtml = careCandidates.length ? `
+            <div class="study-summary-care-box">
+                <p class="study-summary-care-note">明日に回した語: ${careCandidates.length}語</p>
+                ${careCandidates.map(entry => {
+                    const study = readStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+                    const term = entry.word?.word || entry.word?.surfaceText || '';
+                    const meaning = entry.word?.meaning || '';
+                    return `<div class="study-summary-care-row">
+                        <span>${escapeHtml(term)}${meaning ? ` · ${escapeHtml(meaning)}` : ''}</span>
+                        <button type="button" data-care-suspend="${escapeHtml(entry.key)}" ${study.suspended ? 'disabled' : ''}>${study.suspended ? '一時停止中' : '一時停止'}</button>
+                    </div>`;
+                }).join('')}
+            </div>
+        ` : '';
+
         const waitingBoxHtml = waitingList.length ? `
             <div class="study-summary-waiting-box">
                 <p class="study-summary-waiting-note">${readySteps.length
@@ -1854,6 +2065,7 @@
                     <div class="study-judge-stat known"><span>${SVG_ICONS.check}</span><strong>${session.stats.known}</strong></div>
                 </div>
                 <div class="study-summary-actions-stack">
+                    ${careBoxHtml}
                     ${waitingBoxHtml}
                     ${remainingCount > 0 ? `
                         <div class="study-summary-continue-box">
@@ -1886,6 +2098,18 @@
             if (btn) btn.textContent = `続けて次の${nextContinueCount}語を学習`;
             if (input && document.activeElement !== input) input.value = String(nextContinueCount);
         };
+        stage.querySelectorAll('[data-care-suspend]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const entry = (session.careCandidates || []).find(item => item.key === btn.dataset.careSuspend);
+                if (!entry) return;
+                const study = ensureStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+                study.suspended = true;
+                study.suspendedAt = Date.now();
+                scheduleSave();
+                refreshStudySurfaces();
+                renderSessionSummary();
+            });
+        });
         stage.querySelector('#study-summary-resume-waiting')?.addEventListener('click', () => {
             resumeWaitingSteps(readySteps.length === 0);
         });
@@ -1935,6 +2159,7 @@
         setSummaryLayoutMode(false);
 
         const entry = currentSessionEntry();
+        const isReentryPractice = !!entry?._reentryPractice;
         const intervals = previewNextIntervals(entry?.word, {
             alreadyEvaluated: entry ? session.evaluated.has(entry.key) : false,
             mode: session.direction === 'meaning' ? 'meaning' : 'term'
@@ -1955,18 +2180,18 @@
                     </div>
                 </div>
             </div>
-            <div class="study-touch-actions" aria-label="判定操作" ${autoplayState.active ? 'hidden' : ''}>
+            <div class="study-touch-actions${isReentryPractice ? ' is-reentry-practice' : ''}" aria-label="判定操作" ${autoplayState.active ? 'hidden' : ''}>
                 <div class="study-judge-control">
-                    <button type="button" class="study-judge-button wrong" data-result="wrong" aria-label="思い出せなかった">${SVG_ICONS.wrong}</button>
-                    <small class="study-judge-interval">忘れた · ${escapeHtml(intervals.wrong)}</small>
+                    <button type="button" class="study-judge-button wrong" data-result="wrong" aria-label="${isReentryPractice ? 'まだ覚えていない' : '思い出せなかった'}">${SVG_ICONS.wrong}</button>
+                    <small class="study-judge-interval">${isReentryPractice ? 'まだ' : `忘れた · ${escapeHtml(intervals.wrong)}`}</small>
                 </div>
-                <div class="study-judge-control">
+                ${isReentryPractice ? '' : `<div class="study-judge-control">
                     <button type="button" class="study-judge-button unsure" data-result="unsure" aria-label="思い出せたが怪しい">${SVG_ICONS.unsure}</button>
                     <small class="study-judge-interval">怪しい · ${escapeHtml(intervals.unsure)}</small>
-                </div>
+                </div>`}
                 <div class="study-judge-control">
                     <button type="button" class="study-judge-button known" data-result="known" aria-label="思い出せた">${SVG_ICONS.check}</button>
-                    <small class="study-judge-interval">覚えた · ${escapeHtml(intervals.known)}</small>
+                    <small class="study-judge-interval">${isReentryPractice ? '覚えた · 10分後確認' : `覚えた · ${escapeHtml(intervals.known)}`}</small>
                 </div>
             </div>
             <div id="study-autoplay-bar" class="study-autoplay-bar" aria-label="聞き流し操作" ${autoplayState.active ? '' : 'hidden'}>
@@ -2140,6 +2365,7 @@
     function commitResult(result) {
         const card = document.getElementById('study-flashcard');
         if (!card || !session || session.finished || pendingCommit) return;
+        if (result === 'unsure' && session.queue[session.index]?._reentryPractice) return;
         if (autoplayState.active) stopAutoplay();
         card.classList.add('is-committing');
         card.dataset.direction = result;
@@ -2418,6 +2644,7 @@
         const direction = ['term', 'meaning'].includes(options.direction) ? options.direction : uiState.cardFront;
         const studyMode = direction === 'meaning' ? 'meaning' : 'term';
         session = {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
             label: label || '学習',
             baseLabel: options.baseLabel || label || '学習',
             direction,
@@ -2443,9 +2670,11 @@
             evaluated: new Set(),
             answeredUnique: new Set(),
             attempts: new Map(),
+            careCandidates: [],
             history: [],
             stats: { responses: 0, known: 0, unsure: 0, wrong: 0, promoted: 0, demoted: 0, lapses: 0, currentStreak: 0, bestStreak: 0, weakCleared: 0 }
         };
+        recordReentryIntake(selected);
         summaryTableState.hideWord = false;
         summaryTableState.hideMeaning = false;
         summaryTableState.sortWrongFirst = true;
@@ -2532,7 +2761,9 @@
                 autoSpeakTerm: uiState.autoSpeakTerm,
                 autoSpeakMeaning: uiState.autoSpeakMeaning,
                 autoplayDelaySec: uiState.autoplayDelaySec,
-                recordReviewEvents: uiState.recordReviewEvents !== false
+                recordReviewEvents: uiState.recordReviewEvents !== false,
+                reentryMode: uiState.reentryMode === true,
+                reentryDailyLimit: uiState.reentryDailyLimit
             }));
             localStorage.setItem(EXAMPLE_MODE_KEY, uiState.exampleMode);
         } catch (_) {}
@@ -2552,7 +2783,9 @@
             autoSpeakTerm: uiState.autoSpeakTerm,
             autoSpeakMeaning: uiState.autoSpeakMeaning,
             autoplayDelaySec: uiState.autoplayDelaySec,
-            recordReviewEvents: uiState.recordReviewEvents !== false
+            recordReviewEvents: uiState.recordReviewEvents !== false,
+            reentryMode: uiState.reentryMode === true,
+            reentryDailyLimit: uiState.reentryDailyLimit
         };
     }
 
@@ -2570,6 +2803,8 @@
         if (typeof patch.autoSpeakTerm === 'boolean') uiState.autoSpeakTerm = patch.autoSpeakTerm;
         if (typeof patch.autoSpeakMeaning === 'boolean') uiState.autoSpeakMeaning = patch.autoSpeakMeaning;
         if (typeof patch.recordReviewEvents === 'boolean') uiState.recordReviewEvents = patch.recordReviewEvents;
+        if (typeof patch.reentryMode === 'boolean') uiState.reentryMode = patch.reentryMode;
+        if (patch.reentryDailyLimit !== undefined) uiState.reentryDailyLimit = clampInteger(patch.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT);
         if ([2, 3, 5].includes(Number(patch.autoplayDelaySec))) uiState.autoplayDelaySec = Number(patch.autoplayDelaySec);
         persistStudySettings();
         window.dispatchEvent(new CustomEvent('smartreader:study-settings-updated', { detail: getSettings() }));
@@ -3194,7 +3429,7 @@
             .study-card-judge{position:absolute;z-index:5;top:58px;right:18px;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.7rem;font-weight:900;opacity:var(--study-feedback-alpha);pointer-events:none}.study-flashcard[data-direction=wrong] .study-card-judge{background:var(--study-red)}.study-flashcard[data-direction=known] .study-card-judge{background:var(--study-green)}.study-flashcard[data-direction=unsure] .study-card-judge{background:var(--study-amber)}
             .study-card-word{font-size:clamp(1.9rem,7vw,3rem);font-weight:800;color:#3f352d;line-height:1.15;overflow-wrap:anywhere}.study-card-surface{margin-top:8px;color:#7d7064;font-size:.94rem}.study-card-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:12px}.study-card-meta span{padding:2px 8px;border-radius:999px;background:#eee7df;color:#716458;font-size:.7rem}.study-card-back-word{font-size:1.05rem;font-weight:800;color:#7b6b5c;padding:0 48px}.study-card-meaning{margin-top:10px;font-size:clamp(1.15rem,4.5vw,1.6rem);font-weight:750;color:#352e28;line-height:1.4;padding:0 40px}.study-card-other-meanings{display:grid;gap:2px;margin-top:6px;color:#8b7f74;font-size:.84rem;font-weight:500;line-height:1.4}.study-card-other-meanings>div::before{content:'・'}.study-card-memo{margin-top:10px;color:#6f6257;font-size:.82rem;line-height:1.45}.study-card-context{width:100%;margin-top:12px;padding:10px 12px;border-radius:10px;background:#f5f0ea;color:#65594e;font-size:.8rem;line-height:1.45;text-align:left;flex-shrink:0}.study-card-context-front{margin-top:12px;max-height:36%;overflow:auto;font-size:.8rem}.study-card-source{margin-top:10px;color:#95887b;font-size:.7rem}.study-card-studyline{max-width:100%;margin-top:3px;color:#8c7c6d;font-size:.68rem;line-height:1.4;text-align:center}
             .study-direction-hint{position:absolute;z-index:0;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:.95rem;font-weight:800;opacity:.32;pointer-events:none}.hint-wrong{left:-4px;top:50%;transform:translateY(-50%);background:var(--study-red)}.hint-known{right:-4px;top:50%;transform:translateY(-50%);background:var(--study-green)}.hint-unsure{left:50%;top:0;transform:translateX(-50%);background:var(--study-amber)}
-            .study-touch-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;max-width:300px;margin:2px auto 0}
+            .study-touch-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;max-width:300px;margin:2px auto 0}.study-touch-actions.is-reentry-practice{grid-template-columns:repeat(2,minmax(0,1fr));max-width:220px}
             .study-judge-control{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
             .study-judge-button{width:100%;height:48px;border:1px solid transparent;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease,background .12s ease}
             .study-judge-button:active{transform:scale(.96)}
@@ -3216,7 +3451,7 @@
             .study-judge-stat.known{color:var(--study-green);background:var(--study-green-bg)}
             .study-judge-stat strong{font-size:1.05rem}
             .study-summary-actions-stack{display:grid;gap:10px;margin-top:14px}
-            .study-summary-waiting-box{display:grid;gap:8px;padding:11px 12px;border:1px solid #ecd9b5;border-radius:12px;background:#fcf6eb;text-align:center}
+            .study-summary-waiting-box,.study-summary-care-box{display:grid;gap:8px;padding:11px 12px;border:1px solid #ecd9b5;border-radius:12px;background:#fcf6eb;text-align:center}.study-summary-care-note{margin:0;font-size:.8rem;font-weight:700;color:#7f5a1f}.study-summary-care-row{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font-size:.84rem}.study-summary-care-row span{min-width:0;overflow-wrap:anywhere}.study-summary-care-row button{flex:0 0 auto;min-height:34px;padding:5px 10px;border:1px solid #e2c897;border-radius:9px;background:#fff;color:#75511b;font-weight:700;cursor:pointer}.study-summary-care-row button:disabled{opacity:.55;cursor:default}
             .study-summary-waiting-note{margin:0;font-size:.8rem;font-weight:700;color:#7f5a1f;line-height:1.4}
             .study-summary-waiting-btn{width:100%;min-height:40px;padding:7px 12px;border:1px solid #e2c897;border-radius:10px;background:#fff;color:#75511b;font-size:.86rem;font-weight:700;cursor:pointer}
             .study-summary-retry-btn{width:100%;min-height:42px;padding:8px 14px;border:1px solid #e2d2c0;border-radius:11px;background:#f6eee4;color:#734f2d;font-size:.88rem;font-weight:700;cursor:pointer}
@@ -3302,6 +3537,9 @@
             initialCount: Number(session.initialCount) || entries.length,
             round: Number(session.round) || 1,
             waitingStepsCount: waitingList.length,
+            careCandidateKeys: (session.careCandidates || []).map(entry => entry.key),
+            currentKey: session.queue?.[session.index]?.key || null,
+            queueKeys: (session.queue || []).slice(session.index).map(entry => entry.key),
             nextStepDueAt: waitingList.length ? (Number(waitingList[0]?.dueAt) || null) : null,
             stats: { ...(session.stats || {}) },
             entries
