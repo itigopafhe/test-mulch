@@ -5,7 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    const SCHEMA_VERSION = 1;
+    const SCHEMA_VERSION = 2;
     const PREFIX = 'review_events_v1';
     const ACTIVE_WORKSPACE_KEY = 'smart_reader_active_workspace_id';
     const DEFAULT_WORKSPACE_ID = 'workspace-main';
@@ -195,6 +195,13 @@
         const answerNum = finiteOrNull(input.answerTimeMs);
         const rawAnswerMs = answerNum !== null ? Math.max(0, Math.round(answerNum)) : 0;
         const schedNum = finiteOrNull(input.scheduledDays);
+        const sessionId = input.sessionId === null || input.sessionId === undefined || String(input.sessionId).trim() === ''
+            ? null
+            : String(input.sessionId).trim().slice(0, 128);
+        const attemptNum = finiteOrNull(input.attemptIndex);
+        const attemptIndex = attemptNum !== null && attemptNum >= 1 ? Math.trunc(attemptNum) : null;
+        const phase = ['initial', 'practice', 'confirmation'].includes(input.phase) ? input.phase : 'initial';
+        const isCanonical = typeof input.isCanonical === 'boolean' ? input.isCanonical : phase !== 'practice';
 
         return {
             schemaVersion: SCHEMA_VERSION,
@@ -205,6 +212,10 @@
             rating: Number(input.rating) || (input.result === 'wrong' ? 1 : input.result === 'unsure' ? 2 : 3),
             result: ['wrong', 'unsure', 'known'].includes(input.result) ? input.result : 'known',
             selectionReason: ['due', 'new', 'weak', 'custom', 'retry'].includes(input.selectionReason) ? input.selectionReason : 'custom',
+            sessionId,
+            attemptIndex,
+            phase,
+            isCanonical,
             isEarlyReview,
             fsrsVersion: String(input.fsrsVersion || 'FSRS-6.0'),
             fsrsParamsId: String(input.fsrsParamsId || 'fsrs-6-default-r90'),

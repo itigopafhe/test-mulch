@@ -74,11 +74,16 @@
         };
     }
 
-    // Retention from review events: first answer per card per day, Review-state
-    // cards only. Retained = rating above Again (Hard counts as recalled).
+    // Retention from review events: first canonical initial answer per card
+    // per day, Review-state cards only. Retained = rating above Again
+    // (Hard counts as recalled). Legacy events have no phase/isCanonical.
     function computeRetention(events, now = Date.now()) {
         const list = (Array.isArray(events) ? events : [])
-            .filter(event => event && !event.undone && Number(event.preState?.state) === 2)
+            .filter(event => event
+                && !event.undone
+                && event.isCanonical !== false
+                && (!event.phase || event.phase === 'initial')
+                && Number(event.preState?.state) === 2)
             .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
         const seen = new Set();
         const firsts = [];

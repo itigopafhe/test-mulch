@@ -114,6 +114,10 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
         rating: 2,
         result: 'unsure',
         selectionReason: 'due',
+        sessionId: 'session-1',
+        attemptIndex: 1,
+        phase: 'initial',
+        isCanonical: true,
         fsrsVersion: 'FSRS-6.0',
         fsrsParamsId: 'fsrs-6-default-r90',
         preState: { state: 2, stability: 7, difficulty: 5.05, reps: 3, lapses: 0, lastReviewAt: tsDec - 7 * DAY, nextReviewAt: tsDec + 2 * DAY },
@@ -125,6 +129,11 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
     assert.equal(ev1.elapsedCalendarDays, 7);
     assert.equal(ev1.fsrsVersion, 'FSRS-6.0');
     assert.equal(ev1.fsrsParamsId, 'fsrs-6-default-r90');
+    assert.equal(ev1.schemaVersion, 2);
+    assert.equal(ev1.sessionId, 'session-1');
+    assert.equal(ev1.attemptIndex, 1);
+    assert.equal(ev1.phase, 'initial');
+    assert.equal(ev1.isCanonical, true);
 
     await reviewEvents.recordEvent({
         eventId: 'ev-2',
@@ -133,7 +142,10 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
         direction: 'meaning',
         rating: 3,
         result: 'known',
-        selectionReason: 'new',
+        selectionReason: 'retry',
+        sessionId: 'session-1',
+        attemptIndex: 2,
+        phase: 'practice',
         preState: { state: 0, stability: 0, difficulty: 5.05, reps: 0, lapses: 0, lastReviewAt: null, nextReviewAt: null },
         scheduledDays: null,
         answerTimeMs: 2400
@@ -158,6 +170,11 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
     assert.equal(exported.events[1].actualElapsedDays, null);
     assert.equal(exported.events[1].elapsedCalendarDays, null);
     assert.equal(exported.events[1].scheduledDays, null);
+    assert.equal(exported.events[1].selectionReason, 'retry');
+    assert.equal(exported.events[1].sessionId, 'session-1');
+    assert.equal(exported.events[1].attemptIndex, 2);
+    assert.equal(exported.events[1].phase, 'practice');
+    assert.equal(exported.events[1].isCanonical, false);
 
     // Workspace isolation: switch to ws-b
     reviewEvents.configureForTest({ store, workspaceId: 'ws-b' });
@@ -224,6 +241,18 @@ test('flashcard-study.js snapshots preAnswerStudy before mutating study counters
     assert.ok(snapshotPos !== -1, 'Expected preAnswerStudy snapshot');
     assert.ok(mutatePos > snapshotPos, 'Expected preAnswerStudy snapshot before mutating study.seenCount');
     assert.ok(schedulePos > mutatePos, 'Expected scheduleAnswer to receive preAnswerStudy');
+});
+
+test('flashcard-study.js logs retry, session, attempt, phase, and canonical context', () => {
+    const src = fs.readFileSync(path.join(root, 'flashcard-study.js'), 'utf8');
+    assert.match(src, /const selectionReason = entry\._requeued\s*\?\s*'retry'/);
+    assert.match(src, /sessionId: session\.id \|\| null/);
+    assert.match(src, /attemptIndex,/);
+    assert.match(src, /preStateValue === 1 \|\| preStateValue === 3/);
+    assert.match(src, /'confirmation'/);
+    assert.match(src, /'practice' : 'initial'/);
+    assert.match(src, /isCanonical: phase !== 'practice'/);
+    assert.match(src, /id: `\$\{Date\.now\(\)\}-\$\{Math\.random\(\)\.toString\(36\)\.slice\(2, 10\)\}`/);
 });
 
 test('review_events_v1 uses workspace-core ACTIVE_WORKSPACE_KEY automatically across workspace switches', async () => {
@@ -469,4 +498,212 @@ test('active session waits for Learning Step interval before re-queuing and rest
     const afterC = studyApi.getActiveSession();
     assert.equal(afterC.finished, false, 'Expected session to continue with promoted ready card A');
     assert.equal(afterC.waitingStepsCount, 2, 'B and C remain waiting for their 10m steps');
+});
+
+test('active session records initial and confirmation review-event context', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox, setNow } = createFlashcardVm(baseNow);
+    const studyApi = sandbox.SmartReaderStudy;
+    const recorded = [];
+    sandbox.SmartReaderReviewEvents = {
+        recordEvent: event => { recorded.push(event); return Promise.resolve(event); },
+        markUndone: () => Promise.resolve(true),
+        flush: () => Promise.resolve()
+    };
+
+    const article = { id: 11, type: 'article', name: 'Log Context Article', words: [] };
+    const words = [
+        { id: 'a', word: 'alpha', meaning: 'A', status: 'saved' },
+        { id: 'b', word: 'beta', meaning: 'B', status: 'saved' },
+        { id: 'c', word: 'gamma', meaning: 'C', status: 'saved' }
+    ];
+    article.words = words;
+    const pool = words.map((word, idx) => ({
+        key: `11::id::${word.id}`,
+        article,
+        articleId: 11,
+        articleTitle: article.name,
+        word,
+        sourceIndex: idx,
+        _selectionReason: 'due'
+    }));
+
+    studyApi.startEntries(pool, 'Log Context Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    setNow(baseNow + 10000);
+    studyApi._debugAnswerCurrent('known');
+    setNow(baseNow + 65000);
+    studyApi._debugAnswerCurrent('known');
+    setNow(baseNow + 70000);
+    studyApi._debugAnswerCurrent('known');
+
+    assert.equal(recorded.length, 4);
+    assert.ok(recorded.every(event => event.sessionId && event.sessionId === recorded[0].sessionId));
+    assert.deepEqual(
+        recorded.map(event => [event.wordKey, event.attemptIndex, event.phase, event.isCanonical, event.selectionReason]),
+        [
+            ['11::id::a', 1, 'initial', true, 'due'],
+            ['11::id::b', 1, 'initial', true, 'due'],
+            ['11::id::c', 1, 'initial', true, 'due'],
+            ['11::id::a', 2, 'confirmation', true, 'retry']
+        ]
+    );
+});
+
+function makeOverdueReviewEntry(id, baseNow, articleId = 20) {
+    const DAY = 86400000;
+    const word = {
+        id,
+        word: `word-${id}`,
+        meaning: `meaning-${id}`,
+        status: 'saved',
+        study: {
+            seenCount: 4, knownCount: 2, wrongCount: 2, sessionCount: 4, firstKnownCount: 2,
+            level: 2, difficultyScore: 70, intervalDays: 1,
+            lastReviewAt: baseNow - 31 * DAY, lastStudiedAt: baseNow - 31 * DAY,
+            nextReviewAt: baseNow - 30 * DAY,
+            fsrs: {
+                state: 2, stability: 1, difficulty: 8.8, elapsedDays: 31, scheduledDays: 1,
+                reps: 4, lapses: 1, learningSteps: 0,
+                lastReviewAt: baseNow - 31 * DAY, dueAt: baseNow - 30 * DAY
+            }
+        }
+    };
+    return {
+        key: `${articleId}::id::${id}`,
+        article: { id: articleId, type: 'article', name: 'Reentry Article', words: [word] },
+        articleId,
+        articleTitle: 'Reentry Article',
+        word,
+        sourceIndex: 0,
+        _selectionReason: 'due'
+    };
+}
+
+test('daily queue caps overdue reentry intake at the configured daily limit', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox } = createFlashcardVm(baseNow);
+    const core = sandbox.SmartReaderStudyCore;
+    const entries = Array.from({ length: 25 }, (_, i) => makeOverdueReviewEntry(`r${i}`, baseNow));
+
+    const built = core.buildDailyQueue(entries, {
+        now: baseNow,
+        reentryMode: true,
+        reentryDailyLimit: 20,
+        reentryIntakeKeys: [],
+        newLimit: 0
+    });
+    assert.equal(built.reentryCount, 20);
+    assert.equal(built.reentryDeferredCount, 5);
+    assert.equal(built.due.length, 20);
+    assert.ok(built.due.every(entry => entry._reentryCandidate));
+
+    const exhausted = core.buildDailyQueue(entries, {
+        now: baseNow,
+        reentryMode: true,
+        reentryDailyLimit: 20,
+        reentryIntakeKeys: Array.from({ length: 20 }, (_, i) => `done-${i}`),
+        newLimit: 0
+    });
+    assert.equal(exhausted.reentryCount, 0);
+    assert.equal(exhausted.reentryDeferredCount, 25);
+    assert.equal(exhausted.due.length, 0);
+});
+
+test('reentry practice is two-choice, capped at two attempts, and does not update FSRS', () => {
+    const DAY = 86400000;
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox, setNow } = createFlashcardVm(baseNow);
+    const studyApi = sandbox.SmartReaderStudy;
+    const recorded = [];
+    sandbox.SmartReaderReviewEvents = {
+        recordEvent: event => { recorded.push(event); return Promise.resolve(event); },
+        markUndone: () => Promise.resolve(true),
+        flush: () => Promise.resolve()
+    };
+    studyApi.updateSettings({ reentryMode: true, reentryDailyLimit: 20 });
+
+    const target = { ...makeOverdueReviewEntry('target', baseNow, 21), _reentryCandidate: true };
+    const fillers = ['b', 'c', 'd', 'e', 'f'].map((id, idx) => ({
+        key: `21::id::${id}`,
+        article: target.article,
+        articleId: 21,
+        articleTitle: 'Reentry Article',
+        word: { id, word: id, meaning: id.toUpperCase(), status: 'saved' },
+        sourceIndex: idx + 1,
+        _selectionReason: 'new'
+    }));
+
+    studyApi.startEntries([target, ...fillers], 'Reentry Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    assert.deepEqual(
+        Array.from(studyApi.getActiveSession().queueKeys),
+        ['21::id::b', '21::id::c', '21::id::d', '21::id::e', '21::id::target', '21::id::f']
+    );
+
+    for (let i = 0; i < 4; i += 1) studyApi._debugAnswerCurrent('known');
+    assert.equal(studyApi.getActiveSession().currentKey, '21::id::target');
+    const fsrsBeforePractice = { ...target.word.study.fsrs };
+    const seenBeforePractice = target.word.study.seenCount;
+
+    studyApi._debugAnswerCurrent('unsure');
+    assert.equal(studyApi.getActiveSession().currentKey, '21::id::target', 'practice ignores unsure');
+    studyApi._debugAnswerCurrent('wrong');
+    assert.deepEqual(Array.from(studyApi.getActiveSession().queueKeys), ['21::id::f', '21::id::target']);
+    assert.deepEqual(target.word.study.fsrs, fsrsBeforePractice);
+    assert.equal(target.word.study.seenCount, seenBeforePractice);
+
+    studyApi._debugAnswerCurrent('known');
+    setNow(baseNow + 60000);
+    studyApi._debugAnswerCurrent('wrong');
+
+    const active = studyApi.getActiveSession();
+    assert.deepEqual(Array.from(active.careCandidateKeys), ['21::id::target']);
+    assert.equal(target.word.study.nextReviewAt, new Date(2026, 11, 24).getTime());
+    assert.ok(target.word.study.nextReviewAt > baseNow + DAY - 12 * 3600000);
+    assert.deepEqual(
+        recorded.filter(event => event.wordKey === '21::id::target')
+            .map(event => [event.attemptIndex, event.phase, event.isCanonical, event.selectionReason]),
+        [
+            [1, 'initial', true, 'due'],
+            [2, 'practice', false, 'retry'],
+            [3, 'practice', false, 'retry']
+        ]
+    );
+});
+
+test('reentry practice success schedules confirmation ten minutes later and confirmation miss defers to tomorrow', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox, setNow } = createFlashcardVm(baseNow);
+    const studyApi = sandbox.SmartReaderStudy;
+    studyApi.updateSettings({ reentryMode: true, reentryDailyLimit: 20 });
+
+    const target = { ...makeOverdueReviewEntry('confirm', baseNow, 22), _reentryCandidate: true };
+    const fillers = ['b', 'c', 'd', 'e'].map((id, idx) => ({
+        key: `22::id::${id}`,
+        article: target.article,
+        articleId: 22,
+        articleTitle: 'Reentry Article',
+        word: { id, word: id, meaning: id.toUpperCase(), status: 'saved' },
+        sourceIndex: idx + 1,
+        _selectionReason: 'new'
+    }));
+
+    studyApi.startEntries([target, ...fillers], 'Reentry Confirmation Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    for (let i = 0; i < 4; i += 1) studyApi._debugAnswerCurrent('known');
+    assert.equal(studyApi.getActiveSession().currentKey, '22::id::confirm');
+
+    setNow(baseNow + 5 * 60000);
+    studyApi._debugAnswerCurrent('known');
+    assert.equal(target.word.study.nextReviewAt, baseNow + 15 * 60000);
+    assert.equal(target.word.study.fsrs.dueAt, baseNow + 15 * 60000);
+
+    assert.equal(studyApi.resumeWaitingSteps(true), true);
+    // Fillers were inserted first; answer through them until confirmation is current.
+    for (let i = 0; i < 4; i += 1) studyApi._debugAnswerCurrent('known');
+    assert.equal(studyApi.getActiveSession().currentKey, '22::id::confirm');
+    studyApi._debugAnswerCurrent('wrong');
+    assert.deepEqual(Array.from(studyApi.getActiveSession().careCandidateKeys), ['22::id::confirm']);
+    assert.equal(target.word.study.nextReviewAt, new Date(2026, 11, 24).getTime());
 });
