@@ -1651,15 +1651,22 @@
         overlay?.classList?.toggle('study-summary-mode', isSummary);
     }
 
-    const summaryTableState = { hideWord: false, hideMeaning: false, revealed: new Set() };
+    const summaryTableState = { hideWord: false, hideMeaning: false, sortWrongFirst: true, revealed: new Set() };
 
     function summaryWordEntries() {
         const seen = new Set();
-        return (session?.initialEntries || []).filter(entry => {
+        const entries = (session?.initialEntries || []).filter(entry => {
             if (!entry || seen.has(entry.key)) return false;
             seen.add(entry.key);
             return true;
         });
+        if (!summaryTableState.sortWrongFirst) return entries;
+        const attempts = session?.attempts instanceof Map ? session.attempts : new Map();
+        const rank = entry => ({ wrong: 0, unsure: 1, known: 3 }[attempts.get(entry.key)?.firstResult] ?? 2);
+        return entries
+            .map((entry, index) => ({ entry, index }))
+            .sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index)
+            .map(item => item.entry);
     }
 
     function renderSummaryWordTable() {
@@ -1674,11 +1681,12 @@
             return '<span class="study-summary-mark-none" aria-label="未回答">−</span>';
         };
         const cell = (entry, kind, text) => {
-            const hidden = (kind === 'word' ? summaryTableState.hideWord : summaryTableState.hideMeaning)
-                && !summaryTableState.revealed.has(`${entry.key}:${kind}`);
+            const hideMode = kind === 'word' ? summaryTableState.hideWord : summaryTableState.hideMeaning;
+            if (!hideMode) return `<span class="study-summary-cell">${escapeHtml(text || '')}</span>`;
+            const hidden = !summaryTableState.revealed.has(`${entry.key}:${kind}`);
             return hidden
                 ? `<button type="button" class="study-summary-cell is-hidden" data-summary-reveal="${escapeHtml(entry.key)}:${kind}" aria-label="タップで表示">・・・</button>`
-                : `<span class="study-summary-cell">${escapeHtml(text || '')}</span>`;
+                : `<button type="button" class="study-summary-cell" data-summary-reveal="${escapeHtml(entry.key)}:${kind}" aria-label="タップで隠す">${escapeHtml(text || '')}</button>`;
         };
         const rows = entries.map((entry, index) => `
             <tr>
@@ -1697,6 +1705,7 @@
                     <div class="study-summary-hide-chips">
                         <button type="button" data-summary-hide="word" class="${summaryTableState.hideWord ? 'active' : ''}" aria-pressed="${summaryTableState.hideWord}">英単語を隠す</button>
                         <button type="button" data-summary-hide="meaning" class="${summaryTableState.hideMeaning ? 'active' : ''}" aria-pressed="${summaryTableState.hideMeaning}">意味を隠す</button>
+                        <button type="button" data-summary-sort class="${summaryTableState.sortWrongFirst ? 'active' : ''}" aria-pressed="${summaryTableState.sortWrongFirst}">間違いを上に</button>
                     </div>
                 </div>
                 <table class="study-summary-table">
@@ -1739,9 +1748,15 @@
         });
         stage.querySelectorAll('[data-summary-reveal]').forEach(btn => {
             btn.addEventListener('click', () => {
-                summaryTableState.revealed.add(btn.dataset.summaryReveal);
+                const key = btn.dataset.summaryReveal;
+                if (summaryTableState.revealed.has(key)) summaryTableState.revealed.delete(key);
+                else summaryTableState.revealed.add(key);
                 rerenderSummaryPreservingScroll();
             });
+        });
+        stage.querySelector('[data-summary-sort]')?.addEventListener('click', () => {
+            summaryTableState.sortWrongFirst = !summaryTableState.sortWrongFirst;
+            rerenderSummaryPreservingScroll();
         });
         stage.querySelectorAll('[data-summary-edit]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2433,6 +2448,7 @@
         };
         summaryTableState.hideWord = false;
         summaryTableState.hideMeaning = false;
+        summaryTableState.sortWrongFirst = true;
         summaryTableState.revealed.clear();
         closeStudyHub();
         renderSession();
@@ -3208,7 +3224,7 @@
             .study-summary-words{margin-top:18px;text-align:left}
             .study-summary-words-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
             .study-summary-words-head strong{font-size:.9rem;color:#3f352d}
-            .study-summary-hide-chips{display:flex;gap:6px}
+            .study-summary-hide-chips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
             .study-summary-hide-chips button{min-height:30px;padding:4px 11px;border:1px solid #e2d7cc;border-radius:999px;background:#fff;color:#77695c;font-size:.76rem;font-weight:700;cursor:pointer}
             .study-summary-hide-chips button.active{border-color:var(--sr-primary,#7a5534);color:var(--sr-primary,#7a5534);background:#f5eee6}
             .study-summary-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.86rem}
