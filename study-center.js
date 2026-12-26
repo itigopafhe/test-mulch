@@ -1026,6 +1026,15 @@
                 window.SmartReaderStudy?.updateSettings?.({ autoRequeueWrong: !!event.target.checked });
             } else if (event.target?.id === 'study-setting-record-events') {
                 window.SmartReaderStudy?.updateSettings?.({ recordReviewEvents: !!event.target.checked });
+            } else if (event.target?.id === 'study-setting-adaptive-experiment') {
+                const enable = !!event.target.checked;
+                if (enable && !window.confirm('適応練習A/B実験をONにします。学習データの書き出し（バックアップ）は済んでいますか？\n\n期限が来た復習単語を単語ごとに半々へ分け、片方は現行方式、もう片方は苦手度で練習距離を変える方式にします。再入門の1日上限と分析ログもONになります。')) {
+                    event.target.checked = false;
+                    return;
+                }
+                window.SmartReaderStudy?.updateSettings?.({ adaptivePracticeExperiment: enable });
+                renderSettingsSheetBody();
+                render();
             } else if (event.target?.id === 'study-setting-reentry') {
                 const enable = !!event.target.checked;
                 if (enable && !window.confirm('再入門モードをONにします。学習データの書き出し（バックアップ）は済んでいますか？\n\n滞留単語を1日上限まで取り込み、×の語はセッション内で練習してから10分後確認へ回します。')) {
@@ -1066,6 +1075,13 @@
                     <span>×の語をセッション内で練習し、覚えたら10分後確認へ回します</span>
                 </div>
                 <input type="checkbox" id="study-setting-reentry" ${s.reentryMode ? 'checked' : ''}>
+            </label>
+            <label class="study-setting-toggle-row">
+                <div>
+                    <strong>適応練習A/B実験</strong>
+                    <span>単語ごとに現行方式と、苦手度で距離を変える練習へ半々で分けます</span>
+                </div>
+                <input type="checkbox" id="study-setting-adaptive-experiment" ${s.adaptivePracticeExperiment ? 'checked' : ''}>
             </label>
             <div class="study-setting-group">
                 <span class="study-setting-group-label">再入門の1日上限</span>

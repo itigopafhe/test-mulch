@@ -698,7 +698,7 @@ test('audit fixes: mobile autoplay hides touch actions, reward UI is integrated 
   assert.doesNotMatch(studySrc, /data-reward-enhanced/);
 
   // 5, 6, 7. flashcard-study preserves direction on retry, passes mode to studyView in commitResult & snapshot, and guards autoplay
-  assert.match(studySrc, /const direction = session\.direction \|\| uiState\.cardFront \|\| 'term';[\s\S]*?startSession\(selected, label, \{ preserveOrder: true, direction \}\)/);
+  assert.match(studySrc, /const direction = session\.direction \|\| uiState\.cardFront \|\| 'term';[\s\S]*?startSession\(selected, label, \{ preserveOrder: true, direction, selectionReason: 'custom' \}\)/);
   assert.match(studySrc, /const rewardStudyMode = session\.direction === 'meaning' \? 'meaning' : 'term';[\s\S]*?studyView\(rewardEntry\.word, rewardStudyMode\)/);
   assert.match(studySrc, /const snapStudyMode = session\.direction === 'meaning' \? 'meaning' : 'term';[\s\S]*?studyView\(entry\.word, snapStudyMode\)/);
   assert.match(studySrc, /if \(autoplayState\.active\) stopAutoplay\(\);/);

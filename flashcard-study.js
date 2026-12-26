@@ -9,6 +9,9 @@
     const DEFAULT_CUSTOM_LAUNCH_LIMIT = 30;
     const DEFAULT_DIFFICULTY = 45;
     const DEFAULT_REENTRY_DAILY_LIMIT = 20;
+    const ADAPTIVE_PRACTICE_EXPERIMENT_ID = 'adaptive-practice-v1';
+    const ADAPTIVE_PRACTICE_MAX_ATTEMPTS = 4;
+    const ADAPTIVE_PRACTICE_TARGET_GAP = 7;
     const REENTRY_INTAKE_KEY = 'smart-reader-reentry-intake-v1';
     const EXAMPLE_MODE_KEY = 'smart-reader-study-example-mode';
     const STUDY_SETTINGS_KEY = 'smart-reader-study-settings-v1';
@@ -78,7 +81,8 @@
             autoplayDelaySec,
             recordReviewEvents: typeof saved.recordReviewEvents === 'boolean' ? saved.recordReviewEvents : true,
             reentryMode: typeof saved.reentryMode === 'boolean' ? saved.reentryMode : false,
-            reentryDailyLimit: clampInteger(saved.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT)
+            reentryDailyLimit: clampInteger(saved.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT),
+            adaptivePracticeExperiment: typeof saved.adaptivePracticeExperiment === 'boolean' ? saved.adaptivePracticeExperiment : false
         };
     }
 
@@ -104,6 +108,7 @@
         recordReviewEvents: savedStudySettings.recordReviewEvents,
         reentryMode: savedStudySettings.reentryMode,
         reentryDailyLimit: savedStudySettings.reentryDailyLimit,
+        adaptivePracticeExperiment: savedStudySettings.adaptivePracticeExperiment,
         contextEntries: null,
         contextLabel: '',
         launchSort: 'weak',
@@ -784,6 +789,57 @@
         return state === 2 || (state === undefined && Number(view.study.seenCount) > 0);
     }
 
+    function adaptivePracticeExperimentArm(wordKey, direction = 'term') {
+        const text = `${ADAPTIVE_PRACTICE_EXPERIMENT_ID}:${direction === 'meaning' ? 'meaning' : 'term'}:${String(wordKey || '')}`;
+        let hash = 0x811c9dc5;
+        for (let i = 0; i < text.length; i += 1) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
+        }
+        return (hash >>> 0) % 2 === 0 ? 'control' : 'adaptive';
+    }
+
+    function adaptivePracticeInitialGap(weakness) {
+        const score = clampInteger(weakness, 0, 100, DEFAULT_DIFFICULTY);
+        if (score >= 85) return 1;
+        if (score >= 70) return 2;
+        if (score >= 50) return 3;
+        return 5;
+    }
+
+    function adaptivePracticeNextGap(currentGap, result) {
+        const gap = clampInteger(currentGap, 1, ADAPTIVE_PRACTICE_TARGET_GAP, 1);
+        if (result === 'known') {
+            if (gap >= ADAPTIVE_PRACTICE_TARGET_GAP) return null;
+            return Math.min(ADAPTIVE_PRACTICE_TARGET_GAP, gap * 2 + 1);
+        }
+        return Math.max(1, Math.floor(gap / 2));
+    }
+
+    function experimentContext(entry, preStudy, now, extra = {}) {
+        if (!uiState.adaptivePracticeExperiment) return null;
+        const direction = session?.direction === 'meaning' ? 'meaning' : 'term';
+        const nextReviewAt = Number(preStudy?.nextReviewAt);
+        const overdueDays = Number.isFinite(nextReviewAt)
+            ? Math.max(0, Math.round((startOfLocalDay(now) - startOfLocalDay(nextReviewAt)) / 86400000))
+            : null;
+        return {
+            id: ADAPTIVE_PRACTICE_EXPERIMENT_ID,
+            arm: entry?._experimentArm || adaptivePracticeExperimentArm(entry?.key, direction),
+            eligible: extra.eligible === true,
+            weaknessScore: extra.weaknessScore !== undefined ? extra.weaknessScore : weaknessScore(preStudy),
+            overdueDays: extra.overdueDays !== undefined ? extra.overdueDays : overdueDays,
+            wrongCount: Math.max(0, Number(preStudy?.wrongCount) || 0),
+            sessionInitialCount: Number(session?.initialCount) || null,
+            responseIndex: Number(session?.stats?.responses || 0) + 1,
+            plannedGapCards: extra.plannedGapCards ?? null,
+            actualGapCards: extra.actualGapCards ?? null,
+            actualGapSec: extra.actualGapSec ?? null,
+            practiceAttempt: extra.practiceAttempt ?? null,
+            practiceSuccessStreak: extra.practiceSuccessStreak ?? null
+        };
+    }
+
     function buildDailyQueue(entries = getAllStudyEntries(), options = {}) {
         const srsOrder = options.srsOrder || uiState.srsOrder;
         const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
@@ -1151,15 +1207,39 @@
         return dueAt;
     }
 
-    function insertReentryPractice(entry, practiceAttempt) {
+    function scheduleReentryConfirmation(entry, answerNow, result) {
+        const dueAt = answerNow + 10 * 60000;
+        const study = ensureStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+        study.nextReviewAt = dueAt;
+        if (study.fsrs) study.fsrs = { ...study.fsrs, dueAt, scheduledDays: 0 };
+        if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
+        session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
+        session.waitingSteps.push({
+            entry: { ...entry, _requeued: true, _reentryPractice: false, _reentryConfirmation: true, _stepDueAt: dueAt },
+            dueAt,
+            result
+        });
+        session.waitingSteps.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
+        return dueAt;
+    }
+
+    function insertReentryPractice(entry, practiceAttempt, options = {}) {
         const upcoming = session.queue.slice(session.index + 1).filter(item => item.key !== entry.key);
         if (!upcoming.length) return false;
-        const insertAt = session.index + 1 + Math.min(4, upcoming.length);
+        const plannedGapCards = clampInteger(options.plannedGapCards, 1, 50, 4);
+        const insertAt = session.index + 1 + Math.min(plannedGapCards, upcoming.length);
         session.queue.splice(insertAt, 0, {
             ...entry,
             _requeued: true,
             _reentryPractice: true,
             _practiceAttempt: practiceAttempt,
+            _practiceGapCards: plannedGapCards,
+            _practiceSuccessStreak: clampInteger(options.successStreak, 0, 20, 0),
+            _practiceScheduledAfterResponses: Number(session.stats?.responses) || 0,
+            _practicePreviousAnswerAt: Number(options.previousAnswerAt) || Date.now(),
+            _experimentArm: options.experimentArm || entry._experimentArm || null,
+            _experimentWeaknessScore: options.weaknessScore ?? entry._experimentWeaknessScore ?? null,
+            _experimentOverdueDays: options.overdueDays ?? entry._experimentOverdueDays ?? null,
             _selectionReason: 'retry'
         });
         return true;
@@ -1172,6 +1252,20 @@
         attempt.responses += 1;
         attempt[result] += 1;
         if (!attempt.firstResult) attempt.firstResult = result;
+        const actualGapCards = Math.max(0, (Number(session.stats?.responses) || 0) - (Number(entry._practiceScheduledAfterResponses) || 0));
+        const actualGapSec = entry._practicePreviousAnswerAt
+            ? Math.max(0, Math.round((answerNow - Number(entry._practicePreviousAnswerAt)) / 1000))
+            : null;
+        const experiment = experimentContext(entry, preStudy, answerNow, {
+            eligible: true,
+            weaknessScore: entry._experimentWeaknessScore ?? undefined,
+            overdueDays: entry._experimentOverdueDays ?? undefined,
+            plannedGapCards: entry._practiceGapCards ?? null,
+            actualGapCards,
+            actualGapSec,
+            practiceAttempt: Number(entry._practiceAttempt) || null,
+            practiceSuccessStreak: Number(entry._practiceSuccessStreak) || 0
+        });
 
         if (uiState.recordReviewEvents !== false && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.recordEvent) {
             const eventId = `${answerNow}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1189,6 +1283,7 @@
                 attemptIndex: attempt.responses,
                 phase: 'practice',
                 isCanonical: false,
+                experiment,
                 preState: {
                     state: preStudy.fsrs?.state ?? 3,
                     stability: preStudy.fsrs?.stability ?? (Number(preStudy.intervalDays) || 0),
@@ -1211,19 +1306,27 @@
         if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
         session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
 
-        if (result === 'known') {
-            const dueAt = answerNow + 10 * 60000;
-            const study = ensureStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
-            study.nextReviewAt = dueAt;
-            if (study.fsrs) study.fsrs = { ...study.fsrs, dueAt, scheduledDays: 0 };
-            session.waitingSteps.push({
-                entry: { ...entry, _requeued: true, _reentryPractice: false, _reentryConfirmation: true, _stepDueAt: dueAt },
-                dueAt,
-                result
-            });
-            session.waitingSteps.sort((a, b) => (Number(a.dueAt) || 0) - (Number(b.dueAt) || 0));
-        } else if (Number(entry._practiceAttempt) < 2 && insertReentryPractice(entry, Number(entry._practiceAttempt) + 1)) {
-            // Second and final practice attempt is queued a few cards later.
+        const isAdaptiveExperiment = uiState.adaptivePracticeExperiment && entry._experimentArm === 'adaptive';
+        const nextGap = isAdaptiveExperiment
+            ? adaptivePracticeNextGap(entry._practiceGapCards, result)
+            : (result === 'known' ? null : 4);
+        const maxPracticeAttempts = isAdaptiveExperiment ? ADAPTIVE_PRACTICE_MAX_ATTEMPTS : 2;
+        if (result === 'known' && (nextGap === null || Number(entry._practiceAttempt) >= maxPracticeAttempts)) {
+            scheduleReentryConfirmation(entry, answerNow, result);
+        } else if (Number(entry._practiceAttempt) < maxPracticeAttempts && insertReentryPractice(entry, Number(entry._practiceAttempt) + 1, {
+            plannedGapCards: nextGap,
+            successStreak: result === 'known' ? (Number(entry._practiceSuccessStreak) || 0) + 1 : 0,
+            previousAnswerAt: answerNow,
+            experimentArm: entry._experimentArm,
+            weaknessScore: entry._experimentWeaknessScore,
+            overdueDays: entry._experimentOverdueDays
+        })) {
+            // Adaptive practice expands after success and contracts after failure.
+        } else if (isAdaptiveExperiment && Number(entry._practiceAttempt) < maxPracticeAttempts) {
+            // No cards remain to create the planned gap. Use the same
+            // 10-minute confirmation as the control arm instead of
+            // deferring only adaptive words to tomorrow.
+            scheduleReentryConfirmation(entry, answerNow, result);
         } else {
             deferReentryToTomorrow(entry, answerNow);
         }
@@ -1252,6 +1355,27 @@
             return answerReentryPractice(entry, result, snapshot, answerNow, answerTimeMs, deferRender);
         }
         const preStudy = readStudy(entry.word, session.direction === 'meaning' ? 'meaning' : 'term');
+        const experimentDirection = session.direction === 'meaning' ? 'meaning' : 'term';
+        const experimentArm = uiState.adaptivePracticeExperiment
+            ? (entry._experimentArm || adaptivePracticeExperimentArm(entry.key, experimentDirection))
+            : null;
+        const experimentWeaknessScore = entry._experimentWeaknessScore ?? weaknessScore(preStudy);
+        const experimentOverdueDays = entry._experimentOverdueDays ?? (preStudy.nextReviewAt !== null
+            ? Math.max(0, Math.round((startOfLocalDay(answerNow) - startOfLocalDay(preStudy.nextReviewAt)) / 86400000))
+            : null);
+        const experimentEligible = !!uiState.adaptivePracticeExperiment
+            && !entry._requeued
+            && Number(preStudy.fsrs?.state ?? (preStudy.seenCount > 0 ? 2 : 0)) === 2
+            && preStudy.nextReviewAt !== null
+            && preStudy.nextReviewAt < startOfNextLocalDay(answerNow);
+        const experiment = experimentContext({ ...entry, _experimentArm: experimentArm }, preStudy, answerNow, {
+            eligible: experimentEligible,
+            weaknessScore: experimentWeaknessScore,
+            overdueDays: experimentOverdueDays,
+            plannedGapCards: experimentEligible && experimentArm === 'adaptive' && result === 'wrong'
+                ? adaptivePracticeInitialGap(experimentWeaknessScore)
+                : null
+        });
         const effect = applyStudyResult(entry, result);
         if (uiState.recordReviewEvents !== false && typeof window !== 'undefined' && window.SmartReaderReviewEvents?.recordEvent) {
             const eventId = `${answerNow}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1289,6 +1413,7 @@
                 attemptIndex,
                 phase,
                 isCanonical: phase !== 'practice',
+                experiment,
                 fsrsVersion: fsrsInfo?.fsrsVersion || 'FSRS-6.0',
                 fsrsParamsId: fsrsInfo?.fsrsParamsId || 'fsrs-6-default-r90',
                 preState: { ...preFsrs, nextReviewAt: preStudy.nextReviewAt },
@@ -1307,9 +1432,29 @@
 
         if (!Array.isArray(session.waitingSteps)) session.waitingSteps = [];
         session.waitingSteps = session.waitingSteps.filter(item => item?.entry?.key !== entry.key);
-        if (uiState.reentryMode && entry._reentryCandidate && result === 'wrong' && !entry._requeued) {
+        if (experimentEligible && experimentArm === 'adaptive' && result === 'wrong') {
+            if (!insertReentryPractice(entry, 1, {
+                plannedGapCards: adaptivePracticeInitialGap(experimentWeaknessScore),
+                successStreak: 0,
+                previousAnswerAt: answerNow,
+                experimentArm,
+                weaknessScore: experimentWeaknessScore,
+                overdueDays: experimentOverdueDays
+            })) {
+                // Session-end words cannot get a card gap; keep them on the
+                // control arm's 10-minute confirmation rather than tomorrow.
+                scheduleReentryConfirmation({
+                    ...entry,
+                    _experimentArm: experimentArm,
+                    _experimentWeaknessScore: experimentWeaknessScore,
+                    _experimentOverdueDays: experimentOverdueDays
+                }, answerNow, result);
+            }
+        } else if (uiState.adaptivePracticeExperiment && entry._reentryConfirmation && entry._experimentArm === 'adaptive' && result === 'wrong') {
+            deferReentryToTomorrow(entry, answerNow);
+        } else if (!uiState.adaptivePracticeExperiment && uiState.reentryMode && entry._reentryCandidate && result === 'wrong' && !entry._requeued) {
             if (!insertReentryPractice(entry, 1)) deferReentryToTomorrow(entry, answerNow);
-        } else if (uiState.reentryMode && entry._reentryConfirmation && result === 'wrong') {
+        } else if (!uiState.adaptivePracticeExperiment && uiState.reentryMode && entry._reentryConfirmation && result === 'wrong') {
             deferReentryToTomorrow(entry, answerNow);
         } else if (effect.fsrsSchedule?.isIntraDayStep) {
             if (result !== 'wrong' || uiState.autoRequeueWrong) {
@@ -2763,7 +2908,8 @@
                 autoplayDelaySec: uiState.autoplayDelaySec,
                 recordReviewEvents: uiState.recordReviewEvents !== false,
                 reentryMode: uiState.reentryMode === true,
-                reentryDailyLimit: uiState.reentryDailyLimit
+                reentryDailyLimit: uiState.reentryDailyLimit,
+                adaptivePracticeExperiment: uiState.adaptivePracticeExperiment === true
             }));
             localStorage.setItem(EXAMPLE_MODE_KEY, uiState.exampleMode);
         } catch (_) {}
@@ -2785,7 +2931,8 @@
             autoplayDelaySec: uiState.autoplayDelaySec,
             recordReviewEvents: uiState.recordReviewEvents !== false,
             reentryMode: uiState.reentryMode === true,
-            reentryDailyLimit: uiState.reentryDailyLimit
+            reentryDailyLimit: uiState.reentryDailyLimit,
+            adaptivePracticeExperiment: uiState.adaptivePracticeExperiment === true
         };
     }
 
@@ -2805,6 +2952,13 @@
         if (typeof patch.recordReviewEvents === 'boolean') uiState.recordReviewEvents = patch.recordReviewEvents;
         if (typeof patch.reentryMode === 'boolean') uiState.reentryMode = patch.reentryMode;
         if (patch.reentryDailyLimit !== undefined) uiState.reentryDailyLimit = clampInteger(patch.reentryDailyLimit, 1, 200, DEFAULT_REENTRY_DAILY_LIMIT);
+        if (typeof patch.adaptivePracticeExperiment === 'boolean') {
+            uiState.adaptivePracticeExperiment = patch.adaptivePracticeExperiment;
+            if (patch.adaptivePracticeExperiment) {
+                uiState.reentryMode = true;
+                uiState.recordReviewEvents = true;
+            }
+        }
         if ([2, 3, 5].includes(Number(patch.autoplayDelaySec))) uiState.autoplayDelaySec = Number(patch.autoplayDelaySec);
         persistStudySettings();
         window.dispatchEvent(new CustomEvent('smartreader:study-settings-updated', { detail: getSettings() }));
@@ -3562,7 +3716,7 @@
             : (mode === 'unsure' ? `△をもう一度 · ${selected.length}語` : `△・×を再挑戦 · ${selected.length}語`);
         const direction = session.direction || uiState.cardFront || 'term';
         closeSession(true);
-        window.setTimeout(() => startSession(selected, label, { preserveOrder: true, direction }), 0);
+        window.setTimeout(() => startSession(selected, label, { preserveOrder: true, direction, selectionReason: 'custom' }), 0);
         return true;
     }
 
@@ -3589,6 +3743,9 @@
             getSettings,
             updateSettings,
             buildDailyQueue,
+            adaptivePracticeExperimentArm,
+            adaptivePracticeInitialGap,
+            adaptivePracticeNextGap,
             sortEntriesByMode,
             getTodayStudiedCount,
             handlesAutoAudio: true

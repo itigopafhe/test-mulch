@@ -5,7 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    const SCHEMA_VERSION = 2;
+    const SCHEMA_VERSION = 3;
     const PREFIX = 'review_events_v1';
     const ACTIVE_WORKSPACE_KEY = 'smart_reader_active_workspace_id';
     const DEFAULT_WORKSPACE_ID = 'workspace-main';
@@ -202,6 +202,26 @@
         const attemptIndex = attemptNum !== null && attemptNum >= 1 ? Math.trunc(attemptNum) : null;
         const phase = ['initial', 'practice', 'confirmation'].includes(input.phase) ? input.phase : 'initial';
         const isCanonical = typeof input.isCanonical === 'boolean' ? input.isCanonical : phase !== 'practice';
+        const rawExperiment = input.experiment && typeof input.experiment === 'object' ? input.experiment : null;
+        const experimentNumber = value => {
+            const n = finiteOrNull(value);
+            return n === null ? null : Math.round(n * 100) / 100;
+        };
+        const experiment = rawExperiment ? {
+            id: String(rawExperiment.id || '').slice(0, 64) || null,
+            arm: ['control', 'adaptive'].includes(rawExperiment.arm) ? rawExperiment.arm : null,
+            eligible: rawExperiment.eligible === true,
+            weaknessScore: experimentNumber(rawExperiment.weaknessScore),
+            overdueDays: experimentNumber(rawExperiment.overdueDays),
+            wrongCount: experimentNumber(rawExperiment.wrongCount),
+            sessionInitialCount: experimentNumber(rawExperiment.sessionInitialCount),
+            responseIndex: experimentNumber(rawExperiment.responseIndex),
+            plannedGapCards: experimentNumber(rawExperiment.plannedGapCards),
+            actualGapCards: experimentNumber(rawExperiment.actualGapCards),
+            actualGapSec: experimentNumber(rawExperiment.actualGapSec),
+            practiceAttempt: experimentNumber(rawExperiment.practiceAttempt),
+            practiceSuccessStreak: experimentNumber(rawExperiment.practiceSuccessStreak)
+        } : null;
 
         return {
             schemaVersion: SCHEMA_VERSION,
@@ -216,6 +236,7 @@
             attemptIndex,
             phase,
             isCanonical,
+            experiment,
             isEarlyReview,
             fsrsVersion: String(input.fsrsVersion || 'FSRS-6.0'),
             fsrsParamsId: String(input.fsrsParamsId || 'fsrs-6-default-r90'),
