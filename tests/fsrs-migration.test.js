@@ -118,6 +118,7 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
         attemptIndex: 1,
         phase: 'initial',
         isCanonical: true,
+        experiment: { id: 'adaptive-practice-v1', arm: 'adaptive', eligible: true, weaknessScore: 91, overdueDays: 30, wrongCount: 4, sessionInitialCount: 20, responseIndex: 1, plannedGapCards: 1 },
         fsrsVersion: 'FSRS-6.0',
         fsrsParamsId: 'fsrs-6-default-r90',
         preState: { state: 2, stability: 7, difficulty: 5.05, reps: 3, lapses: 0, lastReviewAt: tsDec - 7 * DAY, nextReviewAt: tsDec + 2 * DAY },
@@ -129,11 +130,13 @@ test('minimal review_events_v1 records monthly buckets, workspace isolation, und
     assert.equal(ev1.elapsedCalendarDays, 7);
     assert.equal(ev1.fsrsVersion, 'FSRS-6.0');
     assert.equal(ev1.fsrsParamsId, 'fsrs-6-default-r90');
-    assert.equal(ev1.schemaVersion, 2);
+    assert.equal(ev1.schemaVersion, 3);
     assert.equal(ev1.sessionId, 'session-1');
     assert.equal(ev1.attemptIndex, 1);
     assert.equal(ev1.phase, 'initial');
     assert.equal(ev1.isCanonical, true);
+    assert.equal(ev1.experiment.arm, 'adaptive');
+    assert.equal(ev1.experiment.plannedGapCards, 1);
 
     await reviewEvents.recordEvent({
         eventId: 'ev-2',
@@ -706,4 +709,111 @@ test('reentry practice success schedules confirmation ten minutes later and conf
     studyApi._debugAnswerCurrent('wrong');
     assert.deepEqual(Array.from(studyApi.getActiveSession().careCandidateKeys), ['22::id::confirm']);
     assert.equal(target.word.study.nextReviewAt, new Date(2026, 11, 24).getTime());
+});
+
+test('adaptive practice experiment assignment is stable and roughly half/half', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox } = createFlashcardVm(baseNow);
+    const core = sandbox.SmartReaderStudyCore;
+    assert.equal(core.adaptivePracticeExperimentArm('23::id::w0'), 'control');
+    assert.equal(core.adaptivePracticeExperimentArm('23::id::w1'), 'adaptive');
+    assert.equal(core.adaptivePracticeExperimentArm('23::id::w1'), core.adaptivePracticeExperimentArm('23::id::w1'));
+    const arms = Array.from({ length: 1000 }, (_, i) => core.adaptivePracticeExperimentArm(`article::id::word-${i}`));
+    const adaptiveCount = arms.filter(arm => arm === 'adaptive').length;
+    assert.ok(adaptiveCount > 450 && adaptiveCount < 550, `adaptiveCount=${adaptiveCount}`);
+    assert.equal(core.adaptivePracticeInitialGap(95), 1);
+    assert.equal(core.adaptivePracticeInitialGap(75), 2);
+    assert.equal(core.adaptivePracticeInitialGap(60), 3);
+    assert.equal(core.adaptivePracticeInitialGap(30), 5);
+    assert.equal(core.adaptivePracticeNextGap(1, 'known'), 3);
+    assert.equal(core.adaptivePracticeNextGap(3, 'known'), 7);
+    assert.equal(core.adaptivePracticeNextGap(7, 'known'), null);
+    assert.equal(core.adaptivePracticeNextGap(7, 'wrong'), 3);
+    assert.equal(core.adaptivePracticeNextGap(3, 'wrong'), 1);
+});
+
+test('adaptive practice experiment expands and contracts gaps while control keeps waiting step', () => {
+    const baseNow = new Date('2026-12-23T09:00:00+09:00').getTime();
+    const { sandbox, setNow } = createFlashcardVm(baseNow);
+    const studyApi = sandbox.SmartReaderStudy;
+    const recorded = [];
+    sandbox.SmartReaderReviewEvents = {
+        recordEvent: event => { recorded.push(event); return Promise.resolve(event); },
+        markUndone: () => Promise.resolve(true),
+        flush: () => Promise.resolve()
+    };
+    studyApi.updateSettings({ adaptivePracticeExperiment: true, reentryDailyLimit: 20 });
+    assert.equal(studyApi.getSettings().reentryMode, true);
+    assert.equal(studyApi.getSettings().recordReviewEvents, true);
+
+    const target = makeOverdueReviewEntry('w1', baseNow, 23);
+    target.word.study.fsrs.difficulty = 10;
+    target.word.study.fsrs.lapses = 8;
+    target.word.study.lapseCount = 8;
+    const fillers = Array.from({ length: 12 }, (_, idx) => {
+        const id = `f${idx + 1}`;
+        return {
+            key: `23::id::${id}`,
+            article: target.article,
+            articleId: 23,
+            articleTitle: 'Reentry Article',
+            word: { id, word: id, meaning: id.toUpperCase(), status: 'saved' },
+            sourceIndex: idx + 1,
+            _selectionReason: 'new'
+        };
+    });
+
+    studyApi.startEntries([target, ...fillers], 'Adaptive Experiment Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    assert.deepEqual(Array.from(studyApi.getActiveSession().queueKeys).slice(0, 3), ['23::id::f1', '23::id::w1', '23::id::f2']);
+
+    studyApi._debugAnswerCurrent('known'); // f1
+    setNow(baseNow + 30000);
+    studyApi._debugAnswerCurrent('known'); // practice at gap 1 -> next gap 3
+    assert.deepEqual(Array.from(studyApi.getActiveSession().queueKeys).slice(0, 5), ['23::id::f2', '23::id::f3', '23::id::f4', '23::id::w1', '23::id::f5']);
+    for (let i = 0; i < 3; i += 1) studyApi._debugAnswerCurrent('known');
+    studyApi._debugAnswerCurrent('wrong'); // practice at gap 3 -> contract to gap 1
+    assert.deepEqual(Array.from(studyApi.getActiveSession().queueKeys).slice(0, 3), ['23::id::f5', '23::id::w1', '23::id::f6']);
+    studyApi._debugAnswerCurrent('known'); // f5
+    setNow(baseNow + 90000);
+    studyApi._debugAnswerCurrent('known'); // third practice success -> gap 3
+    for (let i = 0; i < 3; i += 1) studyApi._debugAnswerCurrent('known');
+    setNow(baseNow + 120000);
+    studyApi._debugAnswerCurrent('known'); // fourth/final practice success -> confirmation
+    assert.equal(target.word.study.nextReviewAt, baseNow + 120000 + 10 * 60000);
+    assert.ok(studyApi.getActiveSession().waitingStepsCount >= 1);
+
+    const targetEvents = recorded.filter(event => event.wordKey === '23::id::w1');
+    assert.deepEqual(targetEvents.map(event => [event.phase, event.experiment.arm, event.experiment.plannedGapCards, event.experiment.actualGapCards]), [
+        ['initial', 'adaptive', 1, null],
+        ['practice', 'adaptive', 1, 1],
+        ['practice', 'adaptive', 3, 3],
+        ['practice', 'adaptive', 1, 1],
+        ['practice', 'adaptive', 3, 3]
+    ]);
+    assert.ok(targetEvents.every(event => event.experiment.id === 'adaptive-practice-v1'));
+    assert.ok(targetEvents.every(event => event.experiment.sessionInitialCount === 13));
+    assert.ok(targetEvents[0].experiment.weaknessScore >= 85);
+    assert.equal(targetEvents[0].experiment.overdueDays, 30);
+
+    const control = makeOverdueReviewEntry('w0', baseNow, 23);
+    studyApi.startEntries([control, ...fillers.slice(0, 3)], 'Adaptive Control Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 1);
+    assert.ok(!Array.from(studyApi.getActiveSession().queueKeys).includes('23::id::w0'));
+    const controlEvent = recorded.find(event => event.wordKey === '23::id::w0');
+    assert.equal(controlEvent.experiment.arm, 'control');
+    assert.equal(controlEvent.experiment.eligible, true);
+    assert.equal(controlEvent.experiment.plannedGapCards, null);
+
+    // An adaptive word answered wrong at the very end of a session has no
+    // cards left to create a gap. It must fall back to the same 10-minute
+    // confirmation as control, not be deferred to tomorrow as a care
+    // candidate, or session position alone would bias the experiment.
+    const tail = makeOverdueReviewEntry('w1', baseNow, 23);
+    studyApi.startEntries([tail], 'Adaptive Session-End Test', { preserveOrder: true });
+    studyApi._debugAnswerCurrent('wrong');
+    assert.equal(studyApi.getActiveSession().waitingStepsCount, 1);
+    assert.deepEqual(Array.from(studyApi.getActiveSession().careCandidateKeys), []);
+    assert.equal(tail.word.study.nextReviewAt, baseNow + 120000 + 10 * 60000);
 });
