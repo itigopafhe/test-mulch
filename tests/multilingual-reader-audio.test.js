@@ -133,6 +133,8 @@ test('all language Workspaces see audio toolbar, but pinyin toggle is Chinese-on
     assert.ok(js.includes('if (wrap) wrap.hidden = !hasReaderSpeech()'));
     assert.ok(js.includes('if (displayOptions) displayOptions.hidden = !isChinese(article)'));
     assert.ok(css.includes('.reader-display-options[hidden]'));
+    assert.match(html, /id="reader-mobile-more-menu"[\s\S]*class="reader-display-options[^>]*hidden[\s\S]*id="chinese-reader-pinyin-visible"/);
+    assert.doesNotMatch(html, /id="reader-audio-settings-popover"[\s\S]*id="chinese-reader-pinyin-visible"/);
     assert.ok(html.includes('id="reader-selection-play-btn"'));
     assert.ok(html.includes('id="chinese-speech-rate"'));
 });

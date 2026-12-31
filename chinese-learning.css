@@ -161,6 +161,7 @@ body.learning-ui:not(.reader-mode-active) #add-btn,
 body.learning-ui:not(.reader-mode-active) #fab-toggle,
 body.learning-ui:not(.reader-mode-active) #bulk-add-btn { display:none !important; }
 #chinese-reader-options[hidden],
+.reader-display-options[hidden],
 #chinese-reader-options .reader-display-options[hidden],
 .chinese-note-controls label[hidden] { display:none !important; }
 #text-display .reader-speech-segment.is-speaking { background:#fff0b8; border-radius:3px; }

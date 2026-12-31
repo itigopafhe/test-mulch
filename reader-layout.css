@@ -267,6 +267,33 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         color: var(--sr-text-muted, #7a6d60);
         letter-spacing: 0.02em;
     }
+    .reader-pinyin-more-section {
+        padding-top: 0;
+        gap: 4px;
+    }
+    .reader-pinyin-more-section[hidden] {
+        display: none !important;
+    }
+    .reader-pinyin-more-section .reader-more-divider {
+        margin: 2px 0 4px;
+    }
+    .reader-pinyin-toggle-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+        padding: 2px 2px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--sr-text, #2f2923);
+        cursor: pointer;
+    }
+    .reader-pinyin-toggle-row input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--sr-primary, #6f533c);
+    }
     .reader-highlight-mode-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));

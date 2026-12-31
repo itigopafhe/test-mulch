@@ -14,12 +14,12 @@
     <link rel="stylesheet" href="discover.css?v=2">
     <link rel="stylesheet" href="study-center.css?v=16">
     <link rel="stylesheet" href="workspace-ui.css?v=3">
-    <link rel="stylesheet" href="chinese-learning.css?v=10">
+    <link rel="stylesheet" href="chinese-learning.css?v=11">
     <link rel="stylesheet" href="reader-header.css?v=1">
     <link rel="stylesheet" href="learning-ui.css?v=10">
     <link rel="stylesheet" href="pdf-viewer.css?v=5">
     <link rel="stylesheet" href="bilingual-reader.css?v=2">
-    <link rel="stylesheet" href="reader-layout.css?v=15">
+    <link rel="stylesheet" href="reader-layout.css?v=16">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
 </head>
@@ -67,6 +67,10 @@
                                 <span class="reader-highlight-legend-item"><i class="reader-highlight-dot reader-highlight-dot--mid"></i>学習中</span>
                                 <span class="reader-highlight-legend-item"><i class="reader-highlight-dot reader-highlight-dot--high"></i>習得済</span>
                             </div>
+                        </div>
+                        <div class="reader-display-options reader-more-section reader-pinyin-more-section" onclick="event.stopPropagation()" hidden>
+                            <div class="reader-more-divider" role="separator"></div>
+                            <label class="reader-pinyin-toggle-row"><input id="chinese-reader-pinyin-visible" type="checkbox" checked onchange="setChinesePinyinVisibility(this.checked)"> <span>拼音を表示</span></label>
                         </div>
                     </div>
                 </div>
@@ -673,7 +677,6 @@
                                 <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                             </button>
                             <div id="reader-audio-settings-popover" class="reader-audio-settings-popover" role="dialog" aria-label="音声と表示の設定" hidden>
-                                <div class="reader-display-options"><label><input id="chinese-reader-pinyin-visible" type="checkbox" checked onchange="setChinesePinyinVisibility(this.checked)"> 拼音を表示</label></div>
                                 <label class="reader-sentence-audio-option" title="各文の再生ボタンを表示"><input id="reader-sentence-audio-visible" type="checkbox" onchange="setReaderSentenceAudioVisibility(this.checked)" aria-label="各文の再生ボタンを表示"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span>各文ボタンを表示</span></label>
                                 <p class="reader-audio-settings-hint">本文を選択して「連続」を押すと、選択位置から最後まで連続再生できます。</p>
                             </div>
@@ -1000,7 +1003,7 @@
     <script src="speech-language-core.js?v=1" id="smart-reader-speech-language-core-loader" data-smart-reader-loaded="true"></script>
     <script src="language-profile.js?v=1"></script>
     <script src="learning-targets.js?v=1"></script>
-    <script src="chinese-learning.js?v=9"></script>
+    <script src="chinese-learning.js?v=10"></script>
     <script src="reader-sentence-overlay.js?v=1"></script>
     <script src="workspace-samples.js?v=4"></script>
     <script src="sample-data-v2.js?v=3"></script>

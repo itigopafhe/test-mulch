@@ -581,7 +581,7 @@
         const select = document.getElementById('reader-article-language');
         if (select) select.value = isChinese(article) ? 'zh' : 'en';
         if (wrap) wrap.hidden = !hasReaderSpeech();
-        const displayOptions = wrap?.querySelector('.reader-display-options');
+        const displayOptions = document.querySelector('.reader-display-options') || wrap?.querySelector('.reader-display-options');
         if (displayOptions) displayOptions.hidden = !isChinese(article);
         if (toggle) toggle.checked = visible !== false;
         const selectionButton = document.getElementById('chinese-selection-audio');
