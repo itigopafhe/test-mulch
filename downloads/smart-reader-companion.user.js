@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smart Reader Companion
 // @namespace    https://itigopafhe.github.io/test-mulch/
-// @version      0.4.0
+// @version      0.4.1
 // @author       itigopafhe
 // @description  Webページ上で単語・ノート・仮マークの登録、一覧確認、ハイライト復元を行い、Smart Reader本体へ自動同期します
 // @icon         https://itigopafhe.github.io/test-mulch/apple-touch-icon.png
@@ -19,8 +19,8 @@
 (function () {
     'use strict';
 
-    const __SR_COMPANION_VERSION__ = "0.4.0";
-    const __SR_COMPANION_BUILD_TIME__ = "2027-01-01 19:44 JST";
+    const __SR_COMPANION_VERSION__ = "0.4.1";
+    const __SR_COMPANION_BUILD_TIME__ = "2027-01-02 02:34 JST";
 
     // --- companion/src/constants.js ---
     const STORAGE_KEY = 'smart_reader_userscript_pages_v1';
@@ -473,13 +473,13 @@
         .sr-list-fab {
             position: fixed;
             right: 14px;
-            top: 46%;
+            top: calc(46% + 56px);
             z-index: 2147483100;
             width: 44px;
             height: 44px;
             border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            background: rgba(24, 24, 27, 0.84);
+            border: 1px solid rgba(250, 247, 242, 0.28);
+            background: rgba(63, 47, 36, 0.9);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
             color: #f4f4f5;
