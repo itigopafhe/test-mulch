@@ -608,10 +608,10 @@
     const EXTENSION_GUIDE = {
         title: 'ブラウザ拡張機能の導入手順',
         blocks: [
-            ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録・ノート登録・仮マークができます。\n2. 登録した単語やノートは元の Web ページ上にハイライト表示され、画面右下の「一覧」ボタンから一覧確認・編集・削除・場所ジャンプができます。\n3. Smart Reader を開くだけで、保存した記事本文・URL・単語・ノートが本体へ自動同期されます。'],
-            ['iPhone / iPad Safari での導入手順（Userscript利用）', '1. App Store から Safari 拡張アプリ「Userscripts」（無料）をインストールし、一度開いて保存先フォルダを設定します。\n2. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを「すべての Web サイト」→「許可」にします。\n3. 上の「iPhone / iPad Safari 用スクリプトを開く」をタップして .user.js ページを開き、アドレスバー左のアイコン →「Userscripts」を開くとインストール確認が出るのでそのまま追加します（もしファイル保存になった場合は「ファイル」アプリで Userscripts アプリのフォルダアイコンと同じ保存先へ入れてください）。\n4. Safari で英語記事などを開き、アドレスバー左のアイコン →「Userscripts」を開いて「Smart Reader Companion」が表示・オンになっていることを確認します（「No matched userscripts」と出る場合は、ポップアップ左上のフォルダアイコンから保存先フォルダに .user.js が入っているか確認してください）。\n5. 【重要：同期のための許可】Smart Reader 本体のページ上でも同様に、アドレスバー左のアイコン →「Userscripts」からアクセス許可をオンにしてください（「すべての Web サイトで常に許可」にしておくと確実です）。本体ページ側で許可されていないと、外部サイトで保存した内容が自動同期されません。\n6. 記事内で文字を選択すると画面上部に「単語登録」「ノート」「仮マーク」バーが出ます。保存後、Smart Reader を開くと本棚に記事と単語・ノートが自動で追加されます。'],
-            ['PC 版 Chrome / Edge での導入手順', '1. 上の「PC (Chrome / Edge) 用をダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
-            ['PC での同期の使い方', '英語サイト等で単語・ノートを保存したあと、ブラウザ右上の拡張機能アイコンを押し、Smart Reader URL が現在のサイトになっていることを確認して「Smart Reader を開いて同期」を押すと自動取り込みされます（またはページ右下の「一覧」内のリンクからも開けます）。']
+            ['できること', '1. 閲覧中の Web ページ上でテキストを選択し、その場で単語登録・ノート登録・仮マークができます。\n2. 画面右端の常駐ボタン（上下ドラッグ退避可）からツールバーを開閉でき、バー左端のグリップ（⋮⋮）で好きな位置へ自由に移動できます（ダブルタップで中央下へリセット）。PC ではマウス選択時にすぐ近くへクイック操作バーが出ます。\n3. 登録した単語やノートは元の Web ページ上にハイライト表示され、Smart Reader を開くだけで本体へ自動同期されます。'],
+            ['iPhone / iPad Safari・PC での導入手順（Userscript・自動更新対応）', '1. iPhone / iPad は App Store から Safari 拡張アプリ「Userscripts」（無料）を、PC（Chrome / Edge / Firefox / Mac Safari）は「Tampermonkey」を導入します。\n2. iPhone / iPad の「設定」→「アプリ」→「Safari」→「機能拡張」で Userscripts をオンにし、Web サイトアクセスを「すべての Web サイト」→「許可」にします。\n3. 上の「Userscript を開く（iPhone / iPad / PC）」をタップして .user.js ページを開き、インストールします（自動更新 URL 設定済みのため、今後のアップデートもアプリ側から更新できます）。\n4. 英語記事などを開き、拡張機能側で「Smart Reader Companion」がオンになっていることを確認します。\n5. 【重要：同期のための許可】Smart Reader 本体のページ上でも同様に、Userscripts / Tampermonkey のアクセス許可をオンにしてください（「すべての Web サイトで常に許可」にしておくと確実です）。本体ページ側で許可されていないと、外部サイトで保存した内容が自動同期されません。\n6. 記事内で文字を選択し、右端の丸ボタンから開くツールバー（または PC の選択時ポップオーバー）で「単語登録」「ノート」「仮マーク」を実行します。保存後、Smart Reader を開くと本棚に記事と単語・ノートが自動で追加されます。'],
+            ['PC 版 Chrome / Edge での導入手順（ZIP 版）', '1. 上の「PC (Chrome / Edge) 用をダウンロード」から smart-reader-extension.zip を保存し、ZIP ファイルを解凍します。\n2. PC 版 Chrome（または Edge）で chrome://extensions を開きます。\n3. 画面右上の「デベロッパーモード」をオンにします。\n4. 左上の「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダを選択します。'],
+            ['PC での同期の使い方', '英語サイト等で単語・ノートを保存したあと、Smart Reader 本体のページを開くだけで自動取り込みされます（一覧ドロワー内の「Smart Reader を開く」リンクや、ZIP 版拡張機能のポップアップからも開けます）。']
         ]
     };
 
@@ -630,7 +630,7 @@
         link.href = USERSCRIPT_URL;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = 'iPhone / iPad Safari 用スクリプトを開く';
+        link.textContent = 'Userscript を開く（iPhone / iPad / PC）';
         return link;
     }
 

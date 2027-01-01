@@ -275,3 +275,28 @@ test('applyHighlightsToDom highlights multiple saved words and repeated occurren
             `${relPath} should highlight both coaxing and mucus in paragraph 2`);
     }
 });
+
+test('companion userscript includes Site Highlighter style toolbar UX, auto-update URLs, and modular build setup', () => {
+    const root = path.join(__dirname, '..');
+    const userscript = fs.readFileSync(path.join(root, 'downloads', 'smart-reader-companion.user.js'), 'utf8');
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const versionMeta = JSON.parse(fs.readFileSync(path.join(root, 'companion', 'version.json'), 'utf8'));
+
+    assert.equal(pkg.scripts['build:companion'], 'node scripts/build-companion.mjs');
+    assert.ok(fs.existsSync(path.join(root, 'scripts', 'build-companion.mjs')));
+    assert.match(userscript, new RegExp(`@version\\s+${versionMeta.version.replace(/\./g, '\\.')}`));
+    assert.match(userscript, /@namespace\s+https:\/\/itigopafhe\.github\.io\/test-mulch\//);
+    assert.match(userscript, /@updateURL\s+https:\/\/itigopafhe\.github\.io\/test-mulch\/downloads\/smart-reader-companion\.user\.js/);
+    assert.match(userscript, /@downloadURL\s+https:\/\/itigopafhe\.github\.io\/test-mulch\/downloads\/smart-reader-companion\.user\.js/);
+    assert.match(userscript, /DEFAULT_APP_URL\s*=\s*'https:\/\/itigopafhe\.github\.io\/test-mulch\/'/);
+
+    // Draggable toolbar, persistent FAB, selection cache, PC quick popover, and Esc shortcut
+    assert.match(userscript, /sr-bar-grip/);
+    assert.match(userscript, /BAR_POS_KEY/);
+    assert.match(userscript, /FAB_TOP_KEY/);
+    assert.match(userscript, /SELECTION_CACHE_TTL_MS\s*=\s*8000/);
+    assert.match(userscript, /sr-quick-popover/);
+    assert.match(userscript, /e\.pointerType !== 'mouse'/);
+    assert.match(userscript, /e\.key !== 'Escape'/);
+    assert.match(userscript, /sr-toast/);
+});
