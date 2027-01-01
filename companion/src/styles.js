@@ -11,13 +11,13 @@ export const COMPANION_STYLES = `
     .sr-list-fab {
         position: fixed;
         right: 14px;
-        top: 46%;
+        top: calc(46% + 56px);
         z-index: 2147483100;
         width: 44px;
         height: 44px;
         border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(24, 24, 27, 0.84);
+        border: 1px solid rgba(250, 247, 242, 0.28);
+        background: rgba(63, 47, 36, 0.9);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         color: #f4f4f5;
