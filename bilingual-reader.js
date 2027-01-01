@@ -975,7 +975,7 @@
             };
 
             tgtCell.addEventListener('click', () => {
-                if (tapRevealMode && hasTarget && !tgtCell.classList.contains('is-revealed')) {
+                if (tapRevealMode && !tgtCell.classList.contains('is-empty') && !tgtCell.classList.contains('is-revealed')) {
                     tgtCell.classList.add('is-revealed');
                     return;
                 }
