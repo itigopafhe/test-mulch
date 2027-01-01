@@ -392,7 +392,7 @@ test('bilingual reader preserves scroll position on syncAfterReaderRender for th
     assert.match(src, /pane\.dataset\.bilingualArticleId = articleKey/);
     assert.match(src, /pane\.dataset\.bilingualChapterKey = chapterKey/);
     assert.match(src, /if \(Number\.isFinite\(preserveScrollTop\)\)/);
-    assert.match(indexHtml, /bilingual-reader\.js\?v=6/);
+    assert.match(indexHtml, /bilingual-reader\.js\?v=7/);
 });
 
 test('bilingual reader applies vocabulary and note highlights, supports mastery modes, and wires click navigation', () => {
@@ -423,4 +423,15 @@ test('bilingual reader search traverses nested highlight spans and jumpToItemInR
     assert.match(bilingualSrc, /const collectTextNodes = root =>/);
     assert.match(bilingualSrc, /collectTextNodes\(cell\)/);
     assert.match(appSrc, /const bilingualPane = document\.getElementById\('bilingual-reader-pane'\);\s*if \(bilingualPane && !bilingualPane\.hidden\)/);
+});
+
+test('bilingual tap-reveal mode distinguishes filled vs empty translations while preserving alternating row stripes', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'bilingual-reader.css'), 'utf8');
+    const js = fs.readFileSync(path.join(__dirname, '..', 'bilingual-reader.js'), 'utf8');
+    assert.match(css, /\.bilingual-row:nth-child\(even\)\s*\{\s*background:\s*#fdfbf7;/);
+    assert.match(css, /\.bilingual-rows\.is-tap-reveal \.bilingual-tgt-cell:not\(\.is-empty\):not\(\.is-revealed\):not\(\.is-editing\)::before/);
+    assert.match(css, /content:\s*'タップで訳を表示'/);
+    assert.match(css, /\.bilingual-rows\.is-tap-reveal \.bilingual-tgt-cell\.is-empty:not\(\.is-editing\)::before/);
+    assert.match(css, /content:\s*'未入力'/);
+    assert.match(js, /tapRevealMode && !tgtCell\.classList\.contains\('is-empty'\) && !tgtCell\.classList\.contains\('is-revealed'\)/);
 });

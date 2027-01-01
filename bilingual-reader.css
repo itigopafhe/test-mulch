@@ -210,19 +210,45 @@ body.bilingual-mode-active .bilingual-search-target-wrap {
     box-sizing: border-box;
 }
 
-/* タップで訳表示モード */
-.bilingual-rows.is-tap-reveal .bilingual-tgt-cell:not(.is-revealed):not(.is-editing) {
+/* タップで訳表示モード（交互の行背景は維持しつつ、訳あり／未入力を明確に区別） */
+.bilingual-rows.is-tap-reveal .bilingual-tgt-cell:not(.is-empty):not(.is-revealed):not(.is-editing) {
     color: transparent;
     position: relative;
     user-select: none;
     cursor: pointer;
 }
-.bilingual-rows.is-tap-reveal .bilingual-tgt-cell:not(.is-revealed):not(.is-editing)::before {
+.bilingual-rows.is-tap-reveal .bilingual-tgt-cell:not(.is-empty):not(.is-revealed):not(.is-editing)::before {
     content: 'タップで訳を表示';
     position: absolute;
-    inset: 9px 10px;
-    color: #9a8b7a;
-    font-size: 0.8em;
+    top: 8px;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(139, 87, 42, 0.1);
+    border: 1px solid rgba(139, 87, 42, 0.26);
+    color: #7c4d25;
+    font-size: 0.78em;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.bilingual-rows.is-tap-reveal .bilingual-tgt-cell.is-empty:not(.is-editing) {
+    color: transparent;
+    position: relative;
+    user-select: none;
+    cursor: text;
+}
+.bilingual-rows.is-tap-reveal .bilingual-tgt-cell.is-empty:not(.is-editing)::before {
+    content: '未入力';
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    color: #c2b9ae;
+    font-size: 0.78em;
+    font-weight: 500;
+    line-height: 1.4;
 }
 
 @media (max-width: 767px) {
@@ -235,6 +261,15 @@ body.bilingual-mode-active .bilingual-search-target-wrap {
         padding: 8px 8px;
         font-size: 0.84em;
         line-height: 1.55;
+    }
+    .bilingual-rows.is-tap-reveal .bilingual-tgt-cell:not(.is-empty):not(.is-revealed):not(.is-editing)::before {
+        top: 7px;
+        left: 8px;
+        padding: 2px 8px;
+    }
+    .bilingual-rows.is-tap-reveal .bilingual-tgt-cell.is-empty:not(.is-editing)::before {
+        top: 8px;
+        left: 8px;
     }
 }
 
