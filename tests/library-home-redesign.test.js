@@ -73,10 +73,10 @@ test('On-demand search bar, recent history bar & popover, item count, and cache 
   assert.match(recentBlock, /続きを読む →/);
   assert.match(recentBlock, /id="recent-history-popover"[^>]*role="menu"[^>]*hidden/);
 
-  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v30'/);
+  assert.match(sw, /CACHE_NAME = 'smart-reader-shell-v31'/);
   assert.match(index, /style\.css\?v=1\.27/);
   assert.match(index, /learning-ui\.js\?v=4/);
-  assert.match(index, /app\.js\?v=4\.39/);
+  assert.match(index, /app\.js\?v=4\.40/);
   assert.match(index, /note-structure-ui\.js\?v=2\.10/);
   assert.match(index, /main-navigation\.js\?v=3/);
 
@@ -149,4 +149,13 @@ test('getRecentViewedArticles and metadata helpers work across folders and cap a
 
   assert.equal(api.buildRecentHistoryMetaText(recentList[1], items, now), '英語ニュース ・ 42% ・ 1時間前');
   assert.equal(api.buildRecentHistoryMetaText(pdfArticle, items, now), '英語ニュース ・ 30% ・ 3分前');
+});
+
+test('Mobile reading status bar toggles between chapter and whole book on tap and pins progress right', () => {
+  assert.match(index, /onclick="toggleMobileReadingStatusScope\(\)"/);
+  assert.match(index, /reader-layout\.css\?v=17/);
+  assert.match(app, /function toggleMobileReadingStatusScope\(\)/);
+  assert.match(readerLayout, /data-mobile-status-scope="chapter"\] #book-status-line/);
+  assert.match(readerLayout, /data-mobile-status-scope="book"\] #chapter-status-line/);
+  assert.match(readerLayout, /#read-progress,\s*body\.reader-mode-active #reader-wrapper #reading-status-bar #book-read-progress[\s\S]*margin-left:\s*auto;/);
 });
