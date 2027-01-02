@@ -343,11 +343,55 @@ body.reader-mode-active.reader-fullscreen-mode #reading-status-bar {
         width: 100%;
         overflow: hidden;
         font-size: inherit;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar[data-has-multiple-chapters="true"] .status-info {
+        cursor: pointer;
     }
     body.reader-mode-active #reader-wrapper #reading-status-bar .status-line {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+        min-width: 0;
         white-space: nowrap;
         overflow: hidden;
-        text-overflow: ellipsis;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar[data-has-multiple-chapters="true"][data-mobile-status-scope="chapter"] #book-status-line,
+    body.reader-mode-active #reader-wrapper #reading-status-bar[data-has-multiple-chapters="true"][data-mobile-status-scope="book"] #chapter-status-line {
+        display: none !important;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar .status-label {
+        width: auto;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 7px;
+        margin-right: 2px;
+        border-radius: 999px;
+        background: rgba(111, 83, 60, 0.1);
+        color: var(--sr-primary, #6f533c);
+        font-size: 0.94em;
+        line-height: 1.45;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar[data-has-multiple-chapters="true"] .status-label::after {
+        content: '⇄';
+        font-size: 0.88em;
+        opacity: 0.72;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar .status-sep--progress {
+        display: none;
+    }
+    body.reader-mode-active #reader-wrapper #reading-status-bar #read-progress,
+    body.reader-mode-active #reader-wrapper #reading-status-bar #book-read-progress {
+        margin-left: auto;
+        padding-left: 8px;
+        flex-shrink: 0;
+        font-weight: 700;
+        color: var(--sr-primary, #6f533c);
+        font-variant-numeric: tabular-nums;
     }
     body.reader-mode-active #reader-wrapper #reading-status-bar #bookmark-btn,
     body.reader-mode-active #reader-wrapper #reading-status-bar #bookmark-list {

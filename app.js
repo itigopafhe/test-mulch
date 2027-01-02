@@ -5518,6 +5518,13 @@ function updateProgress(event, forceWordCount = false) {
     const readProgress = document.getElementById('read-progress');
     if (readProgress) readProgress.innerText = `${progress}%`;
 
+    const statusBarForScope = document.getElementById('reading-status-bar');
+    if (statusBarForScope) {
+        statusBarForScope.dataset.hasMultipleChapters = hasMultipleChapters ? 'true' : 'false';
+        statusBarForScope.dataset.mobileStatusScope = hasMultipleChapters
+            ? (mobileReadingStatusScope === 'book' ? 'book' : 'chapter')
+            : 'chapter';
+    }
     const chapterLabel = document.getElementById('chapter-status-label');
     const bookLine = document.getElementById('book-status-line');
     if (chapterLabel) chapterLabel.style.display = hasMultipleChapters ? '' : 'none';
@@ -5529,6 +5536,16 @@ function updateProgress(event, forceWordCount = false) {
     if (bookCharCount) bookCharCount.innerText = `${readerWordCounts.bookChars.toLocaleString()}文字`;
     if (bookReadProgress) bookReadProgress.innerText = `${Math.round(bookProgress * 100)}%`;
     if (event && event.type === 'scroll') scheduleReadingPositionSave();
+}
+let mobileReadingStatusScope = 'chapter';
+function toggleMobileReadingStatusScope() {
+    const statusBar = document.getElementById('reading-status-bar');
+    if (!statusBar || statusBar.dataset.hasMultipleChapters !== 'true') return;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(max-width: 767px)').matches) {
+        return;
+    }
+    mobileReadingStatusScope = mobileReadingStatusScope === 'book' ? 'chapter' : 'book';
+    statusBar.dataset.mobileStatusScope = mobileReadingStatusScope;
 }
 function handleListSearch() { renderList(currentTab, document.getElementById('list-search').value); }
 async function toggleMemorized(id, e, sourceIndex = null) {
